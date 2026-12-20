@@ -74,6 +74,7 @@ def run(
     status: str | None = "operating",
     uses: list[str] | None = None,
     difficulty: str | None = None,
+    grooming: str | None = None,
 ) -> Json:
     return {
         "type": "Feature",
@@ -82,6 +83,7 @@ def run(
             "id": id,
             "status": status,
             "difficulty": difficulty,
+            "grooming": grooming,
             "uses": ["downhill"] if uses is None else uses,
             "skiAreas": [{"properties": {"id": a}} for a in areas],
         },

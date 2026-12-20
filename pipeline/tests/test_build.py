@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from helpers import (
     KM_PER_DEG_LAT,
+    LAT0,
     Dataset,
     Json,
     end_lat,
@@ -321,6 +322,9 @@ class TestOutput:
             "base_elevation_m": None,
             "vertical_m": None,
             "piste_km": pytest.approx(18.0, abs=0.2),
+            "piste_km_by_difficulty": {"green": 0.0, "blue": 0.0, "red": 0.0, "black": 0.0},
+            "freeride_km": 0.0,
+            "good_for": [],
             "lift_count": 0,
             "openskimap_url": "https://openskimap.org/?obj=zzz",
         }
@@ -435,3 +439,185 @@ class TestCli:
         assert [props(f)["id"] for f in features] == ["big"]
         err = capsys.readouterr().err
         assert "2 ski areas" in err and "1 linked" in err and "1 excluded" in err
+
+
+class TestDifficulty:
+    def test_osm_difficulties_map_to_colours_and_unknown_is_left_out_of_split(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [
+            run(f"r-{difficulty}", ["a"], meridian(km, lon=7.0), difficulty=difficulty)
+            for difficulty, km in [
+                ("novice", 1),
+                ("easy", 2),
+                ("intermediate", 3),
+                ("advanced", 4),
+                ("expert", 5),
+                (None, 6),
+            ]
+        ]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        split = props(feature)["piste_km_by_difficulty"]
+        assert split == {
+            "green": pytest.approx(1.0, abs=0.1),
+            "blue": pytest.approx(2.0, abs=0.1),
+            "red": pytest.approx(3.0, abs=0.1),
+            "black": pytest.approx(9.0, abs=0.1),
+        }
+        assert props(feature)["piste_km"] == pytest.approx(21.0, abs=0.2)
+
+
+class TestOffPiste:
+    @pytest.mark.parametrize(
+        ("difficulty", "grooming"),
+        [("freeride", None), ("extreme", None), ("advanced", "backcountry")],
+    )
+    def test_freeride_and_ski_routes_count_separately_and_stay_out_of_split(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        difficulty: str,
+        grooming: str | None,
+    ) -> None:
+        piste = meridian(12, z0=2000)
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [
+            run("piste", ["a"], piste, difficulty="easy"),
+            run(
+                "route",
+                ["a"],
+                meridian(4, lat0=end_lat(piste), z0=4000),
+                difficulty=difficulty,
+                grooming=grooming,
+            ),
+        ]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        stats = props(feature)
+        assert stats["piste_km"] == pytest.approx(12.0, abs=0.2)
+        assert stats["freeride_km"] == pytest.approx(4.0, abs=0.1)
+        split = stats["piste_km_by_difficulty"]
+        assert isinstance(split, dict)
+        assert split["black"] == 0.0
+        assert stats["summit_elevation_m"] == 2000
+
+    def test_ski_route_touching_two_networks_does_not_link_them(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        first = meridian(12)
+        bridge = meridian(3, lat0=end_lat(first))
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [
+            run("r1", ["a"], first),
+            run("route", ["a", "b"], bridge, grooming="backcountry"),
+            run("r2", ["b"], meridian(12, lat0=end_lat(bridge))),
+        ]
+        features = emit(dataset, tmp_path, make_config())
+        assert [props(f)["id"] for f in features] == ["a", "b"]
+        freeride = [props(f)["freeride_km"] for f in features]
+        assert 0.0 in freeride
+        assert pytest.approx(3.0, abs=0.1) in freeride
+
+
+class TestGoodFor:
+    @pytest.mark.parametrize(
+        ("green_km", "red_km", "black_km", "expected"),
+        [
+            (10, 20, 5, ["beginner", "intermediate", "expert"]),
+            (9.5, 20, 4.5, ["intermediate"]),
+            (12, 0, 0, ["beginner"]),
+        ],
+    )
+    def test_levels_derive_from_configured_thresholds(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        green_km: float,
+        red_km: float,
+        black_km: float,
+        expected: list[str],
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        lat0 = LAT0
+        lengths = [("novice", green_km), ("intermediate", red_km), ("expert", black_km)]
+        for difficulty, km in lengths:
+            if km:
+                geometry = meridian(km, lat0=lat0)
+                dataset.runs.append(run(f"r-{difficulty}", ["a"], geometry, difficulty=difficulty))
+                lat0 = end_lat(geometry)
+        (feature,) = emit(dataset, tmp_path, make_config(min_piste_km=1))
+        assert props(feature)["good_for"] == expected
+
+    def test_thresholds_come_from_config(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], meridian(12), difficulty="advanced")]
+        config = make_config(
+            good_for={
+                "beginner": (("green",), 1),
+                "intermediate": (("red", "black"), 12),
+                "expert": (("black",), 13),
+            }
+        )
+        (feature,) = emit(dataset, tmp_path, config)
+        assert props(feature)["good_for"] == ["intermediate"]
+
+    def test_unknown_difficulty_in_config_is_rejected(self, make_config: MakeConfig) -> None:
+        config = make_config(
+            good_for={
+                "beginner": (("purple",), 1),
+                "intermediate": (("red",), 1),
+                "expert": (("black",), 1),
+            }
+        )
+        with pytest.raises(ValueError, match="good_for.beginner"):
+            load_config(config)
+
+
+class TestPreviousDatasetGuard:
+    def build_with_previous(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig, previous_count: int
+    ) -> tuple[int, Path]:
+        dataset.ski_areas = [ski_area(f"a{i}", f"A{i}") for i in range(4)]
+        dataset.runs = [run(f"r{i}", [f"a{i}"], meridian(12, lon=7 + i * 0.5)) for i in range(4)]
+        previous = tmp_path / "previous.geojson"
+        previous.write_text(
+            json.dumps({"type": "FeatureCollection", "features": [{}] * previous_count})
+        )
+        output = tmp_path / "out.geojson"
+        code = cli.main(
+            [
+                "build",
+                "--input",
+                str(dataset.write(tmp_path / "in")),
+                "--output",
+                str(output),
+                "--config",
+                str(make_config(max_linked_area_drop=0.2)),
+                "--previous",
+                str(previous),
+            ]
+        )
+        return code, output
+
+    def test_drop_within_allowance_builds(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        code, output = self.build_with_previous(dataset, tmp_path, make_config, previous_count=5)
+        assert code == 0
+        assert output.exists()
+
+    def test_drop_beyond_allowance_fails_without_writing(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        code, output = self.build_with_previous(dataset, tmp_path, make_config, previous_count=6)
+        assert code == 1
+        assert "previous dataset" in capsys.readouterr().err
+        assert not output.exists()

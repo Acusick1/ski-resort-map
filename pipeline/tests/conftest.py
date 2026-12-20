@@ -4,6 +4,14 @@ from pathlib import Path
 import pytest
 from helpers import Dataset
 
+GoodFor = dict[str, tuple[tuple[str, ...], float]]
+
+DEFAULT_GOOD_FOR: GoodFor = {
+    "beginner": (("green", "blue"), 10),
+    "intermediate": (("blue", "red"), 20),
+    "expert": (("black",), 5),
+}
+
 
 @pytest.fixture
 def dataset() -> Dataset:
@@ -16,15 +24,25 @@ def make_config(tmp_path: Path) -> Callable[..., Path]:
         min_piste_km: float = 10,
         link_tolerance_m: float = 50,
         min_linked_areas: int = 0,
+        max_linked_area_drop: float = 0.2,
         countries: tuple[str, ...] = ("FR", "CH", "AT"),
+        good_for: GoodFor = DEFAULT_GOOD_FOR,
     ) -> Path:
         path = tmp_path / "config.toml"
         quoted = ", ".join(f'"{c}"' for c in countries)
+        rules = "".join(
+            f"[good_for.{level}]\n"
+            f"difficulties = [{', '.join(f'"{d}"' for d in difficulties)}]\n"
+            f"min_km = {min_km}\n"
+            for level, (difficulties, min_km) in good_for.items()
+        )
         path.write_text(
             f"min_piste_km = {min_piste_km}\n"
             f"link_tolerance_m = {link_tolerance_m}\n"
             f"min_linked_areas = {min_linked_areas}\n"
+            f"max_linked_area_drop = {max_linked_area_drop}\n"
             f"countries = [{quoted}]\n"
+            f"{rules}"
         )
         return path
 

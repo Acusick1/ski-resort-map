@@ -49,6 +49,8 @@ class NetworkFeature:
     is_lift: bool
     elevation: ElevationRange
     centroid: Centroid
+    difficulty: str | None = None
+    off_piste: bool = False
 
 
 @dataclass
@@ -59,13 +61,22 @@ class Component:
     elevation: ElevationRange = field(default_factory=ElevationRange)
     centroid: Centroid = field(default_factory=Centroid)
     area_km: dict[str, float] = field(default_factory=dict)
+    difficulty_km: dict[str, float] = field(default_factory=dict)
+    off_piste_km: float = 0.0
 
     def add(self, feature: NetworkFeature) -> None:
+        if feature.off_piste:
+            self.off_piste_km += feature.km
+            return
         if self.first_id is None or feature.id < self.first_id:
             self.first_id = feature.id
         self.km += feature.km
         self.lifts += feature.is_lift
         self.elevation.merge(feature.elevation)
         self.centroid.merge(feature.centroid)
+        if feature.difficulty is not None:
+            self.difficulty_km[feature.difficulty] = (
+                self.difficulty_km.get(feature.difficulty, 0.0) + feature.km
+            )
         for area in feature.areas:
             self.area_km[area] = self.area_km.get(area, 0.0) + feature.km

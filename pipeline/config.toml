@@ -6,3 +6,18 @@ countries = [
   "GB", "GR", "HR", "HU", "IE", "IS", "IT", "LI", "LT", "LU", "LV", "MC", "MD", "ME", "MK", "MT",
   "NL", "NO", "PL", "PT", "RO", "RS", "SE", "SI", "SK", "SM", "UA", "XK",
 ]
+# Allowed fractional drop in linked areas against the previously published dataset.
+max_linked_area_drop = 0.2
+
+# An area is good for a level when its piste km at the listed difficulties reach min_km.
+[good_for.beginner]
+difficulties = ["green", "blue"]
+min_km = 10
+
+[good_for.intermediate]
+difficulties = ["blue", "red"]
+min_km = 20
+
+[good_for.expert]
+difficulties = ["black"]
+min_km = 5

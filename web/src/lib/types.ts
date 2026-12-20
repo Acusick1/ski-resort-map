@@ -1,3 +1,7 @@
+export const LEVELS = ['beginner', 'intermediate', 'expert'] as const
+export type Level = (typeof LEVELS)[number]
+export type PisteKmByDifficulty = { green: number; blue: number; red: number; black: number }
+
 export type AreaProperties = {
   id: string
   name: string | null
@@ -6,6 +10,9 @@ export type AreaProperties = {
   base_elevation_m: number | null
   vertical_m: number | null
   piste_km: number
+  piste_km_by_difficulty: PisteKmByDifficulty
+  freeride_km: number
+  good_for: Level[]
   lift_count: number
   openskimap_url: string
 }

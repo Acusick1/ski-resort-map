@@ -43,6 +43,7 @@
       center: [10, 47],
       zoom: 4.5,
       attributionControl: false,
+      hash: 'map',
     })
     instance.addControl(
       new maplibregl.AttributionControl({

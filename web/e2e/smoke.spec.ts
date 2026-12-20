@@ -121,3 +121,69 @@ test('download link points at the data file', async ({ page }) => {
   await expect(link).toHaveAttribute('href', './data/linked-areas.geojson')
   await expect(link).toHaveAttribute('download', /.+/)
 })
+
+const openFilters = async (page: Page) => {
+  if (!(await page.locator('#filter-body').isVisible())) {
+    await page.getByRole('button', { name: /^Filters/ }).click()
+  }
+}
+
+const matchCount = (page: Page) => page.getByTestId('match-count')
+
+test('filters change the count and the URL, and reset restores', async ({ page }) => {
+  await page.goto('/')
+  await expect(matchCount(page)).toHaveText('4 of 4 areas')
+  await openFilters(page)
+
+  await page.getByLabel('Expert').check()
+  await expect(matchCount(page)).toHaveText('2 of 4 areas')
+  await expect.poll(() => new URL(page.url()).searchParams.getAll('good_for')).toEqual(['expert'])
+
+  await page.getByLabel('Austria').check()
+  await expect(matchCount(page)).toHaveText('1 of 4 areas')
+  await expect.poll(() => new URL(page.url()).searchParams.getAll('country')).toEqual(['AT'])
+
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect(matchCount(page)).toHaveText('4 of 4 areas')
+  await expect.poll(() => new URL(page.url()).search).toBe('')
+})
+
+test('range filter narrows the count', async ({ page }) => {
+  await page.goto('/')
+  await openFilters(page)
+  await page.getByLabel('Min Summit elevation (m)').fill('3000')
+  await expect(matchCount(page)).toHaveText('1 of 4 areas')
+  await expect.poll(() => new URL(page.url()).searchParams.get('summit_min')).toBe('3000')
+})
+
+test('filters are restored from the URL', async ({ page }) => {
+  await page.goto('/?good_for=expert&country=AT')
+  await openFilters(page)
+  await expect(page.getByLabel('Expert')).toBeChecked()
+  await expect(page.getByLabel('Austria')).toBeChecked()
+  await expect(page.getByLabel('Beginner')).not.toBeChecked()
+  await expect(matchCount(page)).toHaveText('1 of 4 areas')
+})
+
+test('invalid URL params are ignored', async ({ page }) => {
+  await page.goto('/?summit_min=abc&bogus=1#map=x')
+  await waitForMapIdle(page)
+  await expect(matchCount(page)).toHaveText('4 of 4 areas')
+})
+
+test('map position is kept in the hash alongside the filter query', async ({ page }) => {
+  await page.goto('/?good_for=expert#map=6/46/8')
+  await waitForMapIdle(page)
+  expect(await page.evaluate(() => window.__map.getZoom())).toBeCloseTo(6, 0)
+  await page.evaluate(() => window.__map.jumpTo({ center: [10, 47], zoom: 7 }))
+  await expect.poll(() => new URL(page.url()).hash).toMatch(/^#map=7\//)
+  expect(new URL(page.url()).search).toBe('?good_for=expert')
+})
+
+test('difficulty breakdown and good-for show on the card', async ({ page }) => {
+  const card = await openArea(page, [6.87, 45.92])
+  await expect(card.getByRole('img', { name: 'Difficulty breakdown' })).toBeVisible()
+  await expect(card).toContainText('Red 45 km')
+  await expect(card).toContainText('Freeride / ski routes')
+  await expect(card).toContainText('Expert')
+})

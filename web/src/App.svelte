@@ -2,16 +2,29 @@
   import { onMount } from 'svelte'
   import AreaCard from './lib/AreaCard.svelte'
   import MapView from './lib/MapView.svelte'
+  import FilterPanel from './lib/FilterPanel.svelte'
   import { DATA_URL } from './lib/data'
+  import { fromSearchParams, toSearchParams, visibleAreas } from './lib/filters'
   import type { AreaCollection } from './lib/types'
 
   let areas = $state<AreaCollection | null>(null)
   let error = $state<string | null>(null)
+  let filters = $state(fromSearchParams(new URLSearchParams(location.search)))
   let selectedId = $state<string | null>(null)
 
   const selected = $derived(
     areas?.features.find((f) => f.properties.id === selectedId)?.properties ?? null,
   )
+
+  const visible = $derived<AreaCollection | null>(
+    areas && { ...areas, features: visibleAreas(areas.features, filters) },
+  )
+  const countryCodes = $derived([...new Set(areas?.features.flatMap((f) => f.properties.countries))])
+
+  $effect(() => {
+    const query = toSearchParams(filters).toString()
+    history.replaceState(null, '', `${location.pathname}${query && `?${query}`}${location.hash}`)
+  })
 
   onMount(async () => {
     try {
@@ -25,7 +38,14 @@
 </script>
 
 <main>
-  <MapView {areas} {selectedId} onselect={(id) => (selectedId = id)} />
+  <MapView areas={visible} {selectedId} onselect={(id) => (selectedId = id)} />
+
+  <FilterPanel
+    bind:filters
+    {countryCodes}
+    matched={visible?.features.length ?? 0}
+    total={areas?.features.length ?? 0}
+  />
 
   {#if selected}
     <AreaCard area={selected} onclose={() => (selectedId = null)} />

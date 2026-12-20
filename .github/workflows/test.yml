@@ -50,6 +50,9 @@ jobs:
       - name: Type check
         run: npm run check
 
+      - name: Run unit tests
+        run: npm test
+
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
