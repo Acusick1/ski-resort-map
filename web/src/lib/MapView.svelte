@@ -39,7 +39,7 @@
   onMount(() => {
     const instance = new maplibregl.Map({
       container,
-      style: 'https://tiles.openfreemap.org/styles/positron',
+      style: 'https://tiles.openfreemap.org/styles/liberty',
       center: [10, 47],
       zoom: 4.5,
       attributionControl: false,
@@ -120,7 +120,8 @@
           'text-field': ['coalesce', ['get', 'name'], UNNAMED],
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['get', 'piste_km'], 10, 11, 300, 14],
-          'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+          // A fixed position keeps each label visibly tied to its pin; labels that collide are hidden.
+          'text-anchor': 'top',
           'text-radial-offset': 1.1,
           'text-max-width': 14,
           // Larger areas win label collisions.
