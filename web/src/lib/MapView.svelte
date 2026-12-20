@@ -39,7 +39,7 @@
   onMount(() => {
     const instance = new maplibregl.Map({
       container,
-      style: 'https://tiles.openfreemap.org/styles/liberty',
+      style: 'https://tiles.openfreemap.org/styles/positron',
       center: [10, 47],
       zoom: 4.5,
       attributionControl: false,
@@ -118,18 +118,18 @@
         filter: ['!', ['has', 'point_count']],
         layout: {
           'text-field': ['coalesce', ['get', 'name'], UNNAMED],
-          'text-font': ['Noto Sans Regular'],
-          'text-size': 12,
+          'text-font': ['Noto Sans Bold'],
+          'text-size': ['interpolate', ['linear'], ['get', 'piste_km'], 10, 11, 300, 14],
           'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
           'text-radial-offset': 1.1,
-          'text-max-width': 10,
+          'text-max-width': 14,
           // Larger areas win label collisions.
           'symbol-sort-key': ['-', ['get', 'piste_km']],
         },
         paint: {
           'text-color': '#1b2430',
           'text-halo-color': '#fff',
-          'text-halo-width': 1.5,
+          'text-halo-width': 2,
         },
       })
 
