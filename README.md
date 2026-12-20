@@ -11,7 +11,7 @@ A free, map-first web app for choosing a ski resort in Europe, live at <https://
 
 ## Development
 
-The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) that turns OpenSkiMap data into `linked-areas.geojson`, and the Svelte app in [`web/`](web/) that displays it. The [Deploy workflow](.github/workflows/deploy.yml) runs both on every push to `main` and publishes the site to GitHub Pages. The [Test workflow](.github/workflows/test.yml) runs the checks below on every push to a branch other than `main`.
+The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) that turns OpenSkiMap data into `linked-areas.geojson`, and the Svelte app in [`web/`](web/) that displays it. The [Deploy workflow](.github/workflows/deploy.yml) runs both on every push to `main` and publishes the site to GitHub Pages. The [Test workflow](.github/workflows/test.yml) runs `ty check`, `pytest`, `npm run check` and `npm run test:e2e` on every push to a branch other than `main`.
 
 ### Pipeline
 

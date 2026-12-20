@@ -51,7 +51,7 @@
       "geometry": { "type": "Point", "coordinates": [0.9, 42.7] },
       "properties": {
         "id": "pyrenees-small",
-        "name": "Small Pyrenees Area",
+        "name": null,
         "countries": ["ES"],
         "summit_elevation_m": null,
         "base_elevation_m": null,

@@ -3,7 +3,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from conftest import Dataset, Json, end_lat, lift, meridian, metres_to_deg, run, ski_area
+from helpers import Dataset, Json, end_lat, lift, meridian, metres_to_deg, run, ski_area
 
 from ski_pipeline import cli
 from ski_pipeline.build import build
@@ -148,7 +148,7 @@ class TestLinking:
             run("r2", ["c"], meridian(12, lon=8.0)),
         ]
         features = emit(dataset, tmp_path, make_config())
-        assert [props(f)["name"] for f in features] == ["Named", "Unnamed ski area"]
+        assert [props(f)["name"] for f in features] == ["Named", None]
 
 
 class TestFiltering:
@@ -207,6 +207,34 @@ class TestFiltering:
         (feature,) = emit(dataset, tmp_path, make_config())
         assert props(feature)["piste_km"] == pytest.approx(13.0, abs=0.2)
         assert props(feature)["lift_count"] == 1
+
+
+class TestFreeride:
+    def test_freeride_runs_add_no_piste_km_and_do_not_count_toward_threshold(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [
+            run("piste", ["a"], meridian(12)),
+            run("off", ["a"], meridian(30, lon=7.1), difficulty="freeride"),
+            run("only-off", ["b"], meridian(30, lon=7.5), difficulty="freeride"),
+        ]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert props(feature)["id"] == "a"
+        assert props(feature)["piste_km"] == pytest.approx(12.0, abs=0.2)
+
+    def test_freeride_runs_do_not_link_areas(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        first = meridian(12)
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [
+            run("r1", ["a"], first),
+            run("bridge", ["a", "b"], meridian(2, lat0=end_lat(first)), difficulty="freeride"),
+            run("r2", ["b"], meridian(12, lat0=end_lat(first) + 0.5)),
+        ]
+        features = emit(dataset, tmp_path, make_config())
+        assert [props(f)["id"] for f in features] == ["a", "b"]
 
 
 class TestStats:
@@ -318,6 +346,52 @@ class TestOutput:
         text = (tmp_path / "out" / "linked.geojson").read_text(encoding="utf-8")
         assert "Chäserrugg" in text
         assert ", " not in text and ": " not in text
+
+
+class TestCountries:
+    def test_border_crossing_component_lists_countries_of_contributing_areas_only(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        first = meridian(12)
+        dataset.ski_areas = [
+            ski_area("a", "A", country="FR"),
+            ski_area("b", "B", country="CH"),
+            ski_area("lifts-only", "C", country="AT"),
+        ]
+        dataset.runs = [
+            run("r1", ["a"], first),
+            run("r2", ["b"], meridian(2, lat0=end_lat(first))),
+        ]
+        dataset.lifts = [lift("l1", ["lifts-only"], meridian(1, z0=2000))]
+        (feature,) = emit(dataset, tmp_path, make_config(countries=("FR", "CH", "AT")))
+        assert props(feature)["countries"] == ["CH", "FR"]
+
+
+class TestCompletenessGuard:
+    def test_build_fails_when_too_few_linked_areas_are_emitted(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r1", ["a"], meridian(12))]
+        output = tmp_path / "out.geojson"
+        code = cli.main(
+            [
+                "build",
+                "--input",
+                str(dataset.write(tmp_path / "in")),
+                "--output",
+                str(output),
+                "--config",
+                str(make_config(min_linked_areas=5)),
+            ]
+        )
+        assert code == 1
+        assert "only 1 linked areas" in capsys.readouterr().err
+        assert not output.exists()
 
 
 class TestCli:

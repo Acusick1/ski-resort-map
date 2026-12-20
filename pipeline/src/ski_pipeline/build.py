@@ -1,7 +1,7 @@
 import json
 from collections import defaultdict
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypedDict, cast
 
@@ -9,9 +9,8 @@ import ijson
 
 from ski_pipeline.config import Config
 from ski_pipeline.network import UnionFind, VertexIndex, haversine_m
+from ski_pipeline.stats import Centroid, Component, ElevationRange, NetworkFeature
 
-EARTH_RADIUS_KM = 6371.0088
-UNNAMED = "Unnamed ski area"
 OPENSKIMAP_URL = "https://openskimap.org/?obj="
 
 
@@ -39,11 +38,11 @@ class SkiAreaProps(TypedDict, total=False):
     activities: list[str]
     places: list[Place]
     viewportHint: ViewportHint
-    statistics: dict[str, Any]
 
 
 class LinkProps(TypedDict, total=False):
     id: str
+    difficulty: str | None
     status: str | None
     uses: list[str] | None
     skiAreas: list[SkiAreaRef]
@@ -54,34 +53,34 @@ class SkiArea:
     id: str
     name: str | None
     countries: set[str]
-    downhill_km: float
     location: tuple[float, float] | None
 
 
-@dataclass(slots=True)
-class NetworkFeature:
+class PointGeometry(TypedDict):
+    type: str
+    coordinates: list[float]
+
+
+class FeatureProperties(TypedDict):
     id: str
-    areas: tuple[str, ...]
-    km: float
-    is_lift: bool
-    min_z: float | None
-    max_z: float | None
-    lon_sum: float
-    lat_sum: float
-    vertices: int
+    name: str | None
+    countries: list[str]
+    summit_elevation_m: int | None
+    base_elevation_m: int | None
+    vertical_m: int | None
+    piste_km: float
+    lift_count: int
+    openskimap_url: str
 
 
-@dataclass
-class Component:
-    first_id: str = ""
-    km: float = 0.0
-    lifts: int = 0
-    min_z: float | None = None
-    max_z: float | None = None
-    lon_sum: float = 0.0
-    lat_sum: float = 0.0
-    vertices: int = 0
-    area_km: dict[str, float] = field(default_factory=dict)
+class LinkedAreaFeature(TypedDict):
+    type: str
+    geometry: PointGeometry
+    properties: FeatureProperties
+
+
+class BuildError(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -95,18 +94,6 @@ class BuildSummary:
 def _features(path: Path) -> Iterator[dict[str, Any]]:
     with path.open("rb") as f:
         yield from ijson.items(f, "features.item", use_float=True)
-
-
-def _downhill_km(statistics: dict[str, Any] | None) -> float:
-    if statistics is None:
-        return 0.0
-    try:
-        by_difficulty = statistics["runs"]["byActivity"]["downhill"]["byDifficulty"]
-    except (KeyError, TypeError):
-        return 0.0
-    return sum(
-        float(d.get("lengthInKm") or 0.0) for d in by_difficulty.values() if isinstance(d, dict)
-    )
 
 
 def _polygon_mean(ring: list[list[float]]) -> tuple[float, float] | None:
@@ -149,7 +136,6 @@ def _read_ski_areas(path: Path, countries: frozenset[str]) -> tuple[dict[str, Sk
             id=props["id"],
             name=props.get("name"),
             countries=codes,
-            downhill_km=_downhill_km(props.get("statistics")),
             location=_location(cast(Geometry | None, feature.get("geometry")), props),
         )
         kept[area.id] = area
@@ -210,11 +196,13 @@ def _read_network(
         geometry = cast(Geometry | None, feature.get("geometry"))
         if geometry is None or props.get("status") not in ("operating", None):
             continue
-        downhill = False
+        piste = False
+        connection = False
         if not is_lift:
             uses = props.get("uses") or []
-            downhill = "downhill" in uses
-            if not downhill and "connection" not in uses:
+            piste = "downhill" in uses and props.get("difficulty") != "freeride"
+            connection = "connection" in uses
+            if not piste and not connection:
                 continue
         areas = tuple(
             ref["properties"]["id"]
@@ -225,27 +213,23 @@ def _read_network(
             continue
 
         owner = links.add()
-        lon_sum = lat_sum = 0.0
-        vertices = 0
+        centroid = Centroid()
         for group, all_query in _vertex_groups(geometry):
             last = len(group) - 1
             for i, coord in enumerate(group):
                 index.add(owner, coord[0], coord[1], query=all_query or i in (0, last))
-                lon_sum += coord[0]
-                lat_sum += coord[1]
-            vertices += len(group)
-        zs = list(_elevations(geometry["coordinates"]))
+                centroid.add(coord[0], coord[1])
+        elevation = ElevationRange()
+        for z in _elevations(geometry["coordinates"]):
+            elevation.add(z)
         features.append(
             NetworkFeature(
                 id=props["id"],
                 areas=areas,
-                km=_length_km(geometry) if downhill else 0.0,
+                km=_length_km(geometry) if piste else 0.0,
                 is_lift=is_lift,
-                min_z=min(zs) if zs else None,
-                max_z=max(zs) if zs else None,
-                lon_sum=lon_sum,
-                lat_sum=lat_sum,
-                vertices=vertices,
+                elevation=elevation,
+                centroid=centroid,
             )
         )
 
@@ -263,23 +247,18 @@ def _candidates(
 
 def _feature(
     component: Component, kept: dict[str, SkiArea], totals: dict[str, float]
-) -> dict[str, Any] | None:
+) -> LinkedAreaFeature | None:
     ordered, majority = _candidates(component, kept, totals)
-    if not ordered:
+    centre = component.centroid.mean()
+    if not ordered or centre is None:
         return None
     display = ordered[0]
-    members = [a for a in ordered if a.id in majority] or [display]
-    name = next((a.name for a in ordered if a.name), UNNAMED)
-    if display.id in majority and display.location is not None:
-        location = display.location
-    else:
-        location = (
-            component.lon_sum / component.vertices,
-            component.lat_sum / component.vertices,
-        )
-    summit = None if component.max_z is None else round(component.max_z)
-    base = None if component.min_z is None else round(component.min_z)
-    ids = [a.id for a in members if a.id in majority]
+    majority_ids = sorted(a.id for a in ordered if a.id in majority)
+    contributing = [a for a in ordered if component.area_km[a.id] > 0] or [display]
+    location = display.location if display.id in majority and display.location else centre
+    top, base = component.elevation.max_z, component.elevation.min_z
+    summit = None if top is None else round(top)
+    bottom = None if base is None else round(base)
     return {
         "type": "Feature",
         "geometry": {
@@ -287,12 +266,12 @@ def _feature(
             "coordinates": [round(location[0], 5), round(location[1], 5)],
         },
         "properties": {
-            "id": min(ids) if ids else f"component-{component.first_id}",
-            "name": name,
-            "countries": sorted({c for a in members for c in a.countries}),
+            "id": majority_ids[0] if majority_ids else f"component-{component.first_id}",
+            "name": next((a.name for a in ordered if a.name), None),
+            "countries": sorted({c for a in contributing for c in a.countries}),
             "summit_elevation_m": summit,
-            "base_elevation_m": base,
-            "vertical_m": None if summit is None or base is None else summit - base,
+            "base_elevation_m": bottom,
+            "vertical_m": None if summit is None or bottom is None else summit - bottom,
             "piste_km": round(component.km, 1),
             "lift_count": component.lifts,
             "openskimap_url": f"{OPENSKIMAP_URL}{display.id}",
@@ -324,21 +303,9 @@ def build(input_dir: Path, output: Path, config: Config) -> BuildSummary:
 
     components: dict[int, Component] = defaultdict(Component)
     for i, feature in enumerate(network):
-        c = components[links.find(i)]
-        if not c.first_id or feature.id < c.first_id:
-            c.first_id = feature.id
-        c.km += feature.km
-        c.lifts += feature.is_lift
-        c.lon_sum += feature.lon_sum
-        c.lat_sum += feature.lat_sum
-        c.vertices += feature.vertices
-        for area in feature.areas:
-            c.area_km[area] = c.area_km.get(area, 0.0) + feature.km
-        if feature.min_z is not None and feature.max_z is not None:
-            c.min_z = feature.min_z if c.min_z is None else min(c.min_z, feature.min_z)
-            c.max_z = feature.max_z if c.max_z is None else max(c.max_z, feature.max_z)
+        components[links.find(i)].add(feature)
 
-    features: list[dict[str, Any]] = []
+    features: list[LinkedAreaFeature] = []
     for component in components.values():
         if round(component.km, 1) < config.min_piste_km:
             continue
@@ -346,6 +313,12 @@ def build(input_dir: Path, output: Path, config: Config) -> BuildSummary:
         if emitted is not None:
             features.append(emitted)
     features.sort(key=lambda f: f["properties"]["id"])
+
+    if len(features) < config.min_linked_areas:
+        raise BuildError(
+            f"only {len(features)} linked areas emitted, expected at least "
+            f"{config.min_linked_areas}; input data is probably incomplete"
+        )
 
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(

@@ -2,8 +2,8 @@ import math
 from array import array
 from bisect import bisect_left
 
-METRES_PER_DEG = math.pi / 180 * 6371008.8
 EARTH_RADIUS_M = 6371008.8
+METRES_PER_DEG = math.pi / 180 * EARTH_RADIUS_M
 CELL_MARGIN = 1.01
 
 

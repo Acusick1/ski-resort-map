@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import * as maplibregl from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+  import { CLUSTER_COUNT, CLUSTERS, PINS, SELECTED, SOURCE } from './layers'
   import type { AreaCollection, AreaProperties } from './types'
 
   let {
@@ -16,11 +17,6 @@
 
   maplibregl.setWorkerUrl(new URL(workerUrl, document.baseURI).href)
 
-  const SOURCE = 'areas'
-  const CLUSTERS = 'area-clusters'
-  const CLUSTER_COUNT = 'area-cluster-count'
-  const PINS = 'area-pins'
-  const SELECTED = 'area-selected'
 
   const EMPTY: AreaCollection = { type: 'FeatureCollection', features: [] }
 
@@ -94,7 +90,7 @@
         id: SELECTED,
         type: 'circle',
         source: SOURCE,
-        filter: ['==', ['get', 'id'], ''],
+        filter: ['boolean', false],
         paint: {
           'circle-color': '#e8472f',
           'circle-radius': 11,
@@ -144,7 +140,10 @@
 
   $effect(() => {
     if (!map || !ready) return
-    map.setFilter(SELECTED, ['==', ['get', 'id'], selectedId ?? ''])
+    map.setFilter(
+      SELECTED,
+      selectedId === null ? ['boolean', false] : ['==', ['get', 'id'], selectedId],
+    )
   })
 </script>
 

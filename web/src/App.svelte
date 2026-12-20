@@ -2,7 +2,8 @@
   import { onMount } from 'svelte'
   import AreaCard from './lib/AreaCard.svelte'
   import MapView from './lib/MapView.svelte'
-  import { DATA_URL, type AreaCollection } from './lib/types'
+  import { DATA_URL } from './lib/data'
+  import type { AreaCollection } from './lib/types'
 
   let areas = $state<AreaCollection | null>(null)
   let error = $state<string | null>(null)

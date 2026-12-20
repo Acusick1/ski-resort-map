@@ -3,7 +3,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from ski_pipeline.build import build
+from ski_pipeline.build import BuildError, build
 from ski_pipeline.config import load_config
 from ski_pipeline.download import download
 
@@ -35,7 +35,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"{summary.linked_excluded} excluded by threshold",
                 file=sys.stderr,
             )
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, BuildError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0
