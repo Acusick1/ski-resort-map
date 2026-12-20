@@ -53,7 +53,7 @@ def load_config(path: Path) -> Config:
 class Override:
     key: str
     name: str | None
-    villages: tuple[str, ...] | None
+    villages: tuple[str, ...]
     at: tuple[tuple[float, float], ...]
     ski_areas: frozenset[str]
 
@@ -73,12 +73,11 @@ def load_overrides(path: Path) -> tuple[Override, ...]:
         ski_areas = frozenset(str(a) for a in entry.get("ski_areas", []))
         if not at and not ski_areas:
             raise ValueError(f"override {key}: needs at least one of at or ski_areas")
-        villages = entry.get("villages")
         overrides.append(
             Override(
                 key=key,
                 name=entry.get("name"),
-                villages=None if villages is None else tuple(str(v) for v in villages),
+                villages=tuple(str(v) for v in entry.get("villages", [])),
                 at=at,
                 ski_areas=ski_areas,
             )

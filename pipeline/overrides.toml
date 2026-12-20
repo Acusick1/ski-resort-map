@@ -1,7 +1,4 @@
-# Curated linked-area overrides. Each table is one linked area; its key is the area's id.
-# at: [lon, lat] points; each takes the whole automatic linked area nearest it (several merge).
-# ski_areas: OpenSkiMap ski area ids; their runs and lifts move here (splits them out).
-# name and villages replace the automatic display name and member villages.
+# Curated linked-area overrides; the format is described in README.md (Pipeline section).
 
 [les-3-vallees]
 name = "Les 3 Vallées"

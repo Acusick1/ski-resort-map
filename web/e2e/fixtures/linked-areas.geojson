@@ -25,7 +25,7 @@
         "piste_km_by_difficulty": {
           "green": 30.2,
           "blue": 70.1,
-          "red": 50,
+          "red": 50.0,
           "black": 10.2
         },
         "freeride_km": 12.5,
@@ -61,12 +61,12 @@
         "lift_count": 21,
         "openskimap_url": "https://openskimap.org/?obj=arlberg-east",
         "piste_km_by_difficulty": {
-          "green": 25,
-          "blue": 40,
-          "red": 15,
-          "black": 0
+          "green": 25.0,
+          "blue": 40.0,
+          "red": 15.0,
+          "black": 0.0
         },
-        "freeride_km": 0,
+        "freeride_km": 0.0,
         "good_for": [
           "beginner",
           "intermediate"
@@ -100,9 +100,9 @@
         "openskimap_url": "https://openskimap.org/?obj=chamonix",
         "piste_km_by_difficulty": {
           "green": 5.3,
-          "blue": 20,
-          "red": 45,
-          "black": 42
+          "blue": 20.0,
+          "red": 45.0,
+          "black": 42.0
         },
         "freeride_km": 30.4,
         "good_for": [
@@ -137,12 +137,12 @@
         "lift_count": 5,
         "openskimap_url": "https://openskimap.org/?obj=pyrenees-small",
         "piste_km_by_difficulty": {
-          "green": 6,
-          "blue": 4,
-          "red": 2,
-          "black": 0
+          "green": 6.0,
+          "blue": 4.0,
+          "red": 2.0,
+          "black": 0.0
         },
-        "freeride_km": 0,
+        "freeride_km": 0.0,
         "good_for": [
           "beginner"
         ],

@@ -284,11 +284,6 @@ def _feature(
     by_difficulty = {d: round(component.difficulty_km.get(d, 0.0), 1) for d in DIFFICULTIES}
     auto_name = next((a.name for a in ordered if a.name), None)
     name = override.name if override and override.name else auto_name
-    if override and override.villages is not None:
-        villages = list(override.villages)
-    else:
-        majority_names = (a.name for a in ordered if a.id in majority and a.name)
-        villages = [v for v in dict.fromkeys(majority_names) if v != name]
     if override:
         area_id = override.key
     elif majority_ids:
@@ -304,7 +299,7 @@ def _feature(
         "properties": {
             "id": area_id,
             "name": name,
-            "villages": villages,
+            "villages": list(override.villages) if override else [],
             "countries": sorted({c for a in contributing for c in a.countries}),
             "summit_elevation_m": summit,
             "base_elevation_m": bottom,
@@ -332,6 +327,9 @@ def _groups(
     overrides: tuple[Override, ...],
 ) -> list[int | str]:
     groups: list[int | str] = [int(label) for label in labels]
+    # Split claims (ski_areas) win over whole-area claims (at); two claims of one kind conflict.
+    at_claims: dict[int, str] = {}
+    split_claims: dict[int, str] = {}
     for override in overrides:
         unknown = override.ski_areas - kept.keys()
         if unknown:
@@ -350,8 +348,19 @@ def _groups(
                     )
                 claimed.add(int(labels[owner]))
         for i, feature in enumerate(network):
-            if int(labels[i]) in claimed or override.ski_areas.intersection(feature.areas):
-                groups[i] = override.key
+            for claims, hit in (
+                (at_claims, int(labels[i]) in claimed),
+                (split_claims, bool(override.ski_areas.intersection(feature.areas))),
+            ):
+                if not hit:
+                    continue
+                if claims.get(i, override.key) != override.key:
+                    raise BuildError(
+                        f"overrides {claims[i]} and {override.key} both claim {feature.id}"
+                    )
+                claims[i] = override.key
+    for i, key in (at_claims | split_claims).items():
+        groups[i] = key
     return groups
 
 
@@ -399,6 +408,12 @@ def build(
         if emitted is not None:
             features.append(emitted)
     features.sort(key=lambda f: f["properties"]["id"])
+    missing = by_key.keys() - {f["properties"]["id"] for f in features}
+    if missing:
+        raise BuildError(
+            f"overrides {', '.join(sorted(missing))} emitted no linked area "
+            f"(below min_piste_km = {config.min_piste_km})"
+        )
 
     if len(features) < config.min_linked_areas:
         raise BuildError(
