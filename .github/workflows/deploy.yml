@@ -1,0 +1,72 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build data and site
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Download OpenSkiMap data
+        run: |
+          mkdir -p data/openskimap
+          for name in ski_areas runs lifts; do
+            curl --fail --silent --show-error --location --compressed --retry 3 \
+              --user-agent "ski-resort-map-pipeline (+https://github.com/Acusick1/ski-resort-map)" \
+              --output "data/openskimap/$name.geojson" \
+              "https://tiles.openskimap.org/geojson/$name.geojson"
+          done
+
+      - name: Build linked-area GeoJSON
+        working-directory: pipeline
+        run: uv run ski-pipeline build --input ../data/openskimap --output ../web/public/data/linked-areas.geojson
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build site
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5.0.1

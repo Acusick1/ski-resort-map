@@ -1,0 +1,6 @@
+export const SOURCE = 'areas'
+export const CLUSTERS = 'area-clusters'
+export const CLUSTER_COUNT = 'area-cluster-count'
+export const PINS = 'area-pins'
+export const PIN_LABELS = 'area-pin-labels'
+export const SELECTED = 'area-selected'

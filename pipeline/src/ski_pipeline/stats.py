@@ -1,0 +1,71 @@
+from dataclasses import dataclass, field
+
+import numpy as np
+from numpy.typing import NDArray
+
+
+@dataclass(slots=True)
+class Centroid:
+    lon_sum: float = 0.0
+    lat_sum: float = 0.0
+    count: int = 0
+
+    def add(self, lonlat: NDArray[np.float64]) -> None:
+        self.lon_sum += float(lonlat[:, 0].sum())
+        self.lat_sum += float(lonlat[:, 1].sum())
+        self.count += len(lonlat)
+
+    def merge(self, other: "Centroid") -> None:
+        self.lon_sum += other.lon_sum
+        self.lat_sum += other.lat_sum
+        self.count += other.count
+
+    def mean(self) -> tuple[float, float] | None:
+        if not self.count:
+            return None
+        return (self.lon_sum / self.count, self.lat_sum / self.count)
+
+
+@dataclass(slots=True)
+class ElevationRange:
+    min_z: float | None = None
+    max_z: float | None = None
+
+    def add(self, z: float) -> None:
+        self.min_z = z if self.min_z is None else min(self.min_z, z)
+        self.max_z = z if self.max_z is None else max(self.max_z, z)
+
+    def merge(self, other: "ElevationRange") -> None:
+        if other.min_z is not None and other.max_z is not None:
+            self.add(other.min_z)
+            self.add(other.max_z)
+
+
+@dataclass(slots=True)
+class NetworkFeature:
+    id: str
+    areas: tuple[str, ...]
+    km: float
+    is_lift: bool
+    elevation: ElevationRange
+    centroid: Centroid
+
+
+@dataclass
+class Component:
+    first_id: str | None = None
+    km: float = 0.0
+    lifts: int = 0
+    elevation: ElevationRange = field(default_factory=ElevationRange)
+    centroid: Centroid = field(default_factory=Centroid)
+    area_km: dict[str, float] = field(default_factory=dict)
+
+    def add(self, feature: NetworkFeature) -> None:
+        if self.first_id is None or feature.id < self.first_id:
+            self.first_id = feature.id
+        self.km += feature.km
+        self.lifts += feature.is_lift
+        self.elevation.merge(feature.elevation)
+        self.centroid.merge(feature.centroid)
+        for area in feature.areas:
+            self.area_km[area] = self.area_km.get(area, 0.0) + feature.km

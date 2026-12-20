@@ -1,0 +1,33 @@
+[project]
+name = "ski-pipeline"
+version = "0.1.0"
+description = "Builds the linked-area GeoJSON from OpenSkiMap data"
+authors = [
+    { name = "Andrew Cusick", email = "andrewcusick13@outlook.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "ijson>=3.6.0",
+    "numpy>=2.5.5",
+    "pyproj>=3.8.0",
+    "scipy>=1.18.1",
+]
+
+[project.scripts]
+ski-pipeline = "ski_pipeline.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.22,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ty>=1.5.0",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
