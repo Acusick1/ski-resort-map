@@ -1,6 +1,6 @@
 # ski-resort-map
 
-A free, map-first web app for choosing a ski resort in Europe, live at <https://acusick1.github.io/ski-resort-map/>. Each pin is a linked area: the terrain you can ski between without a bus. Clicking a pin shows its elevations, vertical, piste km, lift count, difficulty breakdown and the levels it is good for. Filters narrow the map by summit and base elevation, vertical, piste km, country and "good for" level, and the URL carries the filters and map view so a view can be shared as a link. Snow and glacier filters are planned in the spec, [issue #1](https://github.com/Acusick1/ski-resort-map/issues/1). The data comes from OpenStreetMap via OpenSkiMap.
+A free, map-first web app for choosing a ski resort in Europe, live at <https://acusick1.github.io/ski-resort-map/>. Each pin is a linked area: the terrain you can ski between without a bus. Clicking a pin shows its elevations, vertical, piste km, lift count, difficulty breakdown and the levels it is good for. Filters narrow the map by summit and base elevation, vertical, piste km, country and "good for" level, and the URL carries the filters and map view so a view can be shared as a link. The data comes from OpenStreetMap via OpenSkiMap.
 
 ## Documentation
 
@@ -11,7 +11,7 @@ A free, map-first web app for choosing a ski resort in Europe, live at <https://
 
 ## Development
 
-The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) that turns OpenSkiMap data into `linked-areas.geojson`, and the Svelte app in [`web/`](web/) that displays it. The [Deploy workflow](.github/workflows/deploy.yml) runs both on every push to `main`, on the first of every month to pick up fresh OpenSkiMap data, and on manual dispatch, and publishes the site to GitHub Pages. If the download or the build fails, the workflow fails and the published site stays as it was. The [Test workflow](.github/workflows/test.yml) runs `ty check`, `pytest`, `npm run check`, `npm test` and `npm run test:e2e` on every push to a branch other than `main`.
+The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) that turns OpenSkiMap data into `linked-areas.geojson`, and the Svelte app in [`web/`](web/) that displays it. The [Deploy workflow](.github/workflows/deploy.yml) runs both on every push to `main`, on the first of every month to pick up fresh OpenSkiMap data, and on manual dispatch, and publishes the site to GitHub Pages. If the OpenSkiMap download or the build fails, the workflow fails and the published site stays as it was. The [Test workflow](.github/workflows/test.yml) runs `ty check`, `pytest`, `npm run check`, `npm test` and `npm run test:e2e` on every push to a branch other than `main`.
 
 ### Pipeline
 

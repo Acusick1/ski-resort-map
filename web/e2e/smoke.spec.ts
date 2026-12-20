@@ -166,7 +166,7 @@ test('filters are restored from the URL', async ({ page }) => {
 })
 
 test('invalid URL params are ignored', async ({ page }) => {
-  await page.goto('/?summit_min=abc&bogus=1#map=x')
+  await page.goto('/?summit_min=abc&bogus=1&country=ZZ#map=x')
   await waitForMapIdle(page)
   await expect(matchCount(page)).toHaveText('4 of 4 areas')
 })

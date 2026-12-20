@@ -15,13 +15,12 @@ type RangeKey = 'summit' | 'base' | 'vertical' | 'pisteKm'
 type SetKey = 'countries' | 'goodFor'
 
 type RangeDef = {
-  kind: 'range'
   key: RangeKey
+  label: string
   param: string
   value: (p: AreaProperties) => number | null
 }
 type SetDef = {
-  kind: 'set'
   key: SetKey
   param: string
   values: (p: AreaProperties) => string[]
@@ -31,15 +30,19 @@ type SetDef = {
 }
 
 export const RANGE_DEFS: RangeDef[] = [
-  { kind: 'range', key: 'summit', param: 'summit', value: (p) => p.summit_elevation_m },
-  { kind: 'range', key: 'base', param: 'base', value: (p) => p.base_elevation_m },
-  { kind: 'range', key: 'vertical', param: 'vertical', value: (p) => p.vertical_m },
-  { kind: 'range', key: 'pisteKm', param: 'piste_km', value: (p) => p.piste_km },
+  {
+    key: 'summit',
+    label: 'Summit elevation (m)',
+    param: 'summit',
+    value: (p) => p.summit_elevation_m,
+  },
+  { key: 'base', label: 'Base elevation (m)', param: 'base', value: (p) => p.base_elevation_m },
+  { key: 'vertical', label: 'Vertical (m)', param: 'vertical', value: (p) => p.vertical_m },
+  { key: 'pisteKm', label: 'Piste length (km)', param: 'piste_km', value: (p) => p.piste_km },
 ]
 
 export const SET_DEFS: SetDef[] = [
   {
-    kind: 'set',
     key: 'countries',
     param: 'country',
     values: (p) => p.countries,
@@ -47,7 +50,6 @@ export const SET_DEFS: SetDef[] = [
     matches: (selected, have) => selected.some((c) => have.includes(c)),
   },
   {
-    kind: 'set',
     key: 'goodFor',
     param: 'good_for',
     values: (p) => p.good_for,

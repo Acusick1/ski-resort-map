@@ -1,5 +1,6 @@
 <script lang="ts">
   import { emptyFilters, RANGE_DEFS, type FilterState, type Range } from './filters'
+  import { countryName, LEVEL_LABELS } from './format'
   import { LEVELS, type Level } from './types'
 
   let {
@@ -9,21 +10,11 @@
     total,
   }: { filters: FilterState; countryCodes: string[]; matched: number; total: number } = $props()
 
-  const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
-  const countryName = (code: string): string => regionNames.of(code) ?? code
-
   const countryOptions = $derived(
     countryCodes
       .map((code) => ({ code, name: countryName(code) }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   )
-
-  const RANGE_LABELS: Record<string, string> = {
-    summit: 'Summit elevation (m)',
-    base: 'Base elevation (m)',
-    vertical: 'Vertical (m)',
-    pisteKm: 'Piste length (km)',
-  }
 
   let open = $state(false)
 
@@ -34,7 +25,6 @@
   const toggle = <T extends string>(list: T[], value: T, on: boolean): T[] =>
     on ? [...list, value] : list.filter((v) => v !== value)
 
-  const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 </script>
 
 <section class={["panel", { open }]} aria-label="Filters">
@@ -52,10 +42,10 @@
   <div id="filter-body" class="body">
     {#each RANGE_DEFS as def (def.key)}
       <fieldset>
-        <legend>{RANGE_LABELS[def.key]}</legend>
+        <legend>{def.label}</legend>
         <label>
           Min
-          <span class="sr-only">{RANGE_LABELS[def.key]}</span>
+          <span class="sr-only">{def.label}</span>
           <input
             type="number"
             inputmode="decimal"
@@ -65,7 +55,7 @@
         </label>
         <label>
           Max
-          <span class="sr-only">{RANGE_LABELS[def.key]}</span>
+          <span class="sr-only">{def.label}</span>
           <input
             type="number"
             inputmode="decimal"
@@ -88,7 +78,7 @@
               filters.goodFor = LEVELS.filter((l) => next.includes(l))
             }}
           />
-          {capitalise(level)}
+          {LEVEL_LABELS[level]}
         </label>
       {/each}
     </fieldset>

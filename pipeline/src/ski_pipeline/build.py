@@ -193,22 +193,19 @@ def _read_network(
         geometry = cast(Geometry | None, feature.get("geometry"))
         if geometry is None or props.get("status") not in ("operating", None):
             continue
-        measured = False
+        downhill = False
         off_piste = False
-        difficulty = None
+        colour = None
         if not is_lift:
             uses = props.get("uses") or []
-            connection = "connection" in uses
-            if "downhill" not in uses and not connection:
+            downhill = "downhill" in uses
+            if not downhill and "connection" not in uses:
                 continue
-            off_route = (
-                props.get("difficulty") in FREERIDE_DIFFICULTIES
-                or props.get("grooming") == "backcountry"
+            difficulty = props.get("difficulty")
+            off_piste = (
+                difficulty in FREERIDE_DIFFICULTIES or props.get("grooming") == "backcountry"
             )
-            # An off-route connection still links terrain but adds no km of either kind.
-            off_piste = off_route and not connection
-            measured = "downhill" in uses and (off_piste or not off_route)
-            difficulty = DIFFICULTY_COLOURS.get(props.get("difficulty") or "")
+            colour = None if difficulty is None else DIFFICULTY_COLOURS.get(difficulty)
         areas = tuple(
             ref["properties"]["id"]
             for ref in props.get("skiAreas") or []
@@ -224,7 +221,7 @@ def _read_network(
             lonlat = np.asarray(group, dtype=np.float64)[:, :2]
             vertices.add(owner, lonlat, all_query=is_ring)
             centroid.add(lonlat)
-            if measured and not is_ring:
+            if downhill and not is_ring:
                 km += GEOD.line_length(lonlat[:, 0], lonlat[:, 1]) / 1000
         elevation = ElevationRange()
         for z in _elevations(geometry["coordinates"]):
@@ -237,7 +234,7 @@ def _read_network(
                 is_lift=is_lift,
                 elevation=elevation,
                 centroid=centroid,
-                difficulty=difficulty,
+                difficulty=colour,
                 off_piste=off_piste,
             )
         )
@@ -254,7 +251,7 @@ def _candidates(
     return order(majority) + order(rest), set(majority)
 
 
-def _good_for(by_difficulty: dict[str, float], config: Config) -> list[str]:
+def _good_for_levels(by_difficulty: dict[str, float], config: Config) -> list[str]:
     return [
         level
         for level in LEVELS
@@ -294,7 +291,7 @@ def _feature(
             "piste_km": round(component.km, 1),
             "piste_km_by_difficulty": by_difficulty,
             "freeride_km": round(component.off_piste_km, 1),
-            "good_for": _good_for(by_difficulty, config),
+            "good_for": _good_for_levels(by_difficulty, config),
             "lift_count": component.lifts,
             "openskimap_url": f"{OPENSKIMAP_URL}{display.id}",
         },

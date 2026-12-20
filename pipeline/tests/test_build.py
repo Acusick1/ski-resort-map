@@ -502,15 +502,16 @@ class TestOffPiste:
         assert split["black"] == 0.0
         assert stats["summit_elevation_m"] == 2000
 
+    @pytest.mark.parametrize("uses", [["downhill"], ["downhill", "connection"]])
     def test_ski_route_touching_two_networks_does_not_link_them(
-        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig, uses: list[str]
     ) -> None:
         first = meridian(12)
         bridge = meridian(3, lat0=end_lat(first))
         dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
         dataset.runs = [
             run("r1", ["a"], first),
-            run("route", ["a", "b"], bridge, grooming="backcountry"),
+            run("route", ["a", "b"], bridge, grooming="backcountry", uses=uses),
             run("r2", ["b"], meridian(12, lat0=end_lat(bridge))),
         ]
         features = emit(dataset, tmp_path, make_config())

@@ -1,13 +1,10 @@
 <script lang="ts">
+  import { countryName, km, LEVEL_LABELS } from './format'
   import { UNNAMED, type AreaProperties } from './types'
 
   let { area, onclose }: { area: AreaProperties; onclose: () => void } = $props()
 
-  const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
-
-  const countries = $derived(
-    area.countries.map((code) => regionNames.of(code) ?? code).join(', '),
-  )
+  const countries = $derived(area.countries.map(countryName).join(', '))
 
   const DIFFICULTIES = [
     { key: 'green', label: 'Green', colour: '#2e9e4f' },
@@ -20,11 +17,7 @@
     DIFFICULTIES.reduce((sum, d) => sum + area.piste_km_by_difficulty[d.key], 0),
   )
 
-  const km = (value: number): string => `${value.toLocaleString('en', { maximumFractionDigits: 1 })} km`
-
-  const goodFor = $derived(
-    area.good_for.map((l) => l.charAt(0).toUpperCase() + l.slice(1)).join(', '),
-  )
+  const goodFor = $derived(area.good_for.map((l) => LEVEL_LABELS[l]).join(', '))
 
   const metres = (value: number | null): string =>
     value === null ? 'Unknown' : `${value.toLocaleString('en')} m`
@@ -46,7 +39,7 @@
     <dt>Vertical</dt>
     <dd>{metres(area.vertical_m)}</dd>
     <dt>Pistes</dt>
-    <dd>{area.piste_km.toLocaleString('en', { maximumFractionDigits: 1 })} km</dd>
+    <dd>{km(area.piste_km)}</dd>
     <dt>Lifts</dt>
     <dd>{area.lift_count}</dd>
     {#if area.freeride_km > 0}
