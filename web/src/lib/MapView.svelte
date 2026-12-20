@@ -17,7 +17,6 @@
 
   maplibregl.setWorkerUrl(new URL(workerUrl, document.baseURI).href)
 
-
   const EMPTY: AreaCollection = { type: 'FeatureCollection', features: [] }
 
   let container: HTMLDivElement

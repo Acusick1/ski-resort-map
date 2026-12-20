@@ -24,7 +24,7 @@ uv run pytest
 uv run ty check
 ```
 
-`download` fetches about 1 GB of OpenSkiMap GeoJSON. Thresholds and the country list are in [`pipeline/config.toml`](pipeline/config.toml).
+`download` fetches about 1 GB of OpenSkiMap GeoJSON. Thresholds and the country list are in [`pipeline/config.toml`](pipeline/config.toml). `build` exits with an error, writing nothing, when it emits fewer linked areas than `min_linked_areas`, so a broken download never deploys an empty map; lower it when building from a data subset.
 
 ### Web app
 

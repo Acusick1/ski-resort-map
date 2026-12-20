@@ -3,7 +3,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypedDict, cast
+from typing import Any, Literal, TypedDict, cast
 
 import ijson
 
@@ -57,7 +57,7 @@ class SkiArea:
 
 
 class PointGeometry(TypedDict):
-    type: str
+    type: Literal["Point"]
     coordinates: list[float]
 
 
@@ -74,7 +74,7 @@ class FeatureProperties(TypedDict):
 
 
 class LinkedAreaFeature(TypedDict):
-    type: str
+    type: Literal["Feature"]
     geometry: PointGeometry
     properties: FeatureProperties
 
@@ -254,7 +254,7 @@ def _feature(
         return None
     display = ordered[0]
     majority_ids = sorted(a.id for a in ordered if a.id in majority)
-    contributing = [a for a in ordered if component.area_km[a.id] > 0] or [display]
+    contributing = [a for a in ordered if component.area_km[a.id] > 0]
     location = display.location if display.id in majority and display.location else centre
     top, base = component.elevation.max_z, component.elevation.min_z
     summit = None if top is None else round(top)
