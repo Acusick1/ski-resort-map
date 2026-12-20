@@ -102,4 +102,15 @@
     font-size: 0.85rem;
     text-decoration: none;
   }
+
+  /* Keep the download link and attribution above the collapsed filter sheet. */
+  @media (max-width: 640px) {
+    .download {
+      bottom: 104px;
+    }
+
+    main :global(.maplibregl-ctrl-bottom-right) {
+      bottom: 44px;
+    }
+  }
 </style>
