@@ -6,11 +6,14 @@ from pathlib import Path
 from typing import Any, Literal, TypedDict, cast
 
 import ijson
+import numpy as np
+from pyproj import Geod
 
 from ski_pipeline.config import Config
-from ski_pipeline.network import UnionFind, VertexIndex, haversine_m
+from ski_pipeline.network import VertexSet
 from ski_pipeline.stats import Centroid, Component, ElevationRange, NetworkFeature
 
+GEOD = Geod(ellps="WGS84")
 OPENSKIMAP_URL = "https://openskimap.org/?obj="
 
 
@@ -142,23 +145,6 @@ def _read_ski_areas(path: Path, countries: frozenset[str]) -> tuple[dict[str, Sk
     return kept, read
 
 
-def _line_km(line: list[list[float]]) -> float:
-    return (
-        sum(haversine_m(a[0], a[1], b[0], b[1]) for a, b in zip(line, line[1:], strict=False))
-        / 1000
-    )
-
-
-def _length_km(geometry: Geometry) -> float:
-    coords = geometry["coordinates"]
-    match geometry["type"]:
-        case "LineString":
-            return _line_km(coords)
-        case "MultiLineString":
-            return sum(_line_km(line) for line in coords)
-    return 0.0
-
-
 def _elevations(coords: Any) -> Iterator[float]:
     if coords and isinstance(coords[0], list):
         for part in coords:
@@ -187,8 +173,7 @@ def _read_network(
     kept: dict[str, SkiArea],
     *,
     is_lift: bool,
-    index: VertexIndex,
-    links: UnionFind,
+    vertices: VertexSet,
     features: list[NetworkFeature],
 ) -> None:
     for feature in _features(path):
@@ -212,13 +197,15 @@ def _read_network(
         if not areas:
             continue
 
-        owner = links.add()
+        owner = len(features)
         centroid = Centroid()
-        for group, all_query in _vertex_groups(geometry):
-            last = len(group) - 1
-            for i, coord in enumerate(group):
-                index.add(owner, coord[0], coord[1], query=all_query or i in (0, last))
-                centroid.add(coord[0], coord[1])
+        km = 0.0
+        for group, is_ring in _vertex_groups(geometry):
+            lonlat = np.asarray(group, dtype=np.float64)[:, :2]
+            vertices.add(owner, lonlat, all_query=is_ring)
+            centroid.add(lonlat)
+            if piste and not is_ring:
+                km += GEOD.line_length(lonlat[:, 0], lonlat[:, 1]) / 1000
         elevation = ElevationRange()
         for z in _elevations(geometry["coordinates"]):
             elevation.add(z)
@@ -226,7 +213,7 @@ def _read_network(
             NetworkFeature(
                 id=props["id"],
                 areas=areas,
-                km=_length_km(geometry) if piste else 0.0,
+                km=km,
                 is_lift=is_lift,
                 elevation=elevation,
                 centroid=centroid,
@@ -281,20 +268,18 @@ def _feature(
 
 def build(input_dir: Path, output: Path, config: Config) -> BuildSummary:
     kept, read = _read_ski_areas(input_dir / "ski_areas.geojson", config.countries)
-    links = UnionFind()
-    index = VertexIndex(config.link_tolerance_m)
+    vertices = VertexSet()
     network: list[NetworkFeature] = []
     for name, is_lift in (("runs", False), ("lifts", True)):
         _read_network(
             input_dir / f"{name}.geojson",
             kept,
             is_lift=is_lift,
-            index=index,
-            links=links,
+            vertices=vertices,
             features=network,
         )
-    index.connect(links)
-    del index
+    labels = vertices.components(len(network), config.link_tolerance_m)
+    del vertices
 
     totals: dict[str, float] = defaultdict(float)
     for feature in network:
@@ -303,7 +288,7 @@ def build(input_dir: Path, output: Path, config: Config) -> BuildSummary:
 
     components: dict[int, Component] = defaultdict(Component)
     for i, feature in enumerate(network):
-        components[links.find(i)].add(feature)
+        components[int(labels[i])].add(feature)
 
     features: list[LinkedAreaFeature] = []
     for component in components.values():

@@ -8,6 +8,9 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "ijson>=3.6.0",
+    "numpy>=2.5.5",
+    "pyproj>=3.8.0",
+    "scipy>=1.18.1",
 ]
 
 [project.scripts]

@@ -3,7 +3,17 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from helpers import Dataset, Json, end_lat, lift, meridian, metres_to_deg, run, ski_area
+from helpers import (
+    KM_PER_DEG_LAT,
+    Dataset,
+    Json,
+    end_lat,
+    lift,
+    meridian,
+    metres_to_deg,
+    run,
+    ski_area,
+)
 
 from ski_pipeline import cli
 from ski_pipeline.build import build
@@ -133,7 +143,7 @@ class TestLinking:
         assert isinstance(geometry, dict)
         lon, lat = geometry["coordinates"]
         assert lon == pytest.approx(7.0)
-        assert lat == pytest.approx(46 + 6 / 111.195, abs=1e-4)
+        assert lat == pytest.approx(46 + 6 / KM_PER_DEG_LAT, abs=1e-4)
 
     def test_name_falls_back_to_next_named_member_then_placeholder(
         self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig

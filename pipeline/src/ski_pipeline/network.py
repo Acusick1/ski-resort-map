@@ -1,96 +1,60 @@
-import math
-from array import array
-from bisect import bisect_left
+import numpy as np
+from numpy.typing import NDArray
+from pyproj import Transformer
+from scipy.sparse import coo_array
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import KDTree
 
-EARTH_RADIUS_M = 6371008.8
-METRES_PER_DEG = math.pi / 180 * EARTH_RADIUS_M
-CELL_MARGIN = 1.01
+LINK_CRS = "EPSG:3035"
+QUERY_CHUNK = 200_000
+
+Floats = NDArray[np.float64]
+Ints = NDArray[np.int64]
 
 
-class UnionFind:
+class VertexSet:
     def __init__(self) -> None:
-        self._parent: list[int] = []
+        self._xy: list[Floats] = []
+        self._owners: list[int] = []
+        self._query_xy: list[Floats] = []
+        self._query_owners: list[int] = []
 
-    def add(self) -> int:
-        self._parent.append(len(self._parent))
-        return len(self._parent) - 1
-
-    def find(self, item: int) -> int:
-        parent = self._parent
-        root = item
-        while parent[root] != root:
-            root = parent[root]
-        while parent[item] != root:
-            parent[item], item = root, parent[item]
-        return root
-
-    def union(self, a: int, b: int) -> None:
-        root_a, root_b = self.find(a), self.find(b)
-        if root_a != root_b:
-            self._parent[max(root_a, root_b)] = min(root_a, root_b)
-
-
-def haversine_m(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    h = (
-        math.sin((p2 - p1) / 2) ** 2
-        + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
-    )
-    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
-
-
-class VertexIndex:
-    def __init__(self, tolerance_m: float) -> None:
-        self._tolerance_m = tolerance_m
-        self._row_deg = tolerance_m * CELL_MARGIN / METRES_PER_DEG
-        self._col_deg: dict[int, float] = {}
-        self._lons = array("d")
-        self._lats = array("d")
-        self._owners = array("i")
-        self._queries = array("i")
-
-    def add(self, owner: int, lon: float, lat: float, *, query: bool) -> None:
-        if query:
-            self._queries.append(len(self._lons))
-        self._lons.append(lon)
-        self._lats.append(lat)
+    def add(self, owner: int, xy: Floats, *, all_query: bool) -> None:
+        self._xy.append(xy)
         self._owners.append(owner)
+        query = xy if all_query else xy[[0, -1]]
+        self._query_xy.append(query)
+        self._query_owners.append(owner)
 
-    def _col_width(self, row: int) -> float:
-        width = self._col_deg.get(row)
-        if width is None:
-            lat = math.radians((row + 0.5) * self._row_deg)
-            width = self._tolerance_m * CELL_MARGIN / (METRES_PER_DEG * max(math.cos(lat), 0.01))
-            self._col_deg[row] = width
-        return width
+    def _flatten(self, parts: list[Floats], owners: list[int]) -> tuple[Floats, Ints]:
+        lengths = np.fromiter((len(p) for p in parts), dtype=np.int64, count=len(parts))
+        lonlat = np.concatenate(parts)
+        x, y = Transformer.from_crs("EPSG:4326", LINK_CRS, always_xy=True).transform(
+            lonlat[:, 0], lonlat[:, 1]
+        )
+        return np.column_stack((x, y)), np.repeat(np.asarray(owners, dtype=np.int64), lengths)
 
-    def _key(self, row: int, lon: float) -> tuple[int, int]:
-        return row, math.floor(lon / self._col_width(row))
+    def components(self, count: int, tolerance_m: float) -> Ints:
+        if not count:
+            return np.empty(0, dtype=np.int64)
+        vertices, vertex_owners = self._flatten(self._xy, self._owners)
+        queries, query_owners = self._flatten(self._query_xy, self._query_owners)
+        tree = KDTree(vertices)
 
-    def connect(self, links: UnionFind) -> None:
-        stride = 1 << 24
-        keys = array("q")
-        for lon, lat in zip(self._lons, self._lats, strict=True):
-            row, col = self._key(math.floor(lat / self._row_deg), lon)
-            keys.append(row * stride + col)
-        order = array("i", sorted(range(len(keys)), key=keys.__getitem__))
-        sorted_keys = array("q", (keys[i] for i in order))
-        del keys
-
-        total = len(sorted_keys)
-        for q in self._queries:
-            lon, lat, owner = self._lons[q], self._lats[q], self._owners[q]
-            base_row = math.floor(lat / self._row_deg)
-            for row in (base_row - 1, base_row, base_row + 1):
-                col = math.floor(lon / self._col_width(row))
-                for c in (col - 1, col, col + 1):
-                    key = row * stride + c
-                    pos = bisect_left(sorted_keys, key)
-                    while pos < total and sorted_keys[pos] == key:
-                        v = order[pos]
-                        other = self._owners[v]
-                        pos += 1
-                        if other == owner or links.find(other) == links.find(owner):
-                            continue
-                        if haversine_m(lon, lat, self._lons[v], self._lats[v]) <= self._tolerance_m:
-                            links.union(owner, other)
+        edges: list[Ints] = []
+        for start in range(0, len(queries), QUERY_CHUNK):
+            chunk = slice(start, start + QUERY_CHUNK)
+            pairs = KDTree(queries[chunk]).sparse_distance_matrix(
+                tree, tolerance_m, output_type="ndarray"
+            )
+            a = query_owners[chunk][pairs["i"]]
+            b = vertex_owners[pairs["j"]]
+            distinct = a != b
+            edges.append(np.unique(a[distinct] * count + b[distinct]))
+        codes = np.concatenate(edges)
+        graph = coo_array(
+            (np.ones(len(codes), dtype=np.int8), (codes // count, codes % count)),
+            shape=(count, count),
+        )
+        _, labels = connected_components(graph, directed=False)
+        return labels.astype(np.int64)

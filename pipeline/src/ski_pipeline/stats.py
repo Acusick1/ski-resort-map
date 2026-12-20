@@ -1,5 +1,8 @@
 from dataclasses import dataclass, field
 
+import numpy as np
+from numpy.typing import NDArray
+
 
 @dataclass(slots=True)
 class Centroid:
@@ -7,10 +10,10 @@ class Centroid:
     lat_sum: float = 0.0
     count: int = 0
 
-    def add(self, lon: float, lat: float) -> None:
-        self.lon_sum += lon
-        self.lat_sum += lat
-        self.count += 1
+    def add(self, lonlat: NDArray[np.float64]) -> None:
+        self.lon_sum += float(lonlat[:, 0].sum())
+        self.lat_sum += float(lonlat[:, 1].sum())
+        self.count += len(lonlat)
 
     def merge(self, other: "Centroid") -> None:
         self.lon_sum += other.lon_sum

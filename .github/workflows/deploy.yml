@@ -27,8 +27,14 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.2
 
       - name: Download OpenSkiMap data
-        working-directory: pipeline
-        run: uv run ski-pipeline download --dest ../data/openskimap
+        run: |
+          mkdir -p data/openskimap
+          for name in ski_areas runs lifts; do
+            curl --fail --silent --show-error --location --compressed --retry 3 \
+              --user-agent "ski-resort-map-pipeline (+https://github.com/Acusick1/ski-resort-map)" \
+              --output "data/openskimap/$name.geojson" \
+              "https://tiles.openskimap.org/geojson/$name.geojson"
+          done
 
       - name: Build linked-area GeoJSON
         working-directory: pipeline

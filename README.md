@@ -18,13 +18,16 @@ The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) t
 Requires [uv](https://docs.astral.sh/uv/). From `pipeline/`:
 
 ```sh
-uv run ski-pipeline download --dest ../data/openskimap
+for name in ski_areas runs lifts; do
+  curl --fail --compressed --create-dirs -o "../data/openskimap/$name.geojson" \
+    "https://tiles.openskimap.org/geojson/$name.geojson"
+done
 uv run ski-pipeline build --input ../data/openskimap --output ../web/public/data/linked-areas.geojson
 uv run pytest
 uv run ty check
 ```
 
-`download` fetches about 1 GB of OpenSkiMap GeoJSON. Thresholds and the country list are in [`pipeline/config.toml`](pipeline/config.toml). `build` exits with an error, writing nothing, when it emits fewer linked areas than `min_linked_areas`, so a broken download never deploys an empty map; lower it when building from a data subset.
+The download is about 1 GB of OpenSkiMap GeoJSON. Thresholds and the country list are in [`pipeline/config.toml`](pipeline/config.toml). `build` exits with an error, writing nothing, when it emits fewer linked areas than `min_linked_areas`, so a broken download never deploys an empty map; lower it when building from a data subset.
 
 ### Web app
 
