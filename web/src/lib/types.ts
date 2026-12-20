@@ -13,6 +13,7 @@ export type AreaProperties = {
   piste_km_by_difficulty: PisteKmByDifficulty
   freeride_km: number
   good_for: Level[]
+  villages: string[]
   lift_count: number
   openskimap_url: string
 }

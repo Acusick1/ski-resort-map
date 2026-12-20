@@ -3,6 +3,8 @@
   import AreaCard from './lib/AreaCard.svelte'
   import MapView from './lib/MapView.svelte'
   import FilterPanel from './lib/FilterPanel.svelte'
+  import SearchBox from './lib/SearchBox.svelte'
+  import { createSearch, type SearchResult } from './lib/search'
   import { DATA_URL } from './lib/data'
   import { fromSearchParams, toSearchParams, visibleAreas } from './lib/filters'
   import type { AreaCollection } from './lib/types'
@@ -11,6 +13,7 @@
   let error = $state<string | null>(null)
   let filters = $state(fromSearchParams(new URLSearchParams(location.search)))
   let selectedId = $state<string | null>(null)
+  let mapView: MapView
 
   const selected = $derived(
     areas?.features.find((f) => f.properties.id === selectedId)?.properties ?? null,
@@ -20,6 +23,15 @@
     areas && { ...areas, features: visibleAreas(areas.features, filters) },
   )
   const countryCodes = $derived([...new Set(areas?.features.flatMap((f) => f.properties.countries))])
+
+  const search = $derived(createSearch(areas?.features ?? []))
+
+  const selectResult = (result: SearchResult): void => {
+    const feature = areas?.features.find((f) => f.properties.id === result.areaId)
+    if (!feature) return
+    selectedId = result.areaId
+    mapView.flyTo(feature.geometry.coordinates as [number, number])
+  }
 
   $effect(() => {
     const query = toSearchParams(filters).toString()
@@ -39,7 +51,9 @@
 </script>
 
 <main>
-  <MapView areas={visible} {selectedId} onselect={(id) => (selectedId = id)} />
+  <MapView bind:this={mapView} areas={visible} {selectedId} onselect={(id) => (selectedId = id)} />
+
+  <SearchBox {search} onselect={selectResult} />
 
   <FilterPanel
     bind:filters

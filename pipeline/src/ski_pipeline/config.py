@@ -47,3 +47,39 @@ def load_config(path: Path) -> Config:
         countries=frozenset(str(c) for c in raw["countries"]),
         good_for=_good_for(raw["good_for"]),
     )
+
+
+@dataclass(frozen=True)
+class Override:
+    key: str
+    name: str | None
+    villages: tuple[str, ...]
+    at: tuple[tuple[float, float], ...]
+    ski_areas: frozenset[str]
+
+
+OVERRIDE_FIELDS = frozenset({"name", "villages", "at", "ski_areas"})
+
+
+def load_overrides(path: Path) -> tuple[Override, ...]:
+    with path.open("rb") as f:
+        raw = tomllib.load(f)
+    overrides: list[Override] = []
+    for key, entry in raw.items():
+        unknown = set(entry) - OVERRIDE_FIELDS
+        if unknown:
+            raise ValueError(f"override {key}: unknown fields {', '.join(sorted(unknown))}")
+        at = tuple((float(lon), float(lat)) for lon, lat in entry.get("at", []))
+        ski_areas = frozenset(str(a) for a in entry.get("ski_areas", []))
+        if not at and not ski_areas:
+            raise ValueError(f"override {key}: needs at least one of at or ski_areas")
+        overrides.append(
+            Override(
+                key=key,
+                name=entry.get("name"),
+                villages=tuple(str(v) for v in entry.get("villages", [])),
+                at=at,
+                ski_areas=ski_areas,
+            )
+        )
+    return tuple(overrides)

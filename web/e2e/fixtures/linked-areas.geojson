@@ -32,6 +32,10 @@
         "good_for": [
           "intermediate",
           "expert"
+        ],
+        "villages": [
+          "Lech",
+          "Zürs"
         ]
       }
     },
@@ -66,6 +70,9 @@
         "good_for": [
           "beginner",
           "intermediate"
+        ],
+        "villages": [
+          "St. Anton"
         ]
       }
     },
@@ -100,6 +107,11 @@
         "freeride_km": 30.4,
         "good_for": [
           "expert"
+        ],
+        "villages": [
+          "Chamonix",
+          "Argentière",
+          "Les Houches"
         ]
       }
     },
@@ -133,7 +145,8 @@
         "freeride_km": 0.0,
         "good_for": [
           "beginner"
-        ]
+        ],
+        "villages": []
       }
     }
   ]

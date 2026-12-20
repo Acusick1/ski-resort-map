@@ -103,12 +103,12 @@
 <style>
   .panel {
     position: absolute;
-    top: 16px;
+    top: 68px;
     left: 16px;
     z-index: 2;
     box-sizing: border-box;
     width: 300px;
-    max-height: calc(100% - 32px);
+    max-height: calc(100% - 84px);
     display: flex;
     flex-direction: column;
     background: #fff;

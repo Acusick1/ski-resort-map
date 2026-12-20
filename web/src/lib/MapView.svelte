@@ -169,6 +169,10 @@
     return () => instance.remove()
   })
 
+  export function flyTo(center: [number, number]): void {
+    map?.flyTo({ center, zoom: Math.max(map.getZoom(), 10) })
+  }
+
   $effect(() => {
     if (!map || !ready) return
     map.getSource<maplibregl.GeoJSONSource>(SOURCE)?.setData(areas ?? EMPTY)

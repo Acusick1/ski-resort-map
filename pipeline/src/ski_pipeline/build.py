@@ -9,7 +9,7 @@ import ijson
 import numpy as np
 from pyproj import Geod
 
-from ski_pipeline.config import DIFFICULTIES, LEVELS, Config
+from ski_pipeline.config import DIFFICULTIES, LEVELS, Config, Override
 from ski_pipeline.network import VertexSet
 from ski_pipeline.stats import Centroid, Component, ElevationRange, NetworkFeature
 
@@ -23,6 +23,8 @@ DIFFICULTY_COLOURS = {
     "expert": "black",
 }
 FREERIDE_DIFFICULTIES = frozenset({"freeride", "extreme"})
+# An override point farther than this from any run or lift has probably gone stale.
+MAX_OVERRIDE_DISTANCE_M = 1000.0
 
 
 class Geometry(TypedDict):
@@ -76,6 +78,7 @@ class PointGeometry(TypedDict):
 class FeatureProperties(TypedDict):
     id: str
     name: str | None
+    villages: list[str]
     countries: list[str]
     summit_elevation_m: int | None
     base_elevation_m: int | None
@@ -261,7 +264,11 @@ def _good_for_levels(by_difficulty: dict[str, float], config: Config) -> list[st
 
 
 def _feature(
-    component: Component, kept: dict[str, SkiArea], totals: dict[str, float], config: Config
+    component: Component,
+    kept: dict[str, SkiArea],
+    totals: dict[str, float],
+    config: Config,
+    override: Override | None,
 ) -> LinkedAreaFeature | None:
     ordered, majority = _candidates(component, kept, totals)
     centre = component.centroid.mean()
@@ -275,6 +282,14 @@ def _feature(
     summit = None if top is None else round(top)
     bottom = None if base is None else round(base)
     by_difficulty = {d: round(component.difficulty_km.get(d, 0.0), 1) for d in DIFFICULTIES}
+    auto_name = next((a.name for a in ordered if a.name), None)
+    name = override.name if override and override.name else auto_name
+    if override:
+        area_id = override.key
+    elif majority_ids:
+        area_id = majority_ids[0]
+    else:
+        area_id = f"component-{component.first_id}"
     return {
         "type": "Feature",
         "geometry": {
@@ -282,8 +297,9 @@ def _feature(
             "coordinates": [round(location[0], 5), round(location[1], 5)],
         },
         "properties": {
-            "id": majority_ids[0] if majority_ids else f"component-{component.first_id}",
-            "name": next((a.name for a in ordered if a.name), None),
+            "id": area_id,
+            "name": name,
+            "villages": list(override.villages) if override else [],
             "countries": sorted({c for a in contributing for c in a.countries}),
             "summit_elevation_m": summit,
             "base_elevation_m": bottom,
@@ -303,8 +319,57 @@ def _previous_count(previous: Path) -> int:
         return sum(1 for _ in ijson.items(f, "features.item"))
 
 
+def _groups(
+    labels: np.ndarray,
+    network: list[NetworkFeature],
+    vertices: VertexSet,
+    kept: dict[str, SkiArea],
+    overrides: tuple[Override, ...],
+) -> list[int | str]:
+    groups: list[int | str] = [int(label) for label in labels]
+    # Split claims (ski_areas) win over whole-area claims (at); two claims of one kind conflict.
+    at_claims: dict[int, str] = {}
+    split_claims: dict[int, str] = {}
+    for override in overrides:
+        unknown = override.ski_areas - kept.keys()
+        if unknown:
+            raise BuildError(
+                f"override {override.key}: ski areas {', '.join(sorted(unknown))} "
+                "are not in the kept OpenSkiMap data"
+            )
+        claimed: set[int] = set()
+        if override.at:
+            distances, owners = vertices.nearest(np.asarray(override.at, dtype=np.float64))
+            for point, distance, owner in zip(override.at, distances, owners, strict=True):
+                if distance > MAX_OVERRIDE_DISTANCE_M:
+                    raise BuildError(
+                        f"override {override.key}: point {list(point)} is {distance:.0f} m "
+                        "from the nearest run or lift"
+                    )
+                claimed.add(int(labels[owner]))
+        for i, feature in enumerate(network):
+            for claims, hit in (
+                (at_claims, int(labels[i]) in claimed),
+                (split_claims, bool(override.ski_areas.intersection(feature.areas))),
+            ):
+                if not hit:
+                    continue
+                if claims.get(i, override.key) != override.key:
+                    raise BuildError(
+                        f"overrides {claims[i]} and {override.key} both claim {feature.id}"
+                    )
+                claims[i] = override.key
+    for i, key in (at_claims | split_claims).items():
+        groups[i] = key
+    return groups
+
+
 def build(
-    input_dir: Path, output: Path, config: Config, previous: Path | None = None
+    input_dir: Path,
+    output: Path,
+    config: Config,
+    previous: Path | None = None,
+    overrides: tuple[Override, ...] = (),
 ) -> BuildSummary:
     kept, read = _read_ski_areas(input_dir / "ski_areas.geojson", config.countries)
     vertices = VertexSet()
@@ -319,6 +384,7 @@ def build(
         )
     bridging = np.fromiter((not f.off_piste for f in network), dtype=np.bool_, count=len(network))
     labels = vertices.components(len(network), config.link_tolerance_m, bridging)
+    groups = _groups(labels, network, vertices, kept, overrides)
     del vertices
 
     totals: dict[str, float] = defaultdict(float)
@@ -328,18 +394,26 @@ def build(
         for area in feature.areas:
             totals[area] += feature.km
 
-    components: dict[int, Component] = defaultdict(Component)
-    for i, feature in enumerate(network):
-        components[int(labels[i])].add(feature)
+    components: dict[int | str, Component] = defaultdict(Component)
+    for group, feature in zip(groups, network, strict=True):
+        components[group].add(feature)
+    by_key = {o.key: o for o in overrides}
 
     features: list[LinkedAreaFeature] = []
-    for component in components.values():
+    for group, component in components.items():
         if round(component.km, 1) < config.min_piste_km:
             continue
-        emitted = _feature(component, kept, totals, config)
+        override = by_key.get(group) if isinstance(group, str) else None
+        emitted = _feature(component, kept, totals, config, override)
         if emitted is not None:
             features.append(emitted)
     features.sort(key=lambda f: f["properties"]["id"])
+    missing = by_key.keys() - {f["properties"]["id"] for f in features}
+    if missing:
+        raise BuildError(
+            f"overrides {', '.join(sorted(missing))} emitted no linked area: below "
+            f"min_piste_km = {config.min_piste_km}, or split away by other overrides"
+        )
 
     if len(features) < config.min_linked_areas:
         raise BuildError(

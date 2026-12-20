@@ -47,3 +47,13 @@ def make_config(tmp_path: Path) -> Callable[..., Path]:
         return path
 
     return _make
+
+
+@pytest.fixture
+def make_overrides(tmp_path: Path) -> Callable[[str], Path]:
+    def _make(toml: str) -> Path:
+        path = tmp_path / "overrides.toml"
+        path.write_text(toml, encoding="utf-8")
+        return path
+
+    return _make

@@ -17,15 +17,23 @@ from helpers import (
 )
 
 from ski_pipeline import cli
-from ski_pipeline.build import build
-from ski_pipeline.config import load_config
+from ski_pipeline.build import BuildError, build
+from ski_pipeline.config import load_config, load_overrides
 
 MakeConfig = Callable[..., Path]
+MakeOverrides = Callable[[str], Path]
 
 
-def emit(dataset: Dataset, tmp_path: Path, config_path: Path) -> list[Json]:
+def emit(
+    dataset: Dataset, tmp_path: Path, config_path: Path, overrides: Path | None = None
+) -> list[Json]:
     output = tmp_path / "out" / "linked.geojson"
-    build(dataset.write(tmp_path / "in"), output, load_config(config_path))
+    build(
+        dataset.write(tmp_path / "in"),
+        output,
+        load_config(config_path),
+        overrides=load_overrides(overrides) if overrides else (),
+    )
     collection = json.loads(output.read_text(encoding="utf-8"))
     assert collection["type"] == "FeatureCollection"
     return collection["features"]
@@ -317,6 +325,7 @@ class TestOutput:
         assert props(feature) == {
             "id": "aaa",
             "name": "Big",
+            "villages": [],
             "countries": ["CH", "FR", "IT"],
             "summit_elevation_m": None,
             "base_elevation_m": None,
@@ -387,6 +396,7 @@ class TestCompletenessGuard:
         dataset: Dataset,
         tmp_path: Path,
         make_config: MakeConfig,
+        make_overrides: MakeOverrides,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         dataset.ski_areas = [ski_area("a", "A")]
@@ -401,6 +411,8 @@ class TestCompletenessGuard:
                 str(output),
                 "--config",
                 str(make_config(min_linked_areas=5)),
+                "--overrides",
+                str(make_overrides("")),
             ]
         )
         assert code == 1
@@ -414,6 +426,7 @@ class TestCli:
         dataset: Dataset,
         tmp_path: Path,
         make_config: MakeConfig,
+        make_overrides: MakeOverrides,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         dataset.ski_areas = [ski_area("big", "Big"), ski_area("small", "Small")]
@@ -432,6 +445,8 @@ class TestCli:
                 str(output),
                 "--config",
                 str(make_config()),
+                "--overrides",
+                str(make_overrides("")),
             ]
         )
         assert code == 0
@@ -580,7 +595,12 @@ class TestGoodFor:
 
 class TestPreviousDatasetGuard:
     def build_with_previous(
-        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig, previous_count: int
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+        previous_count: int,
     ) -> tuple[int, Path]:
         dataset.ski_areas = [ski_area(f"a{i}", f"A{i}") for i in range(4)]
         dataset.runs = [run(f"r{i}", [f"a{i}"], meridian(12, lon=7 + i * 0.5)) for i in range(4)]
@@ -598,6 +618,8 @@ class TestPreviousDatasetGuard:
                 str(output),
                 "--config",
                 str(make_config(max_linked_area_drop=0.2)),
+                "--overrides",
+                str(make_overrides("")),
                 "--previous",
                 str(previous),
             ]
@@ -605,9 +627,15 @@ class TestPreviousDatasetGuard:
         return code, output
 
     def test_drop_within_allowance_builds(
-        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
     ) -> None:
-        code, output = self.build_with_previous(dataset, tmp_path, make_config, previous_count=5)
+        code, output = self.build_with_previous(
+            dataset, tmp_path, make_config, make_overrides, previous_count=5
+        )
         assert code == 0
         assert output.exists()
 
@@ -616,9 +644,187 @@ class TestPreviousDatasetGuard:
         dataset: Dataset,
         tmp_path: Path,
         make_config: MakeConfig,
+        make_overrides: MakeOverrides,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        code, output = self.build_with_previous(dataset, tmp_path, make_config, previous_count=6)
+        code, output = self.build_with_previous(
+            dataset, tmp_path, make_config, make_overrides, previous_count=6
+        )
         assert code == 1
         assert "previous dataset" in capsys.readouterr().err
         assert not output.exists()
+
+
+def two_separate_areas(dataset: Dataset) -> None:
+    dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+    dataset.runs = [run("r1", ["a"], meridian(12)), run("r2", ["b"], meridian(12, lon=7.5))]
+
+
+class TestOverrides:
+    def test_merge_joins_components_nearest_the_points(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        two_separate_areas(dataset)
+        overrides = make_overrides('[ab]\nname = "A and B"\nat = [[7.0, 46.05], [7.5, 46.05]]\n')
+        (feature,) = emit(dataset, tmp_path, make_config(), overrides)
+        assert props(feature)["id"] == "ab"
+        assert props(feature)["name"] == "A and B"
+        assert props(feature)["piste_km"] == pytest.approx(24.0, abs=0.3)
+
+    def test_split_takes_a_ski_areas_terrain_out_of_its_component(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        first = meridian(12)
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [
+            run("r1", ["a"], first),
+            run("r2", ["b"], meridian(12, lat0=end_lat(first))),
+        ]
+        overrides = make_overrides('[b-side]\nski_areas = ["b"]\n')
+        features = emit(dataset, tmp_path, make_config(), overrides)
+        assert {props(f)["id"]: props(f)["name"] for f in features} == {
+            "a": "A",
+            "b-side": "B",
+        }
+        assert [props(f)["piste_km"] for f in features] == [
+            pytest.approx(12.0, abs=0.2),
+            pytest.approx(12.0, abs=0.2),
+        ]
+
+    def test_display_name_and_villages_replace_the_automatic_ones(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        two_separate_areas(dataset)
+        overrides = make_overrides(
+            '[a-side]\nname = "Display"\nvillages = ["Val Thorens", "Méribel"]\n'
+            "at = [[7.0, 46.0]]\n"
+        )
+        features = emit(dataset, tmp_path, make_config(), overrides)
+        assert {props(f)["id"]: (props(f)["name"], props(f)["villages"]) for f in features} == {
+            "a-side": ("Display", ["Val Thorens", "Méribel"]),
+            "b": ("B", []),
+        }
+
+    def test_point_far_from_any_run_or_lift_fails_the_build(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        two_separate_areas(dataset)
+        overrides = make_overrides("[stale]\nat = [[9.0, 46.0]]\n")
+        with pytest.raises(BuildError, match="stale"):
+            emit(dataset, tmp_path, make_config(), overrides)
+
+    def test_unknown_ski_area_fails_the_build(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        two_separate_areas(dataset)
+        overrides = make_overrides('[gone]\nski_areas = ["missing"]\n')
+        with pytest.raises(BuildError, match="missing"):
+            emit(dataset, tmp_path, make_config(), overrides)
+
+    def test_split_out_of_an_area_another_override_takes(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        first = meridian(12)
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [
+            run("r1", ["a"], first),
+            run("r2", ["b"], meridian(12, lat0=end_lat(first))),
+        ]
+        overrides = make_overrides(
+            '[whole]\nname = "Whole"\nat = [[7.0, 46.0]]\n\n[b-side]\nski_areas = ["b"]\n'
+        )
+        features = emit(dataset, tmp_path, make_config(), overrides)
+        assert {props(f)["id"]: props(f)["name"] for f in features} == {
+            "whole": "Whole",
+            "b-side": "B",
+        }
+
+    def test_two_overrides_claiming_one_area_fail_the_build(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        two_separate_areas(dataset)
+        overrides = make_overrides("[one]\nat = [[7.0, 46.0]]\n\n[two]\nat = [[7.0, 46.05]]\n")
+        with pytest.raises(BuildError, match="one and two"):
+            emit(dataset, tmp_path, make_config(), overrides)
+
+    def test_two_splits_claiming_one_run_fail_the_build(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [run("shared", ["a", "b"], meridian(12))]
+        overrides = make_overrides('[one]\nski_areas = ["a"]\n\n[two]\nski_areas = ["b"]\n')
+        with pytest.raises(BuildError, match="one and two both claim shared"):
+            emit(dataset, tmp_path, make_config(), overrides)
+
+    def test_override_below_threshold_fails_the_build(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        two_separate_areas(dataset)
+        overrides = make_overrides("[tiny]\nat = [[7.0, 46.0]]\n")
+        with pytest.raises(BuildError, match="tiny"):
+            emit(dataset, tmp_path, make_config(min_piste_km=20), overrides)
+
+    def test_unknown_field_is_rejected(self, make_overrides: MakeOverrides) -> None:
+        with pytest.raises(ValueError, match="typo"):
+            load_overrides(make_overrides("[x]\nat = [[7.0, 46.0]]\ntypo = 1\n"))
+
+
+class TestStableIds:
+    def test_ids_survive_renames_and_rebuilds(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        two_separate_areas(dataset)
+        before = [props(f)["id"] for f in emit(dataset, tmp_path, make_config())]
+        dataset.ski_areas = [ski_area("a", "Renamed A"), ski_area("b", None)]
+        after = [props(f)["id"] for f in emit(dataset, tmp_path, make_config())]
+        assert before == after == ["a", "b"]
+
+    def test_override_key_is_the_id_whatever_the_name(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r1", ["a"], meridian(12))]
+        for name in ("First", "Second"):
+            overrides = make_overrides(f'[my-area]\nname = "{name}"\nat = [[7.0, 46.0]]\n')
+            (feature,) = emit(dataset, tmp_path, make_config(), overrides)
+            assert props(feature)["id"] == "my-area"

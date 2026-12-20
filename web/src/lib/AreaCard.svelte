@@ -46,6 +46,10 @@
       <dt>Freeride / ski routes</dt>
       <dd>{km(area.freeride_km)}</dd>
     {/if}
+    {#if area.villages.length > 0}
+      <dt>Villages</dt>
+      <dd>{area.villages.join(', ')}</dd>
+    {/if}
     {#if goodFor}
       <dt>Good for</dt>
       <dd>{goodFor}</dd>

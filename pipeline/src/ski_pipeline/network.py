@@ -19,6 +19,8 @@ class VertexSet:
         self._owners: list[int] = []
         self._query_xy: list[Floats] = []
         self._query_owners: list[int] = []
+        self._tree: KDTree | None = None
+        self._vertex_owners: Ints | None = None
 
     def add(self, owner: int, xy: Floats, *, all_query: bool) -> None:
         self._xy.append(xy)
@@ -29,11 +31,8 @@ class VertexSet:
 
     def _flatten(self, parts: list[Floats], owners: list[int]) -> tuple[Floats, Ints]:
         lengths = np.fromiter((len(p) for p in parts), dtype=np.int64, count=len(parts))
-        lonlat = np.concatenate(parts)
-        x, y = Transformer.from_crs("EPSG:4326", LINK_CRS, always_xy=True).transform(
-            lonlat[:, 0], lonlat[:, 1]
-        )
-        return np.column_stack((x, y)), np.repeat(np.asarray(owners, dtype=np.int64), lengths)
+        owner_ids = np.repeat(np.asarray(owners, dtype=np.int64), lengths)
+        return _project(np.concatenate(parts)), owner_ids
 
     def components(self, count: int, tolerance_m: float, bridging: Bools) -> Ints:
         if not count:
@@ -41,6 +40,7 @@ class VertexSet:
         vertices, vertex_owners = self._flatten(self._xy, self._owners)
         queries, query_owners = self._flatten(self._query_xy, self._query_owners)
         tree = KDTree(vertices)
+        self._tree, self._vertex_owners = tree, vertex_owners
 
         edges: list[Ints] = []
         for start in range(0, len(queries), QUERY_CHUNK):
@@ -66,3 +66,16 @@ class VertexSet:
             attach = ~bridging[attached] & bridging[anchor]
             labels[attached[attach]] = labels[anchor[attach]]
         return labels
+
+    def nearest(self, lonlat: Floats) -> tuple[Floats, Ints]:
+        if self._tree is None or self._vertex_owners is None:
+            raise ValueError("nearest() needs components() to have run")
+        distances, indices = self._tree.query(_project(lonlat))
+        return np.asarray(distances, dtype=np.float64), self._vertex_owners[indices]
+
+
+def _project(lonlat: Floats) -> Floats:
+    x, y = Transformer.from_crs("EPSG:4326", LINK_CRS, always_xy=True).transform(
+        lonlat[:, 0], lonlat[:, 1]
+    )
+    return np.column_stack((x, y))
