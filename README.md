@@ -1,6 +1,6 @@
 # ski-resort-map
 
-A free, map-first web app for choosing a ski resort in Europe. Each pin is a linked ski area, and filters for elevation, vertical, piste km, country, ability level, snow and glacier terrain narrow the map in place. The data comes from OpenStreetMap via OpenSkiMap, Open-Meteo and glacier outlines.
+A free, map-first web app for choosing a ski resort in Europe, in early development. Each pin will be a linked area: the terrain you can ski between without a bus. Filters for elevation, vertical, piste km, country, ability level, snow and glacier terrain will narrow the map in place. The data comes from OpenStreetMap via OpenSkiMap, Open-Meteo and glacier outlines. The spec is [issue #1](https://github.com/Acusick1/ski-resort-map/issues/1).
 
 ## Documentation
 
