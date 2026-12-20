@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AreaProperties } from './types'
+  import { UNNAMED, type AreaProperties } from './types'
 
   let { area, onclose }: { area: AreaProperties; onclose: () => void } = $props()
 
@@ -16,7 +16,7 @@
 <aside class="card" aria-label="Area details">
   <header>
     <div>
-      <h2>{area.name ?? 'Unnamed ski area'}</h2>
+      <h2>{area.name ?? UNNAMED}</h2>
       <p class="countries">{countries}</p>
     </div>
     <button type="button" class="close" aria-label="Close" onclick={onclose}>×</button>

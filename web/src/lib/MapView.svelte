@@ -2,8 +2,8 @@
   import { onMount } from 'svelte'
   import * as maplibregl from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-  import { CLUSTER_COUNT, CLUSTERS, PINS, SELECTED, SOURCE } from './layers'
-  import type { AreaCollection, AreaProperties } from './types'
+  import { CLUSTER_COUNT, CLUSTERS, PIN_LABELS, PINS, SELECTED, SOURCE } from './layers'
+  import { UNNAMED, type AreaCollection, type AreaProperties } from './types'
 
   let {
     areas,
@@ -18,6 +18,19 @@
   maplibregl.setWorkerUrl(new URL(workerUrl, document.baseURI).href)
 
   const EMPTY: AreaCollection = { type: 'FeatureCollection', features: [] }
+  const CLUSTER_MAX_ZOOM = 7
+
+  const pinRadius = (extra: number): maplibregl.ExpressionSpecification => [
+    'interpolate',
+    ['linear'],
+    ['get', 'piste_km'],
+    10,
+    6 + extra,
+    100,
+    10 + extra,
+    500,
+    17 + extra,
+  ]
 
   let container: HTMLDivElement
   let map: maplibregl.Map | undefined = $state()
@@ -45,8 +58,8 @@
         type: 'geojson',
         data: EMPTY,
         cluster: true,
-        clusterRadius: 50,
-        clusterMaxZoom: 11,
+        clusterRadius: 40,
+        clusterMaxZoom: CLUSTER_MAX_ZOOM - 1,
       })
       instance.addLayer({
         id: CLUSTERS,
@@ -80,7 +93,7 @@
         filter: ['!', ['has', 'point_count']],
         paint: {
           'circle-color': '#e8472f',
-          'circle-radius': 8,
+          'circle-radius': pinRadius(0),
           'circle-stroke-width': 2,
           'circle-stroke-color': '#fff',
         },
@@ -92,9 +105,31 @@
         filter: ['boolean', false],
         paint: {
           'circle-color': '#e8472f',
-          'circle-radius': 11,
+          'circle-radius': pinRadius(3),
           'circle-stroke-width': 3,
           'circle-stroke-color': '#1b2430',
+        },
+      })
+      instance.addLayer({
+        id: PIN_LABELS,
+        type: 'symbol',
+        source: SOURCE,
+        minzoom: CLUSTER_MAX_ZOOM,
+        filter: ['!', ['has', 'point_count']],
+        layout: {
+          'text-field': ['coalesce', ['get', 'name'], UNNAMED],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': 12,
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+          'text-radial-offset': 1.1,
+          'text-max-width': 10,
+          // Larger areas win label collisions.
+          'symbol-sort-key': ['-', ['get', 'piste_km']],
+        },
+        paint: {
+          'text-color': '#1b2430',
+          'text-halo-color': '#fff',
+          'text-halo-width': 1.5,
         },
       })
 

@@ -12,3 +12,5 @@ export type AreaProperties = {
 
 export type AreaFeature = GeoJSON.Feature<GeoJSON.Point, AreaProperties>
 export type AreaCollection = GeoJSON.FeatureCollection<GeoJSON.Point, AreaProperties>
+
+export const UNNAMED = 'Unnamed ski area'
