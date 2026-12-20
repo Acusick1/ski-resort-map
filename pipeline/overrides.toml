@@ -1,0 +1,45 @@
+# Curated linked-area overrides. Each table is one linked area; its key is the area's id.
+# at: [lon, lat] points; each takes the whole automatic linked area nearest it (several merge).
+# ski_areas: OpenSkiMap ski area ids; their runs and lifts move here (splits them out).
+# name and villages replace the automatic display name and member villages.
+
+[les-3-vallees]
+name = "Les 3 Vallées"
+at = [[6.58087, 45.34400]]
+villages = [
+  "Courchevel", "La Tania", "Méribel", "Brides-les-Bains", "Saint-Martin-de-Belleville",
+  "Les Menuires", "Val Thorens", "Orelle",
+]
+
+# Rendl joins St. Anton by a short walk between lift stations.
+[ski-arlberg]
+name = "Ski Arlberg"
+at = [[10.16130, 47.18752], [10.26792, 47.10647]]
+villages = [
+  "St. Anton am Arlberg", "St. Christoph", "Stuben", "Zürs", "Lech", "Oberlech", "Warth",
+  "Schröcken",
+]
+
+[paradiski]
+name = "Paradiski"
+at = [[6.75365, 45.54040]]
+villages = [
+  "Les Arcs", "Bourg-Saint-Maurice", "Peisey-Vallandry", "Villaroger", "La Plagne",
+  "Champagny-en-Vanoise", "Montchavin-Les Coches", "Montalbert",
+]
+
+[portes-du-soleil]
+name = "Portes du Soleil"
+at = [[6.79399, 46.20908]]
+villages = ["Avoriaz", "Champéry", "Les Crosets", "Champoussin", "Morgins", "Châtel"]
+
+# Both Livigno sides belong to one OpenSkiMap ski area but are not linked by lift.
+[livigno-carosello]
+name = "Livigno Carosello 3000"
+at = [[10.10792, 46.52799]]
+villages = ["Livigno"]
+
+[livigno-mottolino]
+name = "Livigno Mottolino"
+at = [[10.15461, 46.52510]]
+villages = ["Livigno", "Trepalle"]

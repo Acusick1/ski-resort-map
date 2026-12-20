@@ -180,6 +180,27 @@ test('map position is kept in the hash alongside the filter query', async ({ pag
   expect(new URL(page.url()).search).toBe('?good_for=expert')
 })
 
+test('search finds a village by unaccented name, selects its area and flies there', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await page.getByRole('searchbox', { name: 'Search areas and villages' }).fill('argentiere')
+  const result = page.getByRole('button', { name: /Argentière.*Chamonix Valley/ })
+  await expect(result).toBeVisible()
+  await result.click()
+
+  const card = page.getByRole('complementary', { name: 'Area details' })
+  await expect(card.getByRole('heading', { name: 'Chamonix Valley' })).toBeVisible()
+  await expect(card).toContainText('Argentière')
+  await expect(card).toContainText('Les Houches')
+  await expect(result).toBeHidden()
+  await expect
+    .poll(async () => {
+      const c = await page.evaluate(() => window.__map.getCenter())
+      return Math.max(Math.abs(c.lng - 6.87), Math.abs(c.lat - 45.92))
+    })
+    .toBeLessThan(0.05)
+})
+
 test('difficulty breakdown and good-for show on the card', async ({ page }) => {
   const card = await openArea(page, [6.87, 45.92])
   await expect(card.getByRole('img', { name: 'Difficulty breakdown' })).toBeVisible()

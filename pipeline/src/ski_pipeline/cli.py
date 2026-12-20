@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ski_pipeline.build import BuildError, build
-from ski_pipeline.config import load_config
+from ski_pipeline.config import load_config, load_overrides
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -15,6 +15,7 @@ def _parser() -> argparse.ArgumentParser:
     bd.add_argument("--input", type=Path, required=True)
     bd.add_argument("--output", type=Path, required=True)
     bd.add_argument("--config", type=Path, default=Path("config.toml"))
+    bd.add_argument("--overrides", type=Path, default=Path("overrides.toml"))
     bd.add_argument(
         "--previous",
         type=Path,
@@ -26,7 +27,13 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        summary = build(args.input, args.output, load_config(args.config), args.previous)
+        summary = build(
+            args.input,
+            args.output,
+            load_config(args.config),
+            args.previous,
+            load_overrides(args.overrides),
+        )
         print(
             f"read {summary.areas_read} ski areas ({summary.areas_kept} kept); "
             f"{summary.linked_emitted} linked areas emitted, "

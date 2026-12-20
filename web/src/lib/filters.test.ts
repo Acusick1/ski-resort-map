@@ -25,6 +25,7 @@ const area = (
     piste_km_by_difficulty: { green: 0, blue: 0, red: 0, black: 0 },
     freeride_km: 0,
     good_for: [],
+    villages: [],
     lift_count: 1,
     openskimap_url: '',
     ...over,
