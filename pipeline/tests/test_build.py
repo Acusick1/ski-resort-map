@@ -775,6 +775,19 @@ class TestOverrides:
         with pytest.raises(BuildError, match="one and two"):
             emit(dataset, tmp_path, make_config(), overrides)
 
+    def test_two_splits_claiming_one_run_fail_the_build(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [run("shared", ["a", "b"], meridian(12))]
+        overrides = make_overrides('[one]\nski_areas = ["a"]\n\n[two]\nski_areas = ["b"]\n')
+        with pytest.raises(BuildError, match="one and two both claim shared"):
+            emit(dataset, tmp_path, make_config(), overrides)
+
     def test_override_below_threshold_fails_the_build(
         self,
         dataset: Dataset,

@@ -411,8 +411,8 @@ def build(
     missing = by_key.keys() - {f["properties"]["id"] for f in features}
     if missing:
         raise BuildError(
-            f"overrides {', '.join(sorted(missing))} emitted no linked area "
-            f"(below min_piste_km = {config.min_piste_km})"
+            f"overrides {', '.join(sorted(missing))} emitted no linked area: below "
+            f"min_piste_km = {config.min_piste_km}, or split away by other overrides"
         )
 
     if len(features) < config.min_linked_areas:
