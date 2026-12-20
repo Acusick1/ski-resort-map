@@ -15,13 +15,18 @@ def _parser() -> argparse.ArgumentParser:
     bd.add_argument("--input", type=Path, required=True)
     bd.add_argument("--output", type=Path, required=True)
     bd.add_argument("--config", type=Path, default=Path("config.toml"))
+    bd.add_argument(
+        "--previous",
+        type=Path,
+        help="previously published dataset; the build fails if it emits far fewer areas",
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        summary = build(args.input, args.output, load_config(args.config))
+        summary = build(args.input, args.output, load_config(args.config), args.previous)
         print(
             f"read {summary.areas_read} ski areas ({summary.areas_kept} kept); "
             f"{summary.linked_emitted} linked areas emitted, "

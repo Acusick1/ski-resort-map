@@ -10,6 +10,7 @@ QUERY_CHUNK = 200_000
 
 Floats = NDArray[np.float64]
 Ints = NDArray[np.int64]
+Bools = NDArray[np.bool_]
 
 
 class VertexSet:
@@ -34,7 +35,7 @@ class VertexSet:
         )
         return np.column_stack((x, y)), np.repeat(np.asarray(owners, dtype=np.int64), lengths)
 
-    def components(self, count: int, tolerance_m: float) -> Ints:
+    def components(self, count: int, tolerance_m: float, bridging: Bools) -> Ints:
         if not count:
             return np.empty(0, dtype=np.int64)
         vertices, vertex_owners = self._flatten(self._xy, self._owners)
@@ -52,9 +53,16 @@ class VertexSet:
             distinct = a != b
             edges.append(np.unique(a[distinct] * count + b[distinct]))
         codes = np.concatenate(edges)
+        a, b = codes // count, codes % count
+        linking = bridging[a] & bridging[b]
         graph = coo_array(
-            (np.ones(len(codes), dtype=np.int8), (codes // count, codes % count)),
+            (np.ones(int(linking.sum()), dtype=np.int8), (a[linking], b[linking])),
             shape=(count, count),
         )
         _, labels = connected_components(graph, directed=False)
-        return labels.astype(np.int64)
+        labels = labels.astype(np.int64)
+        # Non-bridging features never join two components: each joins one it touches.
+        for attached, anchor in ((a, b), (b, a)):
+            attach = ~bridging[attached] & bridging[anchor]
+            labels[attached[attach]] = labels[anchor[attach]]
+        return labels

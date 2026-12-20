@@ -1,13 +1,23 @@
 <script lang="ts">
+  import { countryName, km, LEVEL_LABELS } from './format'
   import { UNNAMED, type AreaProperties } from './types'
 
   let { area, onclose }: { area: AreaProperties; onclose: () => void } = $props()
 
-  const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
+  const countries = $derived(area.countries.map(countryName).join(', '))
 
-  const countries = $derived(
-    area.countries.map((code) => regionNames.of(code) ?? code).join(', '),
+  const DIFFICULTIES = [
+    { key: 'green', label: 'Green', colour: '#2e9e4f' },
+    { key: 'blue', label: 'Blue', colour: '#2f7de1' },
+    { key: 'red', label: 'Red', colour: '#d6372b' },
+    { key: 'black', label: 'Black', colour: '#1b2430' },
+  ] as const
+
+  const difficultyTotal = $derived(
+    DIFFICULTIES.reduce((sum, d) => sum + area.piste_km_by_difficulty[d.key], 0),
   )
+
+  const goodFor = $derived(area.good_for.map((l) => LEVEL_LABELS[l]).join(', '))
 
   const metres = (value: number | null): string =>
     value === null ? 'Unknown' : `${value.toLocaleString('en')} m`
@@ -29,10 +39,30 @@
     <dt>Vertical</dt>
     <dd>{metres(area.vertical_m)}</dd>
     <dt>Pistes</dt>
-    <dd>{area.piste_km.toLocaleString('en', { maximumFractionDigits: 1 })} km</dd>
+    <dd>{km(area.piste_km)}</dd>
     <dt>Lifts</dt>
     <dd>{area.lift_count}</dd>
+    {#if area.freeride_km > 0}
+      <dt>Freeride / ski routes</dt>
+      <dd>{km(area.freeride_km)}</dd>
+    {/if}
+    {#if goodFor}
+      <dt>Good for</dt>
+      <dd>{goodFor}</dd>
+    {/if}
   </dl>
+  {#if difficultyTotal > 0}
+    <div class="bar" role="img" aria-label="Difficulty breakdown">
+      {#each DIFFICULTIES as d (d.key)}
+        <span style:flex-grow={area.piste_km_by_difficulty[d.key]} style:background={d.colour}></span>
+      {/each}
+    </div>
+    <ul class="legend">
+      {#each DIFFICULTIES as d (d.key)}
+        <li><i style:background={d.colour}></i>{d.label} {km(area.piste_km_by_difficulty[d.key])}</li>
+      {/each}
+    </ul>
+  {/if}
   <a class="source" href={area.openskimap_url} target="_blank" rel="noopener">
     View on OpenSkiMap
   </a>
@@ -42,8 +72,8 @@
   .card {
     position: absolute;
     top: 16px;
-    left: 16px;
-    z-index: 2;
+    left: 348px;
+    z-index: 3;
     box-sizing: border-box;
     width: 360px;
     max-height: calc(100% - 32px);
@@ -102,6 +132,35 @@
     margin: 0;
     font-weight: 600;
     text-align: right;
+  }
+
+  .bar {
+    display: flex;
+    height: 12px;
+    overflow: hidden;
+    border-radius: 6px;
+  }
+
+  .bar span {
+    flex-basis: 0;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 8px 0 16px;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+  }
+
+  .legend i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 4px;
+    border-radius: 50%;
   }
 
   .source {

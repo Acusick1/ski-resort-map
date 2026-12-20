@@ -1,6 +1,6 @@
 # ski-resort-map
 
-A free, map-first web app for choosing a ski resort in Europe, live at <https://acusick1.github.io/ski-resort-map/>. Each pin is a linked area: the terrain you can ski between without a bus. Clicking a pin shows its elevations, vertical, piste km and lift count. Filters for elevation, piste km, country, ability level, snow and glacier terrain are planned in the spec, [issue #1](https://github.com/Acusick1/ski-resort-map/issues/1). The data comes from OpenStreetMap via OpenSkiMap.
+A free, map-first web app for choosing a ski resort in Europe, live at <https://acusick1.github.io/ski-resort-map/>. Each pin is a linked area: the terrain you can ski between without a bus. Clicking a pin shows its elevations, vertical, piste km, lift count, difficulty breakdown and the levels it is good for. Filters narrow the map by summit and base elevation, vertical, piste km, country and "good for" level, and the URL carries the filters and map view so a view can be shared as a link. The data comes from OpenStreetMap via OpenSkiMap.
 
 ## Documentation
 
@@ -11,7 +11,7 @@ A free, map-first web app for choosing a ski resort in Europe, live at <https://
 
 ## Development
 
-The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) that turns OpenSkiMap data into `linked-areas.geojson`, and the Svelte app in [`web/`](web/) that displays it. The [Deploy workflow](.github/workflows/deploy.yml) runs both on every push to `main` and publishes the site to GitHub Pages. The [Test workflow](.github/workflows/test.yml) runs `ty check`, `pytest`, `npm run check` and `npm run test:e2e` on every push to a branch other than `main`.
+The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) that turns OpenSkiMap data into `linked-areas.geojson`, and the Svelte app in [`web/`](web/) that displays it. The [Deploy workflow](.github/workflows/deploy.yml) runs both on every push to `main`, on the first of every month to pick up fresh OpenSkiMap data, and on manual dispatch, and publishes the site to GitHub Pages. If the OpenSkiMap download or the build fails, the workflow fails and the published site stays as it was. The [Test workflow](.github/workflows/test.yml) runs `ty check`, `pytest`, `npm run check`, `npm test` and `npm run test:e2e` on every push to a branch other than `main`.
 
 ### Pipeline
 
@@ -27,7 +27,9 @@ uv run pytest
 uv run ty check
 ```
 
-The download is about 1 GB of OpenSkiMap GeoJSON. Thresholds and the country list are in [`pipeline/config.toml`](pipeline/config.toml). `build` exits with an error, writing nothing, when it emits fewer linked areas than `min_linked_areas`, so a broken download never deploys an empty map; lower it when building from a data subset.
+The download is about 1 GB of OpenSkiMap GeoJSON. Thresholds, the "good for" rules and the country list are in [`pipeline/config.toml`](pipeline/config.toml). `build` exits with an error, writing nothing, when it emits fewer linked areas than `min_linked_areas`, so a broken download never deploys an empty map; lower it when building from a data subset. Given `--previous <published.geojson>`, it also fails when it emits more than `max_linked_area_drop` (a fraction) fewer linked areas than that dataset; the Deploy workflow passes the published dataset.
+
+Piste km are split by OSM difficulty into green (novice), blue (easy), red (intermediate) and black (advanced and expert). Freeride runs (difficulty `freeride` or `extreme`) and ski routes (grooming `backcountry`) count towards `freeride_km` instead of piste km. They attach to a linked area they touch but never join two areas.
 
 ### Web app
 
@@ -37,10 +39,11 @@ Requires Node (version in [`web/.nvmrc`](web/.nvmrc)). From `web/`, after buildi
 npm ci
 npm run dev
 npm run check
+npm test
 npm run test:e2e
 ```
 
-`test:e2e` builds the site with fixture data from `web/e2e/fixtures/` and runs the Playwright smoke test against it, with map tiles stubbed. Install its browser once with `npx playwright install chromium`.
+`npm test` runs the Vitest unit tests of the filter-state module in [`web/src/lib/filters.ts`](web/src/lib/filters.ts). `test:e2e` builds the site with fixture data from `web/e2e/fixtures/` and runs the Playwright smoke test against it, with map tiles stubbed. Install its browser once with `npx playwright install chromium`.
 
 ### Pre-commit hooks
 

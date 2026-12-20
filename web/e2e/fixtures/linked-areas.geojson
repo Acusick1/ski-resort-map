@@ -3,62 +3,137 @@
   "features": [
     {
       "type": "Feature",
-      "geometry": { "type": "Point", "coordinates": [10.2, 47.13] },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          10.2,
+          47.13
+        ]
+      },
       "properties": {
         "id": "arlberg-west",
         "name": "Arlberg West",
-        "countries": ["AT"],
+        "countries": [
+          "AT"
+        ],
         "summit_elevation_m": 2811,
         "base_elevation_m": 1304,
         "vertical_m": 1507,
         "piste_km": 160.5,
         "lift_count": 44,
-        "openskimap_url": "https://openskimap.org/?obj=arlberg-west"
+        "openskimap_url": "https://openskimap.org/?obj=arlberg-west",
+        "piste_km_by_difficulty": {
+          "green": 30.2,
+          "blue": 70.1,
+          "red": 50.0,
+          "black": 10.2
+        },
+        "freeride_km": 12.5,
+        "good_for": [
+          "intermediate",
+          "expert"
+        ]
       }
     },
     {
       "type": "Feature",
-      "geometry": { "type": "Point", "coordinates": [10.3, 47.1] },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          10.3,
+          47.1
+        ]
+      },
       "properties": {
         "id": "arlberg-east",
         "name": "Arlberg East",
-        "countries": ["AT"],
+        "countries": [
+          "AT"
+        ],
         "summit_elevation_m": 2650,
         "base_elevation_m": 1450,
         "vertical_m": 1200,
         "piste_km": 80,
         "lift_count": 21,
-        "openskimap_url": "https://openskimap.org/?obj=arlberg-east"
+        "openskimap_url": "https://openskimap.org/?obj=arlberg-east",
+        "piste_km_by_difficulty": {
+          "green": 25.0,
+          "blue": 40.0,
+          "red": 15.0,
+          "black": 0.0
+        },
+        "freeride_km": 0.0,
+        "good_for": [
+          "beginner",
+          "intermediate"
+        ]
       }
     },
     {
       "type": "Feature",
-      "geometry": { "type": "Point", "coordinates": [6.87, 45.92] },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          6.87,
+          45.92
+        ]
+      },
       "properties": {
         "id": "chamonix",
         "name": "Chamonix Valley",
-        "countries": ["FR", "CH"],
+        "countries": [
+          "FR",
+          "CH"
+        ],
         "summit_elevation_m": 3842,
         "base_elevation_m": 1035,
         "vertical_m": 2807,
         "piste_km": 112.3,
         "lift_count": 47,
-        "openskimap_url": "https://openskimap.org/?obj=chamonix"
+        "openskimap_url": "https://openskimap.org/?obj=chamonix",
+        "piste_km_by_difficulty": {
+          "green": 5.3,
+          "blue": 20.0,
+          "red": 45.0,
+          "black": 42.0
+        },
+        "freeride_km": 30.4,
+        "good_for": [
+          "expert"
+        ]
       }
     },
     {
       "type": "Feature",
-      "geometry": { "type": "Point", "coordinates": [0.9, 42.7] },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.9,
+          42.7
+        ]
+      },
       "properties": {
         "id": "pyrenees-small",
         "name": null,
-        "countries": ["ES"],
+        "countries": [
+          "ES"
+        ],
         "summit_elevation_m": null,
         "base_elevation_m": null,
         "vertical_m": null,
         "piste_km": 12,
         "lift_count": 5,
-        "openskimap_url": "https://openskimap.org/?obj=pyrenees-small"
+        "openskimap_url": "https://openskimap.org/?obj=pyrenees-small",
+        "piste_km_by_difficulty": {
+          "green": 6.0,
+          "blue": 4.0,
+          "red": 2.0,
+          "black": 0.0
+        },
+        "freeride_km": 0.0,
+        "good_for": [
+          "beginner"
+        ]
       }
     }
   ]
