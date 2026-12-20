@@ -1,0 +1,353 @@
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from conftest import Dataset, Json, end_lat, lift, meridian, metres_to_deg, run, ski_area
+
+from ski_pipeline import cli
+from ski_pipeline.build import build
+from ski_pipeline.config import load_config
+
+MakeConfig = Callable[..., Path]
+
+
+def emit(dataset: Dataset, tmp_path: Path, config_path: Path) -> list[Json]:
+    output = tmp_path / "out" / "linked.geojson"
+    build(dataset.write(tmp_path / "in"), output, load_config(config_path))
+    collection = json.loads(output.read_text(encoding="utf-8"))
+    assert collection["type"] == "FeatureCollection"
+    return collection["features"]
+
+
+def props(feature: Json) -> Json:
+    value = feature["properties"]
+    assert isinstance(value, dict)
+    return value
+
+
+class TestLinking:
+    def test_areas_sharing_a_node_merge(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        first = meridian(12)
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [
+            run("r1", ["a"], first),
+            run("r2", ["b"], meridian(5, lat0=end_lat(first))),
+        ]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert props(feature)["id"] == "a"
+        assert props(feature)["name"] == "A"
+        assert props(feature)["piste_km"] == pytest.approx(17.0, abs=0.2)
+
+    def test_regional_pass_umbrella_does_not_merge_or_name_disconnected_parts(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [
+            ski_area("umb", "Regional Pass", downhill_km=100),
+            ski_area("a", "A"),
+            ski_area("b", "B"),
+            ski_area("c", "C"),
+        ]
+        dataset.runs = [
+            run(f"r-{name}", [name, "umb"], meridian(12, lon=7 + i * 0.5))
+            for i, name in enumerate(["a", "b", "c"])
+        ]
+        features = emit(dataset, tmp_path, make_config())
+        assert [props(f)["name"] for f in features] == ["A", "B", "C"]
+
+    def test_umbrella_over_connected_sub_areas_names_the_merged_component(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        first = meridian(12)
+        second = meridian(10, lat0=end_lat(first))
+        dataset.ski_areas = [
+            ski_area("umb", "Les Trois Vallees", downhill_km=30),
+            ski_area("sub1", "Meribel", downhill_km=12),
+            ski_area("sub2", "Courchevel", downhill_km=10),
+        ]
+        dataset.runs = [run("r1", ["umb", "sub1"], first), run("r2", ["umb", "sub2"], second)]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert props(feature)["name"] == "Les Trois Vallees"
+        assert props(feature)["id"] == "sub1"
+        assert props(feature)["openskimap_url"] == "https://openskimap.org/?obj=umb"
+        assert props(feature)["piste_km"] == pytest.approx(22.0, abs=0.3)
+
+    @pytest.mark.parametrize(("gap_m", "merged"), [(20, True), (200, False)])
+    def test_lift_station_near_run_end_links_only_within_tolerance(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        gap_m: float,
+        merged: bool,
+    ) -> None:
+        piste = meridian(12)
+        station = end_lat(piste) + metres_to_deg(gap_m)
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [run("r1", ["a"], piste)]
+        dataset.lifts = [lift("l1", ["b"], meridian(1, lat0=station, z0=2000))]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert props(feature)["lift_count"] == (1 if merged else 0)
+
+    def test_tolerance_comes_from_config(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        piste = meridian(12)
+        station = end_lat(piste) + metres_to_deg(200)
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r1", ["a"], piste)]
+        dataset.lifts = [lift("l1", ["a"], meridian(1, lat0=station, z0=2000))]
+        (feature,) = emit(dataset, tmp_path, make_config(link_tolerance_m=300))
+        assert props(feature)["lift_count"] == 1
+
+    def test_connection_runs_link_without_adding_piste_km(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        first = meridian(12)
+        skiway = meridian(5, lat0=end_lat(first))
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [
+            run("r1", ["a"], first),
+            run("skiway", ["b"], skiway, uses=["connection"]),
+            run("r2", ["b"], meridian(12, lat0=end_lat(skiway))),
+        ]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert props(feature)["piste_km"] == pytest.approx(24.0, abs=0.3)
+
+    def test_area_without_majority_in_any_component_uses_component_id_and_vertex_mean(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("x", "X")]
+        dataset.runs = [run(f"r{i}", ["x"], meridian(12, lon=7 + i * 0.5)) for i in range(3)]
+        features = emit(dataset, tmp_path, make_config())
+        assert [props(f)["id"] for f in features] == [
+            "component-r0",
+            "component-r1",
+            "component-r2",
+        ]
+        assert props(features[0])["name"] == "X"
+        assert props(features[0])["countries"] == ["FR"]
+        geometry = features[0]["geometry"]
+        assert isinstance(geometry, dict)
+        lon, lat = geometry["coordinates"]
+        assert lon == pytest.approx(7.0)
+        assert lat == pytest.approx(46 + 6 / 111.195, abs=1e-4)
+
+    def test_name_falls_back_to_next_named_member_then_placeholder(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [
+            ski_area("a", None, downhill_km=20),
+            ski_area("b", "Named", downhill_km=5),
+            ski_area("c", None, downhill_km=3, center=(8.0, 46.0)),
+        ]
+        dataset.runs = [
+            run("r1", ["a", "b"], meridian(12)),
+            run("r2", ["c"], meridian(12, lon=8.0)),
+        ]
+        features = emit(dataset, tmp_path, make_config())
+        assert [props(f)["name"] for f in features] == ["Named", "Unnamed ski area"]
+
+
+class TestFiltering:
+    def test_threshold_excludes_small_areas(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("big", "Big"), ski_area("small", "Small")]
+        dataset.runs = [
+            run("r1", ["big"], meridian(12)),
+            run("r2", ["small"], meridian(5, lon=7.5)),
+        ]
+        features = emit(dataset, tmp_path, make_config())
+        assert [props(f)["id"] for f in features] == ["big"]
+
+    def test_threshold_comes_from_config(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("big", "Big"), ski_area("small", "Small")]
+        dataset.runs = [
+            run("r1", ["big"], meridian(12)),
+            run("r2", ["small"], meridian(5, lon=7.5)),
+        ]
+        features = emit(dataset, tmp_path, make_config(min_piste_km=3))
+        assert [props(f)["id"] for f in features] == ["big", "small"]
+
+    def test_non_european_and_non_operating_areas_are_excluded(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [
+            ski_area("ok", "Ok"),
+            ski_area("us", "Us", country="US"),
+            ski_area("closed", "Closed", status="abandoned"),
+            ski_area("nordic", "Nordic", activities=["nordic"]),
+        ]
+        dataset.runs = [
+            run(f"r-{a}", [a], meridian(12, lon=7 + i * 0.5))
+            for i, a in enumerate(["ok", "us", "closed", "nordic"])
+        ]
+        features = emit(dataset, tmp_path, make_config())
+        assert [props(f)["id"] for f in features] == ["ok"]
+
+    def test_nordic_and_non_operating_runs_are_not_counted(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [
+            run("good", ["a"], meridian(12)),
+            run("nordic", ["a"], meridian(20, lon=7.1), uses=["nordic"]),
+            run("closed", ["a"], meridian(20, lon=7.2), status="abandoned"),
+            run("unknown", ["a"], meridian(1, lat0=end_lat(meridian(12))), status=None),
+        ]
+        dataset.lifts = [
+            lift("l-ok", ["a"], meridian(1, z0=2000)),
+            lift("l-closed", ["a"], meridian(1, z0=2000), status="abandoned"),
+        ]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert props(feature)["piste_km"] == pytest.approx(13.0, abs=0.2)
+        assert props(feature)["lift_count"] == 1
+
+
+class TestStats:
+    def test_elevation_vertical_lifts_and_shared_run_counted_once(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [
+            ski_area("a", "A", downhill_km=9),
+            ski_area("b", "B", downhill_km=3),
+        ]
+        dataset.runs = [
+            run("shared", ["a", "b"], meridian(10, z0=2500)),
+            run("own", ["b"], meridian(2, lat0=end_lat(meridian(10)), z0=1800)),
+        ]
+        dataset.lifts = [
+            lift("l1", ["a", "b"], meridian(1, lat0=end_lat(meridian(10)), z0=3000)),
+            lift("l2", ["b"], meridian(1, lat0=end_lat(meridian(10)), z0=1500)),
+        ]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        stats = props(feature)
+        assert stats["piste_km"] == pytest.approx(12.0, abs=0.2)
+        assert stats["lift_count"] == 2
+        assert stats["summit_elevation_m"] == 3000
+        assert stats["base_elevation_m"] == 1100
+        assert stats["vertical_m"] == 1900
+
+    def test_missing_elevations_are_null(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], meridian(12))]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        stats = props(feature)
+        assert stats["summit_elevation_m"] is None
+        assert stats["base_elevation_m"] is None
+        assert stats["vertical_m"] is None
+
+    def test_polygon_runs_add_no_length(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        polygon: Json = {
+            "type": "Polygon",
+            "coordinates": [[[7, 46], [7.1, 46], [7.1, 46.1], [7, 46]]],
+        }
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("line", ["a"], meridian(12)), run("poly", ["a"], polygon)]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert props(feature)["piste_km"] == pytest.approx(12.0, abs=0.2)
+
+
+class TestOutput:
+    def test_feature_shape_id_url_countries_and_rounding(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [
+            ski_area("zzz", "Big", downhill_km=20, center=(6.123456789, 45.987654321)),
+            ski_area("aaa", "Small", downhill_km=2, countries=["CH", "IT"]),
+        ]
+        first = meridian(12)
+        dataset.runs = [
+            run("r", ["zzz", "aaa"], first),
+            run("r2", ["zzz"], meridian(6, lat0=end_lat(first))),
+        ]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert feature["geometry"] == {
+            "type": "Point",
+            "coordinates": [6.12346, 45.98765],
+        }
+        assert props(feature) == {
+            "id": "aaa",
+            "name": "Big",
+            "countries": ["CH", "FR", "IT"],
+            "summit_elevation_m": None,
+            "base_elevation_m": None,
+            "vertical_m": None,
+            "piste_km": pytest.approx(18.0, abs=0.2),
+            "lift_count": 0,
+            "openskimap_url": "https://openskimap.org/?obj=zzz",
+        }
+
+    def test_location_falls_back_to_point_then_polygon_mean(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        square: Json = {
+            "type": "Polygon",
+            "coordinates": [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]],
+        }
+        dataset.ski_areas = [
+            ski_area("p", "P", center=None),
+            ski_area("q", "Q", center=None, geometry=square),
+        ]
+        dataset.runs = [
+            run("r1", ["p"], meridian(12)),
+            run("r2", ["q"], meridian(12, lon=8.0)),
+        ]
+        features = emit(dataset, tmp_path, make_config())
+        by_id = {props(f)["id"]: f["geometry"] for f in features}
+        assert by_id["p"] == {"type": "Point", "coordinates": [1.0, 2.0]}
+        q = by_id["q"]
+        assert isinstance(q, dict)
+        assert q["coordinates"] == pytest.approx([0.8, 0.8])
+
+    def test_output_is_compact_utf8(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "Chäserrugg")]
+        dataset.runs = [run("r", ["a"], meridian(12))]
+        emit(dataset, tmp_path, make_config())
+        text = (tmp_path / "out" / "linked.geojson").read_text(encoding="utf-8")
+        assert "Chäserrugg" in text
+        assert ", " not in text and ": " not in text
+
+
+class TestCli:
+    def test_build_command_writes_output_and_reports_summary(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        dataset.ski_areas = [ski_area("big", "Big"), ski_area("small", "Small")]
+        dataset.runs = [
+            run("r1", ["big"], meridian(12)),
+            run("r2", ["small"], meridian(5, lon=7.5)),
+        ]
+        input_dir = dataset.write(tmp_path / "in")
+        output = tmp_path / "nested" / "out.geojson"
+        code = cli.main(
+            [
+                "build",
+                "--input",
+                str(input_dir),
+                "--output",
+                str(output),
+                "--config",
+                str(make_config()),
+            ]
+        )
+        assert code == 0
+        features = json.loads(output.read_text(encoding="utf-8"))["features"]
+        assert [props(f)["id"] for f in features] == ["big"]
+        err = capsys.readouterr().err
+        assert "2 ski areas" in err and "1 linked" in err and "1 excluded" in err

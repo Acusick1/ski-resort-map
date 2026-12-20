@@ -1,6 +1,6 @@
 # ski-resort-map
 
-A free, map-first web app for choosing a ski resort in Europe, in early development. Each pin will be a linked area: the terrain you can ski between without a bus. Filters for elevation, vertical, piste km, country, ability level, snow and glacier terrain will narrow the map in place. The data comes from OpenStreetMap via OpenSkiMap, Open-Meteo and glacier outlines. The spec is [issue #1](https://github.com/Acusick1/ski-resort-map/issues/1).
+A free, map-first web app for choosing a ski resort in Europe, live at <https://acusick1.github.io/ski-resort-map/>. Each pin is a linked area: the terrain you can ski between without a bus. Clicking a pin shows its elevations, vertical, piste km and lift count. Filters for elevation, piste km, country, ability level, snow and glacier terrain are planned in the spec, [issue #1](https://github.com/Acusick1/ski-resort-map/issues/1). The data comes from OpenStreetMap via OpenSkiMap.
 
 ## Documentation
 
@@ -11,12 +11,41 @@ A free, map-first web app for choosing a ski resort in Europe, in early developm
 
 ## Development
 
+The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) that turns OpenSkiMap data into `linked-areas.geojson`, and the Svelte app in [`web/`](web/) that displays it. The [Deploy workflow](.github/workflows/deploy.yml) runs both on every push to `main` and publishes the site to GitHub Pages. The [Test workflow](.github/workflows/test.yml) runs the checks below on every push to a branch other than `main`.
+
+### Pipeline
+
+Requires [uv](https://docs.astral.sh/uv/). From `pipeline/`:
+
+```sh
+uv run ski-pipeline download --dest ../data/openskimap
+uv run ski-pipeline build --input ../data/openskimap --output ../web/public/data/linked-areas.geojson
+uv run pytest
+uv run ty check
+```
+
+`download` fetches about 1 GB of OpenSkiMap GeoJSON. Thresholds and the country list are in [`pipeline/config.toml`](pipeline/config.toml).
+
+### Web app
+
+Requires Node (version in [`web/.nvmrc`](web/.nvmrc)). From `web/`, after building the data file as above:
+
+```sh
+npm ci
+npm run dev
+npm run check
+npm run test:e2e
+```
+
+`test:e2e` builds the site with fixture data from `web/e2e/fixtures/` and runs the Playwright smoke test against it, with map tiles stubbed. Install its browser once with `npx playwright install chromium`.
+
 ### Pre-commit hooks
 
 [`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs:
 
 - **Vale**, with the `Temporal` style in [`.vale/styles/`](.vale/styles/), on `README.md`, `AGENTS.md` and `docs/**/*.md`. It flags change narration and relative time in docs. ADRs under `docs/adr/` are exempt.
 - **lychee**, offline, on every Markdown file. It checks local links and heading anchors. It runs in Docker.
+- **Ruff** lint and format on Python files.
 
 The [Lint workflow](.github/workflows/lint.yml) runs the same hooks on every push to a branch other than `main`.
 
