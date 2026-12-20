@@ -24,7 +24,6 @@
 
   const toggle = <T extends string>(list: T[], value: T, on: boolean): T[] =>
     on ? [...list, value] : list.filter((v) => v !== value)
-
 </script>
 
 <section class={["panel", { open }]} aria-label="Filters">

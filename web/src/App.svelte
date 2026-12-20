@@ -31,8 +31,7 @@
       const response = await fetch(DATA_URL)
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       areas = (await response.json()) as AreaCollection
-      const present = new Set(areas.features.flatMap((f) => f.properties.countries))
-      filters.countries = filters.countries.filter((c) => present.has(c))
+      filters.countries = filters.countries.filter((c) => countryCodes.includes(c))
     } catch (e) {
       error = e instanceof Error ? e.message : String(e)
     }
