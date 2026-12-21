@@ -157,6 +157,8 @@ test('the sort control reorders the list and lives in the URL', async ({ page })
   await expect(page.getByLabel('Sort')).toHaveValue('name')
 })
 
+const pill = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
 const activeIds = (page: Page) =>
   page.evaluate(
     (layer) => window.__map.queryRenderedFeatures(undefined, { layers: [layer] }).map((f) => f.properties['id']),
@@ -208,7 +210,7 @@ test('a selected area that stops matching drops back to a grey dot', async ({ pa
   await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
 
   await page.getByRole('button', { name: /^All filters/ }).click()
-  await page.getByLabel('Expert').check()
+  await pill(page, 'Expert').click()
   await expect.poll(() => activeIds(page)).toEqual([])
   await expect.poll(() => rendered(page, [CONTEXT])).toBe(1)
   await expect.poll(() => rendered(page, [PINS, DOTS])).toBe(1)
@@ -241,7 +243,7 @@ test('All filters opens over the list; Escape and Show N areas close it', async 
   await expect(allFilters).toBeFocused()
 
   await allFilters.click()
-  await page.getByLabel('Expert').check()
+  await pill(page, 'Expert').click()
   await page.getByRole('button', { name: 'Show 2 areas' }).click()
   await expect(dialog).toBeHidden()
   await expect(heading(page)).toContainText('of 2 matching')
@@ -276,102 +278,240 @@ const openFilters = async (page: Page) => {
 // The All filters footer reports how many areas match.
 const matchCount = (page: Page) => page.getByRole('button', { name: /^Show \d+ areas?$/ })
 
+const allFiltersDialog = (page: Page) => page.getByRole('dialog', { name: 'All filters' })
+
+const chooseCountry = async (page: Page, name: string) => {
+  const toggle = page.getByRole('button', { name: /^Country:/ })
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+  await page.getByRole('group', { name: 'Countries' }).getByLabel(name).check()
+}
+
 test('filters change the count and the URL, and Clear all restores', async ({ page }) => {
   await page.goto('/')
   await openFilters(page)
   await expect(matchCount(page)).toHaveText('Show 4 areas')
 
-  await page.getByLabel('Expert').check()
+  await pill(page, 'Expert').click()
+  await expect(pill(page, 'Expert')).toHaveAttribute('aria-pressed', 'true')
   await expect(matchCount(page)).toHaveText('Show 2 areas')
   await expect.poll(() => new URL(page.url()).searchParams.getAll('good_for')).toEqual(['expert'])
 
-  await page.getByLabel('Austria').check()
+  await chooseCountry(page, 'Austria')
+  await expect(page.getByRole('button', { name: /^Country:/ })).toHaveText(/Country: Austria/)
   await expect(matchCount(page)).toHaveText('Show 1 area')
   await expect.poll(() => new URL(page.url()).searchParams.getAll('country')).toEqual(['AT'])
 
-  await page.getByRole('button', { name: 'Clear all' }).click()
+  await allFiltersDialog(page).getByRole('button', { name: 'Clear all' }).click()
   await expect(matchCount(page)).toHaveText('Show 4 areas')
   await expect.poll(() => new URL(page.url()).search).toBe('')
 })
 
-const slider = (page: Page, name: string) => page.getByRole('slider', { name, exact: true })
-
-test('range slider narrows the count, the URL and the selection text', async ({ page }) => {
+test('a cross-border area matches either of its countries', async ({ page }) => {
   await page.goto('/')
   await openFilters(page)
-  const min = slider(page, 'Minimum Summit elevation')
-  const max = slider(page, 'Maximum Summit elevation')
-  const selection = page.getByRole('group', { name: /^Summit elevation/ }).locator('.selection')
-  await expect(selection).toHaveText('Any')
-
-  await min.focus()
-  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
-  await expect(selection).toHaveText('≥ 3,000 m')
+  await chooseCountry(page, 'Switzerland')
   await expect(matchCount(page)).toHaveText('Show 1 area')
-  await expect.poll(() => new URL(page.url()).searchParams.get('summit_min')).toBe('3000')
-  expect(new URL(page.url()).searchParams.has('summit_max')).toBe(false)
+  await chooseCountry(page, 'Spain')
+  await expect(matchCount(page)).toHaveText('Show 2 areas')
+})
 
+test('the country list offers only countries with an area', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await openFilters(page)
+  await page.getByRole('button', { name: /^Country:/ }).click()
+  await expect(page.getByRole('group', { name: 'Countries' }).getByRole('checkbox')).toHaveCount(4)
+})
+
+const slider = (page: Page, name: string) => page.getByRole('slider', { name, exact: true })
+const rangeGroup = (page: Page, name: string) => page.getByRole('group', { name, exact: true })
+
+test('summit and base filters are gone', async ({ page }) => {
+  await page.goto('/')
+  await openFilters(page)
+  await expect(slider(page, 'Minimum Piste length')).toBeVisible()
+  await expect(page.getByText(/Summit|Base elevation/)).toHaveCount(0)
+})
+
+test('a range slider steps through stops and always shows values', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await openFilters(page)
+  const group = rangeGroup(page, 'Piste length')
+  const selection = group.locator('.selection')
+  await expect(selection).toHaveText('12–161 km')
+  await expect(group.locator('.bar')).not.toHaveCount(0)
+
+  const min = slider(page, 'Minimum Piste length')
+  await min.focus()
+  // Stops: 0, 15, 20, 30, 50, 75, 100, 150, 200.
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight')
+  await expect(selection).toHaveText('100–161 km')
+  await expect(matchCount(page)).toHaveText('Show 2 areas')
+  await expect.poll(() => new URL(page.url()).searchParams.get('piste_km_min')).toBe('100')
+  await expect(group.locator('.bar.on')).toHaveCount(2)
+
+  const max = slider(page, 'Maximum Piste length')
   await max.focus()
   await page.keyboard.press('ArrowLeft')
-  await expect(selection).toHaveText('3,000 – 3,800 m')
-  await expect(matchCount(page)).toHaveText('Show 0 areas')
-  await expect.poll(() => new URL(page.url()).searchParams.get('summit_max')).toBe('3800')
+  await expect(selection).toHaveText('100–150 km')
+  await expect(matchCount(page)).toHaveText('Show 1 area')
+  await expect.poll(() => new URL(page.url()).searchParams.get('piste_km_max')).toBe('150')
+  await expect(group.locator('.bar.on')).toHaveCount(1)
 
   await min.focus()
   await page.keyboard.press('Home')
   await max.focus()
   await page.keyboard.press('End')
-  await expect(selection).toHaveText('Any')
+  await expect(selection).toHaveText('12–161 km')
   await expect(matchCount(page)).toHaveText('Show 4 areas')
   await expect.poll(() => new URL(page.url()).search).toBe('')
 })
 
-test('range sliders clamp out-of-extent URL values for display only, and Clear all restores them', async ({ page }) => {
-  await page.goto('/?summit_min=100&base_max=100')
+test('the Min and Max boxes take values between stops', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
   await openFilters(page)
-  const summitMin = slider(page, 'Minimum Summit elevation')
-  const summitMax = slider(page, 'Maximum Summit elevation')
-  await expect(summitMin).toHaveAttribute('aria-valuenow', '2600')
-  await expect(slider(page, 'Maximum Base elevation')).toHaveAttribute('aria-valuenow', '1000')
-  const selection = page.getByRole('group', { name: /^Summit elevation/ }).locator('.selection')
-  await expect(selection).toHaveText('≥ 100 m')
+  const group = rangeGroup(page, 'Piste length')
+  await group.getByRole('spinbutton', { name: /^Min/ }).fill('81')
+  await group.getByRole('spinbutton', { name: /^Min/ }).press('Enter')
+  await expect(group.locator('.selection')).toHaveText('81–161 km')
+  await expect(matchCount(page)).toHaveText('Show 2 areas')
+  await expect.poll(() => new URL(page.url()).searchParams.get('piste_km_min')).toBe('81')
 
-  await summitMax.focus()
-  await page.keyboard.press('ArrowLeft')
-  await expect.poll(() => new URL(page.url()).searchParams.get('summit_max')).toBe('3800')
-  expect(new URL(page.url()).searchParams.get('summit_min')).toBe('100')
+  await group.getByRole('spinbutton', { name: /^Max/ }).fill('112.3')
+  await group.getByRole('spinbutton', { name: /^Max/ }).press('Enter')
+  await expect(matchCount(page)).toHaveText('Show 1 area')
 
-  await page.getByRole('button', { name: 'Clear all' }).click()
-  await expect(summitMax).toHaveAttribute('aria-valuenow', '3900')
-  await expect(selection).toHaveText('Any')
+  await group.getByRole('spinbutton', { name: /^Min/ }).fill('')
+  await group.getByRole('spinbutton', { name: /^Min/ }).press('Enter')
+  await expect(group.locator('.selection')).toHaveText('12–112.3 km')
+})
+
+test('the altitude filter counts km of piste above the chosen altitude', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await page.getByRole('button', { name: 'Altitude' }).click()
+  const popover = page.getByRole('dialog', { name: 'Altitude filter' })
+  await expect(popover.getByLabel('Km of piste above')).toHaveValue('2000')
+  const group = rangeGroup(page, 'Km above 2,000 m')
+  await expect(group.locator('.selection')).toHaveText('0–107 km')
+
+  await group.getByRole('spinbutton', { name: /^At least/ }).fill('50')
+  await group.getByRole('spinbutton', { name: /^At least/ }).press('Enter')
+  await expect(page.getByTestId('quick-count')).toContainText('2 matching')
+
+  await popover.getByLabel('Km of piste above').selectOption('2500')
+  await expect(page.getByTestId('quick-count')).toContainText('0 matching')
+  await expect.poll(() => new URL(page.url()).searchParams.get('altitude')).toBe('2500')
+  expect(new URL(page.url()).searchParams.get('km_above_min')).toBe('50')
+
+  await rangeGroup(page, 'Km above 2,500 m').getByRole('spinbutton', { name: /^At least/ }).fill('25')
+  await rangeGroup(page, 'Km above 2,500 m').getByRole('spinbutton', { name: /^At least/ }).press('Enter')
+  await expect(page.getByTestId('quick-count')).toContainText('2 matching')
+  await expect(page.getByRole('button', { name: 'Altitude' })).toHaveClass(/active/)
+})
+
+test('a quick filter opens a popover with a live count; Escape and Done close it', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  const chip = page.getByRole('button', { name: 'Level' })
+  const popover = page.getByRole('dialog', { name: 'Level filter' })
+
+  await chip.click()
+  await expect(popover).toBeVisible()
+  await expect(popover).toBeFocused()
+  await expect(popover.getByTestId('quick-count')).toHaveText('2 in view · 4 matching')
+  await expect(slider(page, 'Minimum Piste length')).toHaveCount(0)
+  await pill(page, 'Expert').click()
+  await expect(popover.getByTestId('quick-count')).toHaveText('1 in view · 2 matching')
+  await expect(chip).toHaveClass(/active/)
+  await expect(page.getByRole('button', { name: 'Size' })).not.toHaveClass(/active/)
+
+  await page.keyboard.press('Escape')
+  await expect(popover).toBeHidden()
+  await expect(chip).toBeFocused()
+
+  await page.getByRole('button', { name: 'Size' }).click()
+  await expect(page.getByRole('dialog', { name: 'Size filter' })).toBeVisible()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByRole('dialog', { name: 'Size filter' })).toBeHidden()
+
+  await page.getByRole('button', { name: 'Size' }).click()
+  // Outside the popover: the search box sits above the chips.
+  await page.getByRole('searchbox', { name: 'Search areas and villages' }).click()
+  await expect(page.getByRole('dialog', { name: 'Size filter' })).toBeHidden()
+})
+
+test('applied-filter chips remove one filter each, and Clear all resets', async ({ page }) => {
+  await page.goto('/?good_for=expert&glacier=1&piste_km_min=50&country=FR&altitude=2500&km_above_min=10')
+  await waitForMapIdle(page)
+  const applied = page.getByRole('group', { name: 'Applied filters' })
+  await expect(applied.getByRole('button', { name: /^Remove filter/ })).toHaveText([
+    /≥ 10 km above 2,500 m/,
+    /Pistes ≥ 50 km/,
+    /Expert/,
+    /Glacier/,
+    /France/,
+  ])
+  await expect(page.getByRole('button', { name: /^All filters/ })).toContainText('5')
+
+  await applied.getByRole('button', { name: 'Remove filter Glacier' }).click()
+  await expect(applied.getByRole('button', { name: /^Remove filter/ })).toHaveCount(4)
+  await expect.poll(() => new URL(page.url()).searchParams.has('glacier')).toBe(false)
+  expect(new URL(page.url()).searchParams.get('good_for')).toBe('expert')
+
+  await applied.getByRole('button', { name: 'Clear all' }).click()
+  await expect(applied).toBeHidden()
+  await expect(heading(page)).toContainText('of 4 matching')
   await expect.poll(() => new URL(page.url()).search).toBe('')
 })
 
 test('glacier and snow filters narrow the count and the URL', async ({ page }) => {
   await page.goto('/')
   await openFilters(page)
-  await page.getByLabel('Glacier terrain').check()
+  await page.getByLabel('Glacier terrain only').check()
   await expect(matchCount(page)).toHaveText('Show 1 area')
   await expect.poll(() => new URL(page.url()).searchParams.get('glacier')).toBe('1')
 
-  await page.getByLabel('Glacier terrain').uncheck()
+  await page.getByLabel('Glacier terrain only').uncheck()
   await slider(page, 'Minimum Snow reliability (1–5, estimate)').focus()
   await page.keyboard.press('End')
   await expect(matchCount(page)).toHaveText('Show 2 areas')
   await expect.poll(() => new URL(page.url()).searchParams.get('snow_min')).toBe('5')
 })
 
-test('filters are restored from the URL', async ({ page }) => {
-  await page.goto('/?good_for=expert&country=AT')
+test('filters and the sort are restored from the URL', async ({ page }) => {
+  await page.goto('/?good_for=expert&country=AT&altitude=3000&km_above_min=0&sort=km_above')
   await openFilters(page)
-  await expect(page.getByLabel('Expert')).toBeChecked()
-  await expect(page.getByLabel('Austria')).toBeChecked()
-  await expect(page.getByLabel('Beginner')).not.toBeChecked()
+  await expect(pill(page, 'Expert')).toHaveAttribute('aria-pressed', 'true')
+  await expect(pill(page, 'Beginner')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: /^Country:/ })).toHaveText(/Austria/)
+  await expect(page.getByLabel('Km of piste above')).toHaveValue('3000')
   await expect(matchCount(page)).toHaveText('Show 1 area')
+  await page.getByRole('button', { name: 'Close filters' }).click()
+  await expect(page.getByLabel('Sort')).toHaveValue('km_above')
+})
+
+test('links with retired summit and base parameters still load, without them', async ({ page }) => {
+  await page.goto('/?summit_min=3000&base_max=1000&good_for=expert')
+  await waitForMapIdle(page)
+  await expect(heading(page)).toContainText('of 2 matching')
+  await expect.poll(() => new URL(page.url()).search).toBe('?good_for=expert')
+})
+
+test('the list sorts by km above the chosen altitude', async ({ page }) => {
+  await page.goto('/?altitude=2500')
+  await waitForMapIdle(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await page.getByLabel('Sort').selectOption('km_above')
+  await expect(rows(page).first()).toHaveText(/^Chamonix Valley.*39.6 km above 2,500 m/)
+  await expect.poll(() => new URL(page.url()).searchParams.get('sort')).toBe('km_above')
 })
 
 test('invalid URL params are ignored', async ({ page }) => {
-  await page.goto('/?summit_min=abc&bogus=1&country=ZZ#map=x')
+  await page.goto('/?piste_km_min=abc&bogus=1&country=ZZ#map=x')
   await waitForMapIdle(page)
   await expect(heading(page)).toContainText('of 4 matching')
 })
@@ -386,7 +526,7 @@ test('filters and sort survive a map move, and the map view survives a filter ch
 
   const hash = new URL(page.url()).hash
   await openFilters(page)
-  await page.getByLabel('Glacier terrain').check()
+  await page.getByLabel('Glacier terrain only').check()
   await expect.poll(() => new URL(page.url()).searchParams.get('glacier')).toBe('1')
   expect(new URL(page.url()).hash).toBe(hash)
   expect(new URL(page.url()).searchParams.get('sort')).toBe('name')

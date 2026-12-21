@@ -1,12 +1,15 @@
+import { DEFAULT_ALTITUDE, kmAbove } from './filters'
+import { km } from './format'
 import type { AreaFeature, AreaProperties } from './types'
 
-export type SortKey = 'piste_km' | 'vertical' | 'snow' | 'name'
+export type SortKey = 'piste_km' | 'vertical' | 'km_above' | 'snow' | 'name'
 
 export const DEFAULT_SORT: SortKey = 'piste_km'
 
 export const SORTS: { key: SortKey; label: string }[] = [
   { key: 'piste_km', label: 'Piste km' },
   { key: 'vertical', label: 'Vertical' },
+  { key: 'km_above', label: 'Km above altitude' },
   { key: 'snow', label: 'Snow reliability' },
   { key: 'name', label: 'Name' },
 ]
@@ -41,11 +44,13 @@ export const scopeToView = (
 
 type NumericSort = Exclude<SortKey, 'name'>
 
-const NUMERIC: Record<NumericSort, (p: AreaProperties) => number | null> = {
-  piste_km: (p) => p.piste_km,
-  vertical: (p) => p.vertical_m,
-  snow: (p) => p.snow?.value ?? null,
-}
+const numeric = (sort: NumericSort, altitude: number): ((p: AreaProperties) => number | null) =>
+  ({
+    piste_km: (p: AreaProperties) => p.piste_km,
+    vertical: (p: AreaProperties) => p.vertical_m,
+    km_above: (p: AreaProperties) => kmAbove(p, altitude),
+    snow: (p: AreaProperties) => p.snow?.value ?? null,
+  })[sort]
 
 // Nulls last; ties go to the larger area, then the id, so the order is stable.
 const byNumber =
@@ -68,22 +73,35 @@ const byName = (a: AreaFeature, b: AreaFeature): number => {
   return (na ?? '').localeCompare(nb ?? '', 'en') || a.properties.id.localeCompare(b.properties.id)
 }
 
-export const sortAreas = (features: AreaFeature[], sort: SortKey): AreaFeature[] =>
-  [...features].sort(sort === 'name' ? byName : byNumber(NUMERIC[sort]))
+// `altitude` is the one the km-above sort counts from.
+export const sortAreas = (
+  features: AreaFeature[],
+  sort: SortKey,
+  altitude: number = DEFAULT_ALTITUDE,
+): AreaFeature[] =>
+  [...features].sort(sort === 'name' ? byName : byNumber(numeric(sort, altitude)))
 
 // Labels follow a numeric sort; sorting by name would label only names starting with A.
 export const labelTier = (
   inView: AreaFeature[],
   sort: SortKey,
   selectedId: string | null,
+  altitude: number = DEFAULT_ALTITUDE,
 ): Set<string> => {
   const rank = sort === 'name' ? 'piste_km' : sort
-  const top = sortAreas(inView, rank).slice(0, LABEL_LIMIT)
+  const top = sortAreas(inView, rank, altitude).slice(0, LABEL_LIMIT)
   const tier = new Set(top.map((f) => f.properties.id))
   if (selectedId !== null) tier.add(selectedId)
   return tier
 }
 
 // The value a row shows for the sort, when the row doesn't already show it.
-export const sortValueLabel = (p: AreaProperties, sort: SortKey): string | null =>
-  sort === 'snow' ? `Snow ${p.snow === null ? '–' : `${p.snow.value}/5`}` : null
+export const sortValueLabel = (
+  p: AreaProperties,
+  sort: SortKey,
+  altitude: number = DEFAULT_ALTITUDE,
+): string | null => {
+  if (sort === 'snow') return `Snow ${p.snow === null ? '–' : `${p.snow.value}/5`}`
+  if (sort === 'km_above') return `${km(kmAbove(p, altitude))} above ${altitude.toLocaleString('en')} m`
+  return null
+}

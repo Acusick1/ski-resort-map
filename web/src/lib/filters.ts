@@ -1,10 +1,17 @@
+import { countryName, LEVEL_LABELS, num, withUnit } from './format'
 import { LEVELS, type AreaFeature, type AreaProperties, type Level } from './types'
 
 export type Range = { min: number | null; max: number | null }
 
+// Altitudes the km-above filter offers; each is a multiple of 500 m, so a band edge.
+export const ALTITUDES = [1500, 2000, 2500, 3000] as const
+export type Altitude = (typeof ALTITUDES)[number]
+export const DEFAULT_ALTITUDE: Altitude = 2000
+
 export type FilterState = {
-  summit: Range
-  base: Range
+  altitude: Altitude
+  // Minimum km of piste above `altitude`.
+  kmAbove: number | null
   vertical: Range
   pisteKm: Range
   snow: Range
@@ -13,18 +20,18 @@ export type FilterState = {
   goodFor: Level[]
 }
 
-type RangeKey = 'summit' | 'base' | 'vertical' | 'pisteKm' | 'snow'
+type RangeKey = 'vertical' | 'pisteKm' | 'snow'
 type SetKey = 'countries' | 'goodFor'
-
-export type Extent = { min: number; max: number }
 
 type RangeDef = {
   key: RangeKey
   label: string
   unit: string
-  step: number
   param: string
   value: (p: AreaProperties) => number | null
+  // Its applied-filter chip: a short name, the group it belongs to and text after the values,
+  // which defaults to the unit.
+  chip: { name: string; group: FilterGroup; suffix?: string }
 }
 type SetDef = {
   key: SetKey
@@ -35,55 +42,41 @@ type SetDef = {
   matches: (selected: string[], have: string[]) => boolean
 }
 
-export const RANGE_DEFS: RangeDef[] = [
-  {
-    key: 'summit',
-    label: 'Summit elevation',
-    unit: 'm',
-    step: 100,
-    param: 'summit',
-    value: (p) => p.summit_elevation_m,
-  },
-  {
-    key: 'base',
-    label: 'Base elevation',
-    unit: 'm',
-    step: 100,
-    param: 'base',
-    value: (p) => p.base_elevation_m,
-  },
-  {
-    key: 'vertical',
-    label: 'Vertical',
-    unit: 'm',
-    step: 100,
-    param: 'vertical',
-    value: (p) => p.vertical_m,
-  },
-  {
+export const RANGE_DEFS: Record<RangeKey, RangeDef> = {
+  pisteKm: {
     key: 'pisteKm',
     label: 'Piste length',
     unit: 'km',
-    step: 10,
     param: 'piste_km',
     value: (p) => p.piste_km,
+    chip: { name: 'Pistes', group: 'size' },
   },
-  {
+  vertical: {
+    key: 'vertical',
+    label: 'Vertical',
+    unit: 'm',
+    param: 'vertical',
+    value: (p) => p.vertical_m,
+    chip: { name: 'Vertical', group: 'size' },
+  },
+  snow: {
     key: 'snow',
     label: 'Snow reliability (1–5, estimate)',
     unit: '',
-    step: 1,
     param: 'snow',
     value: (p) => p.snow?.value ?? null,
+    chip: { name: 'Snow', group: 'snow', suffix: '/5' },
   },
-]
+}
+const RANGES = Object.values(RANGE_DEFS)
 
-export const SET_DEFS: SetDef[] = [
+const SET_DEFS: SetDef[] = [
   {
     key: 'countries',
     param: 'country',
     values: (p) => p.countries,
     valid: (v) => /^[A-Z]{2}$/.test(v),
+    // An area spanning a border matches if any of its countries is selected.
     matches: (selected, have) => selected.some((c) => have.includes(c)),
   },
   {
@@ -96,47 +89,16 @@ export const SET_DEFS: SetDef[] = [
   },
 ]
 
-export type RangeExtents = Partial<Record<RangeKey, Extent>>
-
-export const rangeExtents = (features: AreaFeature[]): RangeExtents => {
-  const extents: RangeExtents = {}
-  for (const d of RANGE_DEFS) {
-    const values = features.map((f) => d.value(f.properties)).filter((v): v is number => v !== null)
-    if (values.length === 0) continue
-    const min = Math.floor(Math.min(...values) / d.step) * d.step
-    const max = Math.ceil(Math.max(...values) / d.step) * d.step
-    extents[d.key] = { min, max: max > min ? max : min + d.step }
-  }
-  return extents
-}
-
-const clamp = (n: number, { min, max }: Extent): number => Math.min(max, Math.max(min, n))
-
-export const sliderValues = (range: Range, extent: Extent): [number, number] => [
-  clamp(range.min ?? extent.min, extent),
-  clamp(range.max ?? extent.max, extent),
-]
-
-export const boundFromHandle = (
-  bound: 'min' | 'max',
-  value: number,
-  extent: Extent,
-): number | null => (value === extent[bound] ? null : value)
-
-export const formatSelection = ({ min, max }: Range, unit: string): string => {
-  if (min === null && max === null) return 'Any'
-  const num = (n: number): string => n.toLocaleString('en-US')
-  const suffix = unit && ` ${unit}`
-  if (min === null) return `≤ ${num(max as number)}${suffix}`
-  if (max === null) return `≥ ${num(min)}${suffix}`
-  return min === max ? `${num(min)}${suffix}` : `${num(min)} – ${num(max)}${suffix}`
-}
-
-const GLACIER_PARAM = 'glacier'
+// Bands are keyed by their floor; the altitude is a band edge, so whole bands suffice.
+export const kmAbove = (p: AreaProperties, altitude: number): number =>
+  Object.entries(p.piste_km_by_band).reduce(
+    (sum, [floor, km]) => (Number(floor) >= altitude ? sum + km : sum),
+    0,
+  )
 
 export const emptyFilters = (): FilterState => ({
-  summit: { min: null, max: null },
-  base: { min: null, max: null },
+  altitude: DEFAULT_ALTITUDE,
+  kmAbove: null,
   vertical: { min: null, max: null },
   pisteKm: { min: null, max: null },
   snow: { min: null, max: null },
@@ -152,7 +114,8 @@ const inRange = (value: number | null, { min, max }: Range): boolean => {
 }
 
 export const matches = (p: AreaProperties, state: FilterState): boolean =>
-  RANGE_DEFS.every((d) => inRange(d.value(p), state[d.key])) &&
+  (state.kmAbove === null || kmAbove(p, state.altitude) >= state.kmAbove) &&
+  RANGES.every((d) => inRange(d.value(p), state[d.key])) &&
   (!state.glacier || p.glacier) &&
   SET_DEFS.every((d) => {
     const selected: string[] = state[d.key]
@@ -162,9 +125,21 @@ export const matches = (p: AreaProperties, state: FilterState): boolean =>
 export const matchingAreas = (features: AreaFeature[], state: FilterState): AreaFeature[] =>
   features.filter((f) => matches(f.properties, state))
 
+// The countries that have at least one area, by English name.
+export const countryOptions = (features: AreaFeature[]): string[] =>
+  [...new Set(features.flatMap((f) => f.properties.countries))].sort((a, b) =>
+    countryName(a).localeCompare(countryName(b), 'en'),
+  )
+
+const GLACIER_PARAM = 'glacier'
+const ALTITUDE_PARAM = 'altitude'
+const KM_ABOVE_PARAM = 'km_above_min'
+
 export const toSearchParams = (state: FilterState): URLSearchParams => {
   const params = new URLSearchParams()
-  for (const d of RANGE_DEFS) {
+  if (state.altitude !== DEFAULT_ALTITUDE) params.set(ALTITUDE_PARAM, String(state.altitude))
+  if (state.kmAbove !== null) params.set(KM_ABOVE_PARAM, String(state.kmAbove))
+  for (const d of RANGES) {
     const { min, max } = state[d.key]
     if (min !== null) params.set(`${d.param}_min`, String(min))
     if (max !== null) params.set(`${d.param}_max`, String(max))
@@ -182,9 +157,15 @@ const parseNumber = (raw: string | null): number | null => {
   return Number.isFinite(n) ? n : null
 }
 
+const parseAltitude = (raw: string | null): Altitude =>
+  ALTITUDES.find((a) => String(a) === raw) ?? DEFAULT_ALTITUDE
+
+// Parameters it doesn't know, such as the retired `summit_*` and `base_*`, are ignored.
 export const fromSearchParams = (params: URLSearchParams): FilterState => {
   const state = emptyFilters()
-  for (const d of RANGE_DEFS) {
+  state.altitude = parseAltitude(params.get(ALTITUDE_PARAM))
+  state.kmAbove = parseNumber(params.get(KM_ABOVE_PARAM))
+  for (const d of RANGES) {
     state[d.key] = {
       min: parseNumber(params.get(`${d.param}_min`)),
       max: parseNumber(params.get(`${d.param}_max`)),
@@ -199,10 +180,68 @@ export const fromSearchParams = (params: URLSearchParams): FilterState => {
   return state
 }
 
-export const activeFilterCount = (state: FilterState): number =>
-  RANGE_DEFS.reduce(
-    (n, d) => n + (state[d.key].min === null ? 0 : 1) + (state[d.key].max === null ? 0 : 1),
-    0,
-  ) +
-  (state.glacier ? 1 : 0) +
-  SET_DEFS.reduce((n, d) => n + state[d.key].length, 0)
+const rangeText = ({ min, max }: Range): string =>
+  min !== null && max !== null
+    ? min === max
+      ? num(min)
+      : `${num(min)}–${num(max)}`
+    : min !== null
+      ? `≥ ${num(min)}`
+      : `≤ ${num(max as number)}`
+
+export type FilterGroup = 'altitude' | 'size' | 'level' | 'snow' | 'country'
+
+export type AppliedFilter = {
+  key: string
+  group: FilterGroup
+  label: string
+  remove: (state: FilterState) => void
+}
+
+// One removable entry per active filter, in the order the groups appear.
+export const appliedFilters = (state: FilterState): AppliedFilter[] => {
+  const applied: AppliedFilter[] = []
+  if (state.kmAbove !== null) {
+    applied.push({
+      key: 'kmAbove',
+      group: 'altitude',
+      label: `≥ ${num(state.kmAbove)} km above ${num(state.altitude)} m`,
+      remove: (s) => (s.kmAbove = null),
+    })
+  }
+  for (const { key, chip, unit } of RANGES) {
+    const range = state[key]
+    if (range.min === null && range.max === null) continue
+    applied.push({
+      key,
+      group: chip.group,
+      label: `${chip.name} ${chip.suffix === undefined ? withUnit(rangeText(range), unit) : rangeText(range) + chip.suffix}`,
+      remove: (s) => (s[key] = { min: null, max: null }),
+    })
+  }
+  for (const level of state.goodFor) {
+    applied.push({
+      key: `goodFor:${level}`,
+      group: 'level',
+      label: LEVEL_LABELS[level],
+      remove: (s) => (s.goodFor = s.goodFor.filter((l) => l !== level)),
+    })
+  }
+  if (state.glacier) {
+    applied.push({ key: 'glacier', group: 'snow', label: 'Glacier', remove: (s) => (s.glacier = false) })
+  }
+  for (const code of state.countries) {
+    applied.push({
+      key: `country:${code}`,
+      group: 'country',
+      label: countryName(code),
+      remove: (s) => (s.countries = s.countries.filter((c) => c !== code)),
+    })
+  }
+  return applied
+}
+
+export const activeFilterCount = (state: FilterState): number => appliedFilters(state).length
+
+export const activeGroups = (state: FilterState): Set<FilterGroup> =>
+  new Set(appliedFilters(state).map((f) => f.group))

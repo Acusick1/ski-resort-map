@@ -6,10 +6,20 @@ describe('query encoding', () => {
   it('round-trips filters and sort', () => {
     const filters = emptyFilters()
     filters.goodFor = ['expert']
-    filters.summit.min = 2000
-    const query = encodeQuery({ filters, sort: 'snow' })
-    expect(query).toBe('?summit_min=2000&good_for=expert&sort=snow')
-    expect(decodeQuery(query)).toEqual({ filters, sort: 'snow' })
+    filters.altitude = 3000
+    filters.kmAbove = 10
+    filters.pisteKm.min = 100
+    const query = encodeQuery({ filters, sort: 'km_above' })
+    expect(query).toBe('?altitude=3000&km_above_min=10&piste_km_min=100&good_for=expert&sort=km_above')
+    expect(decodeQuery(query)).toEqual({ filters, sort: 'km_above' })
+  })
+
+  it('opens a link with retired summit and base parameters without them', () => {
+    const state = decodeQuery('?summit_min=2500&base_max=1200&vertical_min=1000&sort=vertical')
+    const filters = emptyFilters()
+    filters.vertical.min = 1000
+    expect(state).toEqual({ filters, sort: 'vertical' })
+    expect(encodeQuery(state)).toBe('?vertical_min=1000&sort=vertical')
   })
 
   it('leaves the default sort and empty filters out of the query', () => {
