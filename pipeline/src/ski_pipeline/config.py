@@ -8,7 +8,7 @@ from ski_pipeline.snow import SnowConfig
 DIFFICULTIES = ("green", "blue", "red", "black")
 SNOW_RATINGS = 5
 LEVELS = ("beginner", "intermediate", "expert")
-# The app offers altitudes in steps of this many metres; each must fall on a band edge.
+# Every multiple of this many metres must fall on an altitude band edge.
 ALTITUDE_STEP_M = 500
 
 
@@ -33,7 +33,7 @@ class Config:
 
 
 def _altitude_band(raw: Any) -> int:
-    if not isinstance(raw, int) or raw <= 0 or ALTITUDE_STEP_M % raw:
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0 or ALTITUDE_STEP_M % raw:
         raise ValueError(
             f"altitude_band_m must be a whole number of metres dividing {ALTITUDE_STEP_M}"
         )

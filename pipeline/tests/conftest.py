@@ -29,7 +29,7 @@ def make_config(tmp_path: Path) -> Callable[..., Path]:
         min_glacier_outlines: int = 0,
         countries: tuple[str, ...] = ("FR", "CH", "AT"),
         good_for: GoodFor = DEFAULT_GOOD_FOR,
-        altitude_band_m: int = 250,
+        altitude_band_m: int | str = 250,
     ) -> Path:
         path = tmp_path / "config.toml"
         quoted = ", ".join(f'"{c}"' for c in countries)

@@ -1120,10 +1120,10 @@ class TestAltitudeBands:
         assert sum(split.values()) == pytest.approx(line_km(coords[:, :2]), abs=1e-6)
 
     @pytest.mark.parametrize(
-        ("width", "valid"), [(250, True), (125, True), (300, False), (0, False)]
+        ("width", "valid"), [(250, True), (125, True), (300, False), (0, False), ("true", False)]
     )
     def test_band_width_must_divide_500(
-        self, make_config: MakeConfig, width: int, valid: bool
+        self, make_config: MakeConfig, width: int | str, valid: bool
     ) -> None:
         config = make_config(altitude_band_m=width)
         if valid:
