@@ -66,6 +66,14 @@
     {/each}
 
     <fieldset>
+      <legend>Terrain</legend>
+      <label class="check">
+        <input type="checkbox" bind:checked={filters.glacier} />
+        Glacier terrain
+      </label>
+    </fieldset>
+
+    <fieldset>
       <legend>Good for</legend>
       {#each LEVELS as level (level)}
         <label class="check">

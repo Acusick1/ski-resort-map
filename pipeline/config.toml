@@ -9,6 +9,19 @@ countries = [
 # Allowed fractional drop in linked areas against the previously published dataset.
 max_linked_area_drop = 0.2
 
+# An area has glacier terrain when its downhill runs and lifts together run this far over OSM
+# natural=glacier outlines. The build fails when fewer outlines than min_glacier_outlines are read.
+min_glacier_overlap_km = 1.0
+min_glacier_outlines = 1000
+
+# Snow reliability 1-5: banded latitude-adjusted mean elevation, (summit + base) / 2 plus
+# latitude_m_per_degree for each degree north of reference_latitude. An elevation reaching the
+# n-th band rates n + 1.
+[snow]
+reference_latitude = 46.0
+latitude_m_per_degree = 95
+bands_m = [1400, 1600, 1800, 2100]
+
 # An area is good for a level when its piste km at the listed difficulties reach min_km.
 [good_for.beginner]
 difficulties = ["green", "blue"]

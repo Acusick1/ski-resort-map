@@ -20,6 +20,8 @@ const area = (
     piste_km_by_difficulty: { green: 0, blue: 0, red: 0, black: 0 },
     freeride_km: 0,
     good_for: [],
+    snow: null,
+    glacier: false,
     lift_count: 1,
     openskimap_url: '',
     villages,

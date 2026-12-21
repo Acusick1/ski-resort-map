@@ -7,13 +7,15 @@ from typing import Any, Literal, TypedDict, cast
 
 import ijson
 import numpy as np
-from pyproj import Geod
+from numpy.typing import NDArray
 
 from ski_pipeline.config import DIFFICULTIES, LEVELS, Config, Override
+from ski_pipeline.geo import line_km
+from ski_pipeline.glacier import GlacierIndex
 from ski_pipeline.network import VertexSet
+from ski_pipeline.snow import ElevationSnowReliability, SnowKind, SnowSource
 from ski_pipeline.stats import Centroid, Component, ElevationRange, NetworkFeature
 
-GEOD = Geod(ellps="WGS84")
 OPENSKIMAP_URL = "https://openskimap.org/?obj="
 DIFFICULTY_COLOURS = {
     "novice": "green",
@@ -75,6 +77,11 @@ class PointGeometry(TypedDict):
     coordinates: list[float]
 
 
+class SnowProperty(TypedDict):
+    value: int
+    kind: SnowKind
+
+
 class FeatureProperties(TypedDict):
     id: str
     name: str | None
@@ -87,6 +94,8 @@ class FeatureProperties(TypedDict):
     piste_km_by_difficulty: dict[str, float]
     freeride_km: float
     good_for: list[str]
+    snow: SnowProperty | None
+    glacier: bool
     lift_count: int
     openskimap_url: str
 
@@ -190,6 +199,7 @@ def _read_network(
     is_lift: bool,
     vertices: VertexSet,
     features: list[NetworkFeature],
+    glaciers: GlacierIndex,
 ) -> None:
     for feature in _features(path):
         props = cast(LinkProps, feature.get("properties") or {})
@@ -220,12 +230,15 @@ def _read_network(
         owner = len(features)
         centroid = Centroid()
         km = 0.0
+        lines: list[NDArray[np.float64]] = []
         for group, is_ring in _vertex_groups(geometry):
             lonlat = np.asarray(group, dtype=np.float64)[:, :2]
             vertices.add(owner, lonlat, all_query=is_ring)
             centroid.add(lonlat)
+            if not is_ring and (is_lift or (downhill and not off_piste)):
+                lines.append(lonlat)
             if downhill and not is_ring:
-                km += GEOD.line_length(lonlat[:, 0], lonlat[:, 1]) / 1000
+                km += line_km(lonlat)
         elevation = ElevationRange()
         for z in _elevations(geometry["coordinates"]):
             elevation.add(z)
@@ -239,6 +252,7 @@ def _read_network(
                 centroid=centroid,
                 difficulty=colour,
                 off_piste=off_piste,
+                glacier_km=glaciers.overlap_km(lines) if lines else 0.0,
             )
         )
 
@@ -268,6 +282,7 @@ def _feature(
     kept: dict[str, SkiArea],
     totals: dict[str, float],
     config: Config,
+    snow: SnowSource,
     override: Override | None,
 ) -> LinkedAreaFeature | None:
     ordered, majority = _candidates(component, kept, totals)
@@ -290,6 +305,7 @@ def _feature(
         area_id = majority_ids[0]
     else:
         area_id = f"component-{component.first_id}"
+    metric = None if top is None or base is None else snow.metric(location[1], top, base)
     return {
         "type": "Feature",
         "geometry": {
@@ -308,6 +324,8 @@ def _feature(
             "piste_km_by_difficulty": by_difficulty,
             "freeride_km": round(component.off_piste_km, 1),
             "good_for": _good_for_levels(by_difficulty, config),
+            "snow": None if metric is None else {"value": metric.value, "kind": metric.kind},
+            "glacier": component.glacier_km >= config.min_glacier_overlap_km,
             "lift_count": component.lifts,
             "openskimap_url": f"{OPENSKIMAP_URL}{display.id}",
         },
@@ -370,7 +388,14 @@ def build(
     config: Config,
     previous: Path | None = None,
     overrides: tuple[Override, ...] = (),
+    snow: SnowSource | None = None,
 ) -> BuildSummary:
+    glaciers = GlacierIndex.from_file(input_dir / "glaciers.geojson")
+    if len(glaciers) < config.min_glacier_outlines:
+        raise BuildError(
+            f"only {len(glaciers)} glacier outlines read, expected at least "
+            f"{config.min_glacier_outlines}; glacier input is probably incomplete"
+        )
     kept, read = _read_ski_areas(input_dir / "ski_areas.geojson", config.countries)
     vertices = VertexSet()
     network: list[NetworkFeature] = []
@@ -381,6 +406,7 @@ def build(
             is_lift=is_lift,
             vertices=vertices,
             features=network,
+            glaciers=glaciers,
         )
     bridging = np.fromiter((not f.off_piste for f in network), dtype=np.bool_, count=len(network))
     labels = vertices.components(len(network), config.link_tolerance_m, bridging)
@@ -398,13 +424,14 @@ def build(
     for group, feature in zip(groups, network, strict=True):
         components[group].add(feature)
     by_key = {o.key: o for o in overrides}
+    snow = snow or ElevationSnowReliability(config.snow)
 
     features: list[LinkedAreaFeature] = []
     for group, component in components.items():
         if round(component.km, 1) < config.min_piste_km:
             continue
         override = by_key.get(group) if isinstance(group, str) else None
-        emitted = _feature(component, kept, totals, config, override)
+        emitted = _feature(component, kept, totals, config, snow, override)
         if emitted is not None:
             features.append(emitted)
     features.sort(key=lambda f: f["properties"]["id"])
