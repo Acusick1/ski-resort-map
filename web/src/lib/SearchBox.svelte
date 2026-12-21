@@ -45,12 +45,9 @@
 
 <style>
   .search {
-    position: absolute;
-    top: 16px;
-    left: 16px;
+    position: relative;
     z-index: 4;
-    box-sizing: border-box;
-    width: 300px;
+    padding: 12px 16px 0;
   }
 
   input {
@@ -58,13 +55,15 @@
     width: 100%;
     min-height: 44px;
     padding: 0 12px;
-    border: 0;
-    border-radius: 12px;
-    box-shadow: 0 4px 20px rgb(0 0 0 / 0.25);
+    border: 1px solid #c5cdd8;
+    border-radius: 8px;
     font: inherit;
   }
 
   ul {
+    position: absolute;
+    right: 16px;
+    left: 16px;
     margin: 4px 0 0;
     padding: 0;
     overflow: hidden;
@@ -99,12 +98,5 @@
   .area {
     color: #5b6675;
     font-size: 0.85rem;
-  }
-
-  @media (max-width: 640px) {
-    .search {
-      right: 60px;
-      width: auto;
-    }
   }
 </style>

@@ -1,0 +1,203 @@
+<script lang="ts">
+  import { count, countryName, DIFFICULTIES, km } from './format'
+  import { ROW_LIMIT, SORTS, sortAreas, sortValueLabel, type SortKey } from './results'
+  import { UNNAMED, type AreaFeature, type AreaProperties } from './types'
+
+  let {
+    inView,
+    matching,
+    sort = $bindable(),
+    hoverId,
+    onhover,
+    onselect,
+  }: {
+    inView: AreaFeature[]
+    matching: number
+    sort: SortKey
+    hoverId: string | null
+    onhover: (id: string | null) => void
+    onselect: (id: string) => void
+  } = $props()
+
+  const sorted = $derived(sortAreas(inView, sort))
+  const rows = $derived(sorted.slice(0, ROW_LIMIT))
+
+  const hasDifficulty = (p: AreaProperties): boolean =>
+    DIFFICULTIES.some((d) => p.piste_km_by_difficulty[d.key] > 0)
+</script>
+
+<section class="results" aria-labelledby="results-heading">
+  <div class="head">
+    <h2 id="results-heading" aria-live="polite" aria-atomic="true" data-testid="match-count">
+      {count(inView.length)} in map view <span class="of">of {count(matching)} matching</span>
+    </h2>
+    <label>
+      Sort
+      <select bind:value={sort}>
+        {#each SORTS as s (s.key)}
+          <option value={s.key}>{s.label}</option>
+        {/each}
+      </select>
+    </label>
+  </div>
+
+  <div class="scroll">
+    {#if inView.length === 0}
+      <p class="note">No matching areas in this part of the map. Zoom out or loosen a filter.</p>
+    {:else}
+      <ol>
+        {#each rows as { properties: p } (p.id)}
+          <li>
+            <button
+              type="button"
+              class={['row', { hover: hoverId === p.id }]}
+              data-area-id={p.id}
+              onmouseenter={() => onhover(p.id)}
+              onmouseleave={() => onhover(null)}
+              onfocus={() => onhover(p.id)}
+              onblur={() => onhover(null)}
+              onclick={() => onselect(p.id)}
+            >
+              <span class="name">{p.name ?? UNNAMED}</span>
+              <span class="country">{p.countries.map(countryName).join(', ')}</span>
+              <span class="stats">
+                <span>{km(p.piste_km)}</span>
+                <span>{p.vertical_m === null ? 'Vertical unknown' : `${count(p.vertical_m)} m vertical`}</span>
+                {#if sortValueLabel(p, sort)}<span class="extra">{sortValueLabel(p, sort)}</span>{/if}
+              </span>
+              {#if hasDifficulty(p)}
+                <span class="bar" aria-hidden="true">
+                  {#each DIFFICULTIES as d (d.key)}
+                    <i style:flex-grow={p.piste_km_by_difficulty[d.key]} style:background={d.colour}></i>
+                  {/each}
+                </span>
+              {/if}
+            </button>
+          </li>
+        {/each}
+      </ol>
+      {#if sorted.length > rows.length}
+        <p class="note">Showing the top {ROW_LIMIT} of {count(sorted.length)}. Zoom in to see the rest.</p>
+      {/if}
+    {/if}
+  </div>
+</section>
+
+<style>
+  .results {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border-bottom: 1px solid #e6e9ed;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 0.95rem;
+  }
+
+  .of {
+    font-weight: 400;
+    color: #5b6675;
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: #5b6675;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  select {
+    min-height: 32px;
+    border: 1px solid #c5cdd8;
+    border-radius: 6px;
+    font: inherit;
+  }
+
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  ol {
+    margin: 0;
+    padding: 4px 8px 12px;
+    list-style: none;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 8px;
+    width: 100%;
+    padding: 10px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .row:hover,
+  .row.hover {
+    background: #eef3fc;
+  }
+
+  .name {
+    font-weight: 600;
+  }
+
+  .country {
+    color: #5b6675;
+    font-size: 0.8rem;
+    text-align: right;
+  }
+
+  .stats {
+    display: flex;
+    grid-column: 1 / -1;
+    gap: 12px;
+    color: #33404d;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .extra {
+    color: #1d5fd1;
+    font-weight: 600;
+  }
+
+  .bar {
+    display: flex;
+    grid-column: 1 / -1;
+    height: 4px;
+    margin-top: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+  }
+
+  .bar i {
+    flex-basis: 0;
+  }
+
+  .note {
+    margin: 0;
+    padding: 12px 16px;
+    color: #5b6675;
+    font-size: 0.85rem;
+  }
+</style>

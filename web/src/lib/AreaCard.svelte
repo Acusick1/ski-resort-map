@@ -1,17 +1,10 @@
 <script lang="ts">
-  import { countryName, km, LEVEL_LABELS } from './format'
+  import { countryName, DIFFICULTIES, km, LEVEL_LABELS } from './format'
   import { UNNAMED, type AreaProperties } from './types'
 
   let { area, onclose }: { area: AreaProperties; onclose: () => void } = $props()
 
   const countries = $derived(area.countries.map(countryName).join(', '))
-
-  const DIFFICULTIES = [
-    { key: 'green', label: 'Green', colour: '#2e9e4f' },
-    { key: 'blue', label: 'Blue', colour: '#2f7de1' },
-    { key: 'red', label: 'Red', colour: '#d6372b' },
-    { key: 'black', label: 'Black', colour: '#1b2430' },
-  ] as const
 
   const difficultyTotal = $derived(
     DIFFICULTIES.reduce((sum, d) => sum + area.piste_km_by_difficulty[d.key], 0),
@@ -87,7 +80,7 @@
   .card {
     position: absolute;
     top: 16px;
-    left: 348px;
+    left: 400px;
     z-index: 3;
     box-sizing: border-box;
     width: 360px;

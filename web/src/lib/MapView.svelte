@@ -2,23 +2,54 @@
   import { onMount } from 'svelte'
   import * as maplibregl from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-  import { CLUSTER_COUNT, CLUSTERS, PIN_LABELS, PINS, SELECTED, SOURCE } from './layers'
-  import { UNNAMED, type AreaCollection, type AreaProperties } from './types'
+  import { ACTIVE, CONTEXT, DOTS, INTERACTIVE, PIN_LABELS, PINS, SOURCE } from './layers'
+  import { scopeToView, type Obscured, type Scope } from './results'
+  import { UNNAMED, type AreaCollection } from './types'
 
   let {
     areas,
+    matchIds,
+    labelIds,
     selectedId,
+    hoverId,
+    obscured,
     onselect,
+    onhover,
+    onview,
   }: {
     areas: AreaCollection | null
+    matchIds: Set<string>
+    labelIds: Set<string>
     selectedId: string | null
+    hoverId: string | null
+    obscured: Obscured
     onselect: (id: string | null) => void
+    onhover: (id: string | null) => void
+    // Called once per map move with a function that keeps the areas in the unobscured view.
+    onview: (scope: Scope) => void
   } = $props()
 
   maplibregl.setWorkerUrl(new URL(workerUrl, document.baseURI).href)
 
   const EMPTY: AreaCollection = { type: 'FeatureCollection', features: [] }
-  const CLUSTER_MAX_ZOOM = 7
+  const NONE: maplibregl.ExpressionSpecification = ['boolean', false]
+
+  // `match` looks ids up in a table, so large id sets stay cheap to filter on. Its labels must be unique.
+  const idIn = (ids: Iterable<string>): maplibregl.ExpressionSpecification => {
+    const list = [...new Set(ids)]
+    return list.length === 0 ? NONE : ['match', ['get', 'id'], list, true, false]
+  }
+  const not = (f: maplibregl.ExpressionSpecification): maplibregl.ExpressionSpecification => ['!', f]
+
+  const byZoom = (low: number, high: number): maplibregl.ExpressionSpecification => [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    4,
+    low,
+    10,
+    high,
+  ]
 
   const pinRadius = (extra: number): maplibregl.ExpressionSpecification => [
     'interpolate',
@@ -35,6 +66,14 @@
   let container: HTMLDivElement
   let map: maplibregl.Map | undefined = $state()
   let ready = $state(false)
+
+  const emitView = (): void => {
+    if (!map) return
+    const m = map
+    const { clientWidth: width, clientHeight: height } = container
+    const rect = { left: obscured.left, top: 0, right: width, bottom: height - obscured.bottom }
+    onview((features) => scopeToView(features, (c) => m.project(c), rect))
+  }
 
   onMount(() => {
     const instance = new maplibregl.Map({
@@ -55,43 +94,38 @@
     instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 
     instance.on('load', () => {
-      instance.addSource(SOURCE, {
-        type: 'geojson',
-        data: EMPTY,
-        cluster: true,
-        clusterRadius: 40,
-        clusterMaxZoom: CLUSTER_MAX_ZOOM - 1,
-      })
+      instance.addSource(SOURCE, { type: 'geojson', data: EMPTY, promoteId: 'id' })
       instance.addLayer({
-        id: CLUSTERS,
+        id: CONTEXT,
         type: 'circle',
         source: SOURCE,
-        filter: ['has', 'point_count'],
+        filter: NONE,
         paint: {
-          'circle-color': ['step', ['get', 'point_count'], '#51a7f9', 10, '#2f7de1', 50, '#1b4fa8'],
-          'circle-radius': ['step', ['get', 'point_count'], 16, 10, 22, 50, 28],
-          'circle-stroke-width': 2,
-          'circle-stroke-color': '#fff',
+          'circle-color': '#9aa4ae',
+          'circle-opacity': 0.5,
+          'circle-radius': byZoom(2, 4),
         },
       })
       instance.addLayer({
-        id: CLUSTER_COUNT,
-        type: 'symbol',
+        id: DOTS,
+        type: 'circle',
         source: SOURCE,
-        filter: ['has', 'point_count'],
-        layout: {
-          'text-field': ['get', 'point_count_abbreviated'],
-          'text-font': ['Noto Sans Bold'],
-          'text-size': 13,
-          'text-allow-overlap': true,
+        filter: NONE,
+        paint: {
+          'circle-color': '#e8472f',
+          'circle-opacity': 0.8,
+          'circle-radius': byZoom(3, 6),
+          'circle-stroke-width': 1,
+          'circle-stroke-color': '#fff',
         },
-        paint: { 'text-color': '#fff' },
       })
       instance.addLayer({
         id: PINS,
         type: 'circle',
         source: SOURCE,
-        filter: ['!', ['has', 'point_count']],
+        filter: NONE,
+        // Larger areas draw on top.
+        layout: { 'circle-sort-key': ['get', 'piste_km'] },
         paint: {
           'circle-color': '#e8472f',
           'circle-radius': pinRadius(0),
@@ -100,13 +134,13 @@
         },
       })
       instance.addLayer({
-        id: SELECTED,
+        id: ACTIVE,
         type: 'circle',
         source: SOURCE,
-        filter: ['boolean', false],
+        filter: NONE,
         paint: {
-          'circle-color': '#e8472f',
-          'circle-radius': pinRadius(3),
+          'circle-color': '#f08c00',
+          'circle-radius': pinRadius(4),
           'circle-stroke-width': 3,
           'circle-stroke-color': '#1b2430',
         },
@@ -115,8 +149,7 @@
         id: PIN_LABELS,
         type: 'symbol',
         source: SOURCE,
-        minzoom: CLUSTER_MAX_ZOOM,
-        filter: ['!', ['has', 'point_count']],
+        filter: NONE,
         layout: {
           'text-field': ['coalesce', ['get', 'name'], UNNAMED],
           'text-font': ['Noto Sans Bold'],
@@ -135,31 +168,27 @@
         },
       })
 
-      for (const layer of [CLUSTERS, PINS]) {
-        instance.on('mouseenter', layer, () => (instance.getCanvas().style.cursor = 'pointer'))
-        instance.on('mouseleave', layer, () => (instance.getCanvas().style.cursor = ''))
+      const hitId = (point: maplibregl.Point): string | null => {
+        const [hit] = instance.queryRenderedFeatures(point, { layers: INTERACTIVE })
+        return hit ? (hit.properties['id'] as string) : null
       }
 
-      instance.on('click', async (e) => {
-        const [hit] = instance.queryRenderedFeatures(e.point, { layers: [CLUSTERS, PINS] })
-        if (!hit) {
-          onselect(null)
-          return
-        }
-        if (hit.layer.id === CLUSTERS) {
-          const source = instance.getSource<maplibregl.GeoJSONSource>(SOURCE)
-          const clusterId = hit.properties['cluster_id'] as number
-          const zoom = await source?.getClusterExpansionZoom(clusterId)
-          if (zoom !== undefined && hit.geometry.type === 'Point') {
-            const [lng, lat] = hit.geometry.coordinates
-            instance.easeTo({ center: [lng, lat], zoom })
-          }
-          return
-        }
-        onselect((hit.properties as AreaProperties).id)
-      })
+      let hovered: string | null = null
+      const setHover = (id: string | null): void => {
+        instance.getCanvas().style.cursor = id === null ? '' : 'pointer'
+        if (id === hovered) return
+        hovered = id
+        onhover(id)
+      }
+      instance.on('mousemove', (e) => setHover(hitId(e.point)))
+      instance.on('mouseout', () => setHover(null))
+      instance.on('click', (e) => onselect(hitId(e.point)))
+      // A resize changes the view without a move.
+      instance.on('moveend', emitView)
+      instance.on('resize', emitView)
 
       ready = true
+      emitView()
     })
 
     if (import.meta.env.VITE_E2E) {
@@ -178,12 +207,28 @@
     map.getSource<maplibregl.GeoJSONSource>(SOURCE)?.setData(areas ?? EMPTY)
   })
 
+  // Keep the map's centre in the part the panel doesn't cover. The padding change is a move,
+  // so its moveend updates the view.
   $effect(() => {
     if (!map || !ready) return
-    map.setFilter(
-      SELECTED,
-      selectedId === null ? ['boolean', false] : ['==', ['get', 'id'], selectedId],
-    )
+    map.setPadding({ left: obscured.left, bottom: obscured.bottom, top: 0, right: 0 })
+  })
+
+  $effect(() => {
+    if (!map || !ready) return
+    const matched = idIn(matchIds)
+    const labelled = idIn(labelIds)
+    map.setFilter(CONTEXT, not(matched))
+    map.setFilter(DOTS, ['all', matched, not(labelled)])
+    map.setFilter(PINS, labelled)
+    map.setFilter(PIN_LABELS, labelled)
+  })
+
+  $effect(() => {
+    if (!map || !ready) return
+    // Non-matching areas never highlight, even when selected before a filter excluded them.
+    const active = [selectedId, hoverId].filter((id): id is string => id !== null && matchIds.has(id))
+    map.setFilter(ACTIVE, idIn(active))
   })
 </script>
 
