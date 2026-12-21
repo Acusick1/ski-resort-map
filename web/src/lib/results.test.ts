@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { labelTier, parseSort, scopeToView, sortAreas, type ScreenRect } from './results'
+import { labelTier, parseSort, scopeToView, sortAreas, sortValueLabel, type ScreenRect } from './results'
 import type { AreaFeature } from './types'
 
 const area = (
@@ -72,6 +72,18 @@ describe('sortAreas', () => {
     expect(ids(sortAreas(features, 'snow'))).toEqual(['c', 'b', 'u', 'a'])
   })
 
+  it('sorts by km above the chosen altitude, largest first', () => {
+    const banded = [
+      area('low', { piste_km: 90, piste_km_by_band: { '1500': 90 } }),
+      area('high', { piste_km: 30, piste_km_by_band: { '2500': 30 } }),
+      area('mixed', { piste_km: 60, piste_km_by_band: { '1750': 20, '2000': 25, '3000': 15 } }),
+    ]
+    expect(ids(sortAreas(banded, 'km_above'))).toEqual(['mixed', 'high', 'low'])
+    expect(ids(sortAreas(banded, 'km_above', 2500))).toEqual(['high', 'mixed', 'low'])
+    expect(ids(sortAreas(banded, 'km_above', 1500))).toEqual(['low', 'mixed', 'high'])
+    expect(sortValueLabel(banded[2].properties, 'km_above', 2500)).toBe('15 km above 2,500 m')
+  })
+
   it('sorts by name alphabetically, unnamed last', () => {
     expect(ids(sortAreas(features, 'name'))).toEqual(['a', 'b', 'c', 'u'])
   })
@@ -122,6 +134,7 @@ describe('labelTier', () => {
 describe('parseSort', () => {
   it('accepts known sorts and defaults to piste km', () => {
     expect(parseSort('snow')).toBe('snow')
+    expect(parseSort('km_above')).toBe('km_above')
     expect(parseSort(null)).toBe('piste_km')
     expect(parseSort('bogus')).toBe('piste_km')
   })

@@ -6,6 +6,7 @@
   let {
     inView,
     matching,
+    altitude,
     sort = $bindable(),
     hoverId,
     onhover,
@@ -13,13 +14,14 @@
   }: {
     inView: AreaFeature[]
     matching: number
+    altitude: number
     sort: SortKey
     hoverId: string | null
     onhover: (id: string | null) => void
     onselect: (id: string) => void
   } = $props()
 
-  const sorted = $derived(sortAreas(inView, sort))
+  const sorted = $derived(sortAreas(inView, sort, altitude))
   const rows = $derived(sorted.slice(0, ROW_LIMIT))
 
   const hasDifficulty = (p: AreaProperties): boolean =>
@@ -63,7 +65,7 @@
               <span class="stats">
                 <span>{km(p.piste_km)}</span>
                 <span>{p.vertical_m === null ? 'Vertical unknown' : `${count(p.vertical_m)} m vertical`}</span>
-                {#if sortValueLabel(p, sort)}<span class="extra">{sortValueLabel(p, sort)}</span>{/if}
+                {#if sortValueLabel(p, sort, altitude)}<span class="extra">{sortValueLabel(p, sort, altitude)}</span>{/if}
               </span>
               {#if hasDifficulty(p)}
                 <span class="bar" aria-hidden="true">

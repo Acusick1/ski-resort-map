@@ -26,7 +26,6 @@
   },
   "dependencies": {
     "fuse.js": "^7.5.0",
-    "maplibre-gl": "^6.23.0",
-    "svelte-range-slider-pips": "^4.1.1"
+    "maplibre-gl": "^6.23.0"
   }
 }

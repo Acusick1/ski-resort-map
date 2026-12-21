@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeFilterCount,
-  boundFromHandle,
+  appliedFilters,
+  countryOptions,
   emptyFilters,
-  formatSelection,
   fromSearchParams,
-  rangeExtents,
-  sliderValues,
-  toSearchParams,
+  groupActive,
+  kmAbove,
   matchingAreas,
+  toSearchParams,
   type FilterState,
 } from './filters'
 import type { AreaFeature, Level } from './types'
@@ -41,14 +41,21 @@ const area = (
 })
 
 const features: AreaFeature[] = [
-  area('low', { summit_elevation_m: 1500, vertical_m: 500, piste_km: 10, good_for: ['beginner'], snow: { value: 1, kind: 'estimate' } }),
+  area('low', {
+    vertical_m: 500,
+    piste_km: 10,
+    piste_km_by_band: { '1000': 6, '1250': 4 },
+    good_for: ['beginner'],
+    snow: { value: 1, kind: 'estimate' },
+  }),
   area('mid', {
+    piste_km_by_band: { '1750': 20, '2000': 15, '2250': 10 },
     countries: ['FR', 'CH'],
     good_for: ['beginner', 'intermediate'],
     snow: { value: 3, kind: 'estimate' },
   }),
   area('high', {
-    summit_elevation_m: 3000,
+    piste_km_by_band: { '2000': 10, '2500': 20, '3000': 15 },
     countries: ['CH'],
     good_for: ['expert'],
     snow: { value: 5, kind: 'estimate' },
@@ -68,19 +75,49 @@ const ids = (state: FilterState): string[] =>
 
 const withState = (over: Partial<FilterState>): FilterState => ({ ...emptyFilters(), ...over })
 
+describe('kmAbove', () => {
+  it('sums the bands whose floor is at or above the altitude', () => {
+    const p = features[2].properties
+    expect(kmAbove(p, 1500)).toBe(45)
+    expect(kmAbove(p, 2000)).toBe(45)
+    expect(kmAbove(p, 2500)).toBe(35)
+    expect(kmAbove(p, 3000)).toBe(15)
+  })
+
+  it('is zero without bands above', () => {
+    expect(kmAbove(features[0].properties, 2000)).toBe(0)
+    expect(kmAbove(features[3].properties, 1500)).toBe(0)
+  })
+})
+
 describe('matchingAreas', () => {
   it('shows everything for the empty state', () => {
     expect(ids(emptyFilters())).toEqual(['low', 'mid', 'high', 'unknown'])
   })
 
+  it('matches on km of piste above the chosen altitude, inclusive', () => {
+    expect(ids(withState({ kmAbove: 25 }))).toEqual(['mid', 'high'])
+    expect(ids(withState({ kmAbove: 25, altitude: 2500 }))).toEqual(['high'])
+    expect(ids(withState({ kmAbove: 35, altitude: 2500 }))).toEqual(['high'])
+    expect(ids(withState({ kmAbove: 36, altitude: 2500 }))).toEqual([])
+    expect(ids(withState({ kmAbove: 40, altitude: 1500 }))).toEqual(['mid', 'high'])
+  })
+
+  it('ignores the altitude when there is no km minimum', () => {
+    expect(ids(withState({ altitude: 3000 }))).toEqual(['low', 'mid', 'high', 'unknown'])
+  })
+
   it('treats range bounds as inclusive', () => {
-    const at = (min: number | null, max: number | null) =>
-      ids(withState({ summit: { min, max } }))
-    expect(at(1500, 2000)).toEqual(['low', 'mid'])
-    expect(at(1501, null)).toEqual(['mid', 'high'])
-    expect(at(null, 1499)).toEqual([])
-    expect(at(3000, 3000)).toEqual(['high'])
-    expect(at(null, 2999)).toEqual(['low', 'mid'])
+    const at = (min: number | null, max: number | null) => ids(withState({ pisteKm: { min, max } }))
+    expect(at(10, 50)).toEqual(['low', 'mid', 'high', 'unknown'])
+    expect(at(11, null)).toEqual(['mid', 'high', 'unknown'])
+    expect(at(null, 10)).toEqual(['low'])
+    expect(at(null, 9.9)).toEqual([])
+  })
+
+  it('takes bounds that fall between slider stops', () => {
+    expect(ids(withState({ vertical: { min: 501, max: null } }))).toEqual(['mid', 'high'])
+    expect(ids(withState({ pisteKm: { min: 9.5, max: 10.5 } }))).toEqual(['low'])
   })
 
   it('excludes null values when a bound is set', () => {
@@ -90,12 +127,13 @@ describe('matchingAreas', () => {
 
   it('combines ranges', () => {
     expect(
-      ids(withState({ summit: { min: 1500, max: null }, pisteKm: { min: null, max: 20 } })),
-    ).toEqual(['low'])
+      ids(withState({ vertical: { min: 1000, max: null }, kmAbove: 25 })),
+    ).toEqual(['mid', 'high'])
   })
 
-  it('matches any selected country', () => {
+  it('matches any selected country, so a cross-border area matches either side', () => {
     expect(ids(withState({ countries: ['FR'] }))).toEqual(['mid'])
+    expect(ids(withState({ countries: ['CH'] }))).toEqual(['mid', 'high'])
     expect(ids(withState({ countries: ['CH', 'ES'] }))).toEqual(['mid', 'high', 'unknown'])
   })
 
@@ -114,19 +152,20 @@ describe('matchingAreas', () => {
 
   it('shows only glacier areas when the glacier filter is on', () => {
     expect(ids(withState({ glacier: true }))).toEqual(['high'])
-    expect(ids(withState({ glacier: false }))).toEqual(['low', 'mid', 'high', 'unknown'])
     expect(ids(withState({ glacier: true, countries: ['FR'] }))).toEqual([])
   })
+})
 
-  it('combines country and good-for', () => {
-    expect(ids(withState({ countries: ['CH'], goodFor: ['expert'] }))).toEqual(['high'])
+describe('countryOptions', () => {
+  it('lists each country with an area once, by English name', () => {
+    expect(countryOptions(features)).toEqual(['AT', 'FR', 'ES', 'CH'])
   })
 })
 
 describe('URL encoding', () => {
   const full: FilterState = {
-    summit: { min: 1500, max: 3000 },
-    base: { min: null, max: 1200.5 },
+    altitude: 2500,
+    kmAbove: 12.5,
     vertical: { min: 800, max: null },
     pisteKm: { min: 10, max: 250 },
     snow: { min: 2, max: 5 },
@@ -139,13 +178,22 @@ describe('URL encoding', () => {
     expect(toSearchParams(emptyFilters()).toString()).toBe('')
   })
 
-  it('uses separate params', () => {
+  it('keeps the existing parameter names', () => {
     const params = toSearchParams(full)
-    expect(params.get('summit_min')).toBe('1500')
+    expect(params.get('piste_km_min')).toBe('10')
+    expect(params.get('piste_km_max')).toBe('250')
+    expect(params.get('vertical_min')).toBe('800')
+    expect(params.get('snow_min')).toBe('2')
+    expect(params.get('snow_max')).toBe('5')
+    expect(params.get('glacier')).toBe('1')
     expect(params.getAll('country')).toEqual(['AT', 'CH'])
     expect(params.getAll('good_for')).toEqual(['beginner', 'expert'])
-    expect(params.get('snow_min')).toBe('2')
-    expect(params.get('glacier')).toBe('1')
+  })
+
+  it('adds the altitude filter, leaving the default altitude out', () => {
+    expect(toSearchParams(full).get('altitude')).toBe('2500')
+    expect(toSearchParams(full).get('km_above_min')).toBe('12.5')
+    expect(toSearchParams(withState({ kmAbove: 5 })).toString()).toBe('km_above_min=5')
   })
 
   it('round-trips every filter', () => {
@@ -160,21 +208,32 @@ describe('URL encoding', () => {
     },
   )
 
-  it('round-trips the glacier filter alone and omits it when off', () => {
-    const state = withState({ glacier: true })
-    expect(toSearchParams(state).toString()).toBe('glacier=1')
-    expect(fromSearchParams(toSearchParams(state))).toEqual(state)
-    expect(toSearchParams(withState({ glacier: false })).has('glacier')).toBe(false)
+  it('reads links made before the rework', () => {
+    const params = new URLSearchParams(
+      'piste_km_min=50&piste_km_max=300&vertical_max=1500&snow_min=3&snow_max=4&glacier=1&country=FR&good_for=expert',
+    )
+    expect(fromSearchParams(params)).toEqual(
+      withState({
+        pisteKm: { min: 50, max: 300 },
+        vertical: { min: null, max: 1500 },
+        snow: { min: 3, max: 4 },
+        glacier: true,
+        countries: ['FR'],
+        goodFor: ['expert'],
+      }),
+    )
   })
 
-  it('round-trips a snow bound', () => {
-    const state = withState({ snow: { min: 4, max: null } })
-    expect(fromSearchParams(toSearchParams(state))).toEqual(state)
+  it('drops the retired summit and base parameters', () => {
+    const params = new URLSearchParams('summit_min=2000&summit_max=3500&base_min=1000&base_max=1800&good_for=expert')
+    const state = fromSearchParams(params)
+    expect(state).toEqual(withState({ goodFor: ['expert'] }))
+    expect(toSearchParams(state).toString()).toBe('good_for=expert')
   })
 
   it('ignores invalid and unknown params', () => {
     const params = new URLSearchParams(
-      'summit_min=abc&glacier=yes&snow_max=high&summit_max=Infinity&base_min=&vertical_min=900&bogus=1&country=fr&country=FRA&country=AT&country=AT&good_for=pro&good_for=expert&good_for=expert',
+      'altitude=2250&km_above_min=lots&glacier=yes&snow_max=high&piste_km_max=Infinity&vertical_min=900&bogus=1&country=fr&country=FRA&country=AT&country=AT&good_for=pro&good_for=expert&good_for=expert',
     )
     expect(fromSearchParams(params)).toEqual({
       ...emptyFilters(),
@@ -185,79 +244,55 @@ describe('URL encoding', () => {
   })
 })
 
-describe('rangeExtents', () => {
-  it('rounds the data extent outwards to each def step', () => {
-    const extents = rangeExtents(features)
-    expect(extents.summit).toEqual({ min: 1500, max: 3000 })
-    expect(extents.vertical).toEqual({ min: 500, max: 1000 })
-    expect(extents.pisteKm).toEqual({ min: 10, max: 50 })
-    expect(extents.snow).toEqual({ min: 1, max: 5 })
+describe('appliedFilters', () => {
+  const state = withState({
+    altitude: 2500,
+    kmAbove: 20,
+    pisteKm: { min: 10, max: 515 },
+    vertical: { min: 1000, max: null },
+    snow: { min: 3, max: null },
+    glacier: true,
+    goodFor: ['expert'],
+    countries: ['CH', 'FR'],
   })
 
-  it('rounds non-aligned values down for min and up for max', () => {
-    const extents = rangeExtents([
-      area('a', { summit_elevation_m: 1234, piste_km: 12.5 }),
-      area('b', { summit_elevation_m: 3401, piste_km: 160.5 }),
+  it('lists one labelled chip per active filter', () => {
+    expect(appliedFilters(state).map((f) => f.label)).toEqual([
+      '≥ 20 km above 2,500 m',
+      'Pistes 10–515 km',
+      'Vertical ≥ 1,000 m',
+      'Snow ≥ 3/5',
+      'Expert',
+      'Glacier',
+      'Switzerland',
+      'France',
     ])
-    expect(extents.summit).toEqual({ min: 1200, max: 3500 })
-    expect(extents.pisteKm).toEqual({ min: 10, max: 170 })
-  })
-
-  it('ignores unknown values and omits ranges with no data', () => {
-    const extents = rangeExtents([area('a', { base_elevation_m: null, snow: null })])
-    expect(extents.base).toBeUndefined()
-    expect(extents.snow).toBeUndefined()
-  })
-
-  it('widens a single-value extent by one step', () => {
-    expect(rangeExtents([area('a', { summit_elevation_m: 2000 })]).summit).toEqual({
-      min: 2000,
-      max: 2100,
-    })
-  })
-
-  it('is empty without areas', () => {
-    expect(rangeExtents([])).toEqual({})
-  })
-})
-
-describe('slider mapping', () => {
-  const extent = { min: 1000, max: 3000 }
-
-  it('puts null bounds on the extent ends', () => {
-    expect(sliderValues({ min: null, max: null }, extent)).toEqual([1000, 3000])
-  })
-
-  it('clamps out-of-extent values for display only', () => {
-    expect(sliderValues({ min: 200, max: 9000 }, extent)).toEqual([1000, 3000])
-    expect(sliderValues({ min: 9000, max: null }, extent)).toEqual([3000, 3000])
-  })
-
-  it('maps a handle at its end to null, otherwise to the value', () => {
-    expect(boundFromHandle('min', 1000, extent)).toBeNull()
-    expect(boundFromHandle('min', 1200, extent)).toBe(1200)
-    expect(boundFromHandle('max', 3000, extent)).toBeNull()
-    expect(boundFromHandle('max', 2900, extent)).toBe(2900)
-  })
-
-  it('formats the selection from the real filter, not the clamped handles', () => {
-    expect(formatSelection({ min: null, max: null }, 'm')).toBe('Any')
-    expect(formatSelection({ min: 1200, max: 2400 }, 'm')).toBe('1,200 – 2,400 m')
-    expect(formatSelection({ min: 1200, max: null }, 'm')).toBe('≥ 1,200 m')
-    expect(formatSelection({ min: null, max: 2400 }, 'm')).toBe('≤ 2,400 m')
-    expect(formatSelection({ min: 2, max: 4 }, '')).toBe('2 – 4')
-    expect(formatSelection({ min: 100, max: null }, 'm')).toBe('≥ 100 m')
-    expect(formatSelection({ min: 2000, max: 2000 }, 'm')).toBe('2,000 m')
-  })
-})
-
-describe('activeFilterCount', () => {
-  it('counts each set bound, the glacier flag and each selected value', () => {
+    expect(activeFilterCount(state)).toBe(8)
     expect(activeFilterCount(emptyFilters())).toBe(0)
-    const state = emptyFilters()
-    state.summit = { min: 2000, max: 3000 }
-    state.glacier = true
-    state.countries = ['AT', 'CH']
-    expect(activeFilterCount(state)).toBe(5)
+  })
+
+  it('removes only its own filter', () => {
+    for (const f of appliedFilters(state)) {
+      const next = structuredClone(state)
+      appliedFilters(next).find((g) => g.key === f.key)!.remove(next)
+      expect(appliedFilters(next).map((g) => g.key)).toEqual(
+        appliedFilters(state).map((g) => g.key).filter((k) => k !== f.key),
+      )
+    }
+  })
+
+  it('keeps the chosen altitude when the km minimum is removed', () => {
+    const next = structuredClone(state)
+    appliedFilters(next)[0].remove(next)
+    expect(next.kmAbove).toBeNull()
+    expect(next.altitude).toBe(2500)
+  })
+
+  it('marks the groups with an active filter', () => {
+    const s = withState({ vertical: { min: null, max: 900 } })
+    expect(groupActive(s, 'size')).toBe(true)
+    expect(groupActive(s, 'altitude')).toBe(false)
+    expect(groupActive(s, 'level')).toBe(false)
+    expect(groupActive(withState({ altitude: 3000 }), 'altitude')).toBe(false)
   })
 })

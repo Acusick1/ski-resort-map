@@ -2,12 +2,14 @@
   import { onMount, tick } from 'svelte'
   import AreaCard from './lib/AreaCard.svelte'
   import MapView from './lib/MapView.svelte'
-  import FilterPanel from './lib/FilterPanel.svelte'
+  import AppliedFilters from './lib/AppliedFilters.svelte'
+  import FilterGroups from './lib/FilterGroups.svelte'
+  import QuickFilters from './lib/QuickFilters.svelte'
   import ResultsList from './lib/ResultsList.svelte'
   import SearchBox from './lib/SearchBox.svelte'
   import { createSearch } from './lib/search'
   import { DATA_URL } from './lib/data'
-  import { activeFilterCount, emptyFilters, matchingAreas, rangeExtents } from './lib/filters'
+  import { countryOptions, emptyFilters, matchingAreas } from './lib/filters'
   import { count } from './lib/format'
   import { labelTier, type Obscured, type Scope } from './lib/results'
   import { readQuery, writeQuery } from './lib/url'
@@ -38,13 +40,16 @@
   const matchIds = $derived(new Set(matches.map((f) => f.properties.id)))
   const inView = $derived(scope ? scope(matches) : [])
   const labelIds = $derived(
-    labelTier(inView, sort, selectedId !== null && matchIds.has(selectedId) ? selectedId : null),
+    labelTier(
+      inView,
+      sort,
+      selectedId !== null && matchIds.has(selectedId) ? selectedId : null,
+      filters.altitude,
+    ),
   )
 
-  const countryCodes = $derived([...new Set(areas?.features.flatMap((f) => f.properties.countries))])
-  const extents = $derived(rangeExtents(areas?.features ?? []))
+  const countryCodes = $derived(countryOptions(areas?.features ?? []))
   const search = $derived(createSearch(areas?.features ?? []))
-  const activeFilters = $derived(activeFilterCount(filters))
 
   // Rows and search results select an area and bring it into view; pins are already in view.
   const select = (id: string | null, fly: boolean): void => {
@@ -121,23 +126,22 @@
   <section class="panel" bind:this={panel} aria-label="Ski areas">
     <SearchBox {search} onselect={(result) => select(result.areaId, true)} />
 
-    <div class="filter-row" role="toolbar" aria-label="Filters">
-      <button
-        type="button"
-        class={['chip', { active: activeFilters > 0 }]}
-        bind:this={allFiltersButton}
-        aria-expanded={allFiltersOpen}
-        aria-controls="all-filters"
-        onclick={openAllFilters}
-      >
-        All filters
-        {#if activeFilters > 0}<span class="badge" aria-label="{activeFilters} active">{activeFilters}</span>{/if}
-      </button>
-    </div>
+    <QuickFilters
+      bind:filters
+      bind:allFiltersButton
+      features={areas?.features ?? []}
+      {countryCodes}
+      inView={inView.length}
+      matching={matches.length}
+      {allFiltersOpen}
+      onallfilters={openAllFilters}
+    />
+    <AppliedFilters bind:filters />
 
     <ResultsList
       {inView}
       matching={matches.length}
+      altitude={filters.altitude}
       bind:sort
       {hoverId}
       onhover={(id) => (hoverId = id)}
@@ -151,7 +155,7 @@
           <button type="button" class="close" aria-label="Close filters" onclick={closeAllFilters}>×</button>
         </header>
         <div class="scroll">
-          <FilterPanel bind:filters {countryCodes} {extents} />
+          <FilterGroups bind:filters features={areas?.features ?? []} {countryCodes} />
         </div>
         <footer>
           <button type="button" class="clear" onclick={() => (filters = emptyFilters())}>Clear all</button>
@@ -199,43 +203,6 @@
     background: #fff;
     border-radius: 12px;
     box-shadow: 0 4px 20px rgb(0 0 0 / 0.25);
-  }
-
-  .filter-row {
-    display: flex;
-    gap: 8px;
-    padding: 8px 16px;
-  }
-
-  .chip {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 36px;
-    padding: 0 14px;
-    border: 1px solid #c5cdd8;
-    border-radius: 999px;
-    background: #fff;
-    font: inherit;
-    font-size: 0.9rem;
-    cursor: pointer;
-  }
-
-  .chip.active {
-    border-color: #1d5fd1;
-    background: #eef3fc;
-    color: #17468f;
-    font-weight: 600;
-  }
-
-  .badge {
-    min-width: 18px;
-    padding: 0 5px;
-    border-radius: 9px;
-    background: #1d5fd1;
-    color: #fff;
-    font-size: 0.75rem;
-    text-align: center;
   }
 
   .all-filters {
