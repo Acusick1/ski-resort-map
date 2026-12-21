@@ -30,6 +30,9 @@ class Config:
     countries: frozenset[str]
     good_for: dict[str, GoodForRule]
     altitude_band_m: int
+    outline_buffer_m: float
+    outline_simplify_m: float
+    max_outlines_mb: float
 
 
 def _altitude_band(raw: Any) -> int:
@@ -78,6 +81,9 @@ def load_config(path: Path) -> Config:
         countries=frozenset(str(c) for c in raw["countries"]),
         good_for=_good_for(raw["good_for"]),
         altitude_band_m=_altitude_band(raw["altitude_band_m"]),
+        outline_buffer_m=float(raw["outline_buffer_m"]),
+        outline_simplify_m=float(raw["outline_simplify_m"]),
+        max_outlines_mb=float(raw["max_outlines_mb"]),
     )
 
 

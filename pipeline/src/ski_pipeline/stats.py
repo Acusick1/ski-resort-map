@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from numpy.typing import NDArray
+from shapely.geometry import LineString
 
 
 @dataclass(slots=True)
@@ -53,6 +54,8 @@ class NetworkFeature:
     off_piste: bool = False
     glacier_km: float = 0.0
     band_km: dict[int, float] = field(default_factory=dict)
+    # Runs and lifts in metres, kept only until the outline stage has used them.
+    outline_lines: list[LineString] = field(default_factory=list)
 
 
 @dataclass
@@ -67,6 +70,7 @@ class Component:
     off_piste_km: float = 0.0
     glacier_km: float = 0.0
     band_km: dict[int, float] = field(default_factory=dict)
+    outline_lines: list[LineString] = field(default_factory=list)
 
     def add(self, feature: NetworkFeature) -> None:
         if feature.off_piste:
@@ -85,5 +89,6 @@ class Component:
             )
         for band, km in feature.band_km.items():
             self.band_km[band] = self.band_km.get(band, 0.0) + km
+        self.outline_lines.extend(feature.outline_lines)
         for area in feature.areas:
             self.area_km[area] = self.area_km.get(area, 0.0) + feature.km
