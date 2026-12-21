@@ -2,5 +2,9 @@ import { mount } from 'svelte'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './app.css'
 import App from './App.svelte'
+// PROTOTYPE — remove with src/prototype/ once a layout is chosen.
+import PrototypeApp from './prototype/PrototypeApp.svelte'
 
-mount(App, { target: document.getElementById('app')! })
+const prototype = import.meta.env.DEV && new URLSearchParams(location.search).has('variant')
+
+mount(prototype ? PrototypeApp : App, { target: document.getElementById('app')! })
