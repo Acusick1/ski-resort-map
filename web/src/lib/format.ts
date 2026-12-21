@@ -13,7 +13,9 @@ export const LEVEL_LABELS: Record<Level, string> = {
 // A number to at most one decimal place.
 export const num = (value: number): string => value.toLocaleString('en', { maximumFractionDigits: 1 })
 
-export const km = (value: number): string => `${num(value)} km`
+export const withUnit = (text: string, unit: string): string => (unit ? `${text} ${unit}` : text)
+
+export const km = (value: number): string => withUnit(num(value), 'km')
 
 export const DIFFICULTIES = [
   { key: 'green', label: 'Green', colour: '#2e9e4f' },

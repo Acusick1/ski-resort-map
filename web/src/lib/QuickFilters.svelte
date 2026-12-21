@@ -34,8 +34,8 @@
 
   let open = $state<FilterGroup | null>(null)
   const chips: Partial<Record<FilterGroup, HTMLButtonElement>> = {}
-  let popover = $state<HTMLElement>()
-  let bar = $state<HTMLElement>()
+  let popover: HTMLElement | undefined = $state()
+  let bar: HTMLElement | undefined = $state()
   const active = $derived(activeFilterCount(filters))
   const groups = $derived(activeGroups(filters))
   const openLabel = $derived(QUICK.find((q) => q.group === open)?.label)
@@ -189,7 +189,12 @@
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.12);
   }
 
+  /* Stays in view while a tall group scrolls. */
   .foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: #fff;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -198,6 +203,21 @@
     border-top: 1px solid #e6e9ed;
     color: #5b6675;
     font-size: 0.85rem;
+  }
+
+  /* The phone panel is short, so the popover takes the list's place and scrolls within it. */
+  @media (max-width: 640px) {
+    .anchor {
+      display: contents;
+    }
+
+    .popover {
+      position: static;
+      flex: 0 1 auto;
+      min-height: 0;
+      max-height: none;
+      margin: 0 12px 8px;
+    }
   }
 
   .done {

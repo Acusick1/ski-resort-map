@@ -1,6 +1,6 @@
 // Slider tracks step through "nice" stops so skewed data still spreads along them.
 import type { Range } from './filters'
-import { num } from './format'
+import { num, withUnit } from './format'
 
 const MANTISSAS = [1, 1.5, 2, 3, 5, 7.5]
 
@@ -63,6 +63,7 @@ export const boundFromBox = (raw: string): number | null => {
 }
 
 // Whether gap `i` holds any value inside the bounds; the last gap includes its upper stop.
+// A max on a stop leaves out the gap that starts there, as the handle sits at that gap's left edge.
 export const binSelected = (i: number, { min, max }: Range, stops: number[]): boolean => {
   const upper = stops[i + 1]
   const last = i === stops.length - 2
@@ -76,8 +77,6 @@ export const dataExtent = (values: (number | null)[]): { min: number; max: numbe
     ? { min: Math.floor(Math.min(...known)), max: Math.ceil(Math.max(...known)) }
     : { min: 0, max: 0 }
 }
-
-export const withUnit = (text: string, unit: string): string => (unit ? `${text} ${unit}` : text)
 
 // The selection as values: an open end shows the data's own extreme.
 export const rangeLabel = ({ min, max }: Range, values: (number | null)[], unit: string): string => {

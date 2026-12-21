@@ -1,4 +1,4 @@
-import { countryName, LEVEL_LABELS, num } from './format'
+import { countryName, LEVEL_LABELS, num, withUnit } from './format'
 import { LEVELS, type AreaFeature, type AreaProperties, type Level } from './types'
 
 export type Range = { min: number | null; max: number | null }
@@ -29,8 +29,9 @@ type RangeDef = {
   unit: string
   param: string
   value: (p: AreaProperties) => number | null
-  // Its applied-filter chip: a short name, the group it belongs to and text after the values.
-  chip: { name: string; group: FilterGroup; suffix: string }
+  // Its applied-filter chip: a short name, the group it belongs to and text after the values,
+  // which defaults to the unit.
+  chip: { name: string; group: FilterGroup; suffix?: string }
 }
 type SetDef = {
   key: SetKey
@@ -48,7 +49,7 @@ export const RANGE_DEFS: Record<RangeKey, RangeDef> = {
     unit: 'km',
     param: 'piste_km',
     value: (p) => p.piste_km,
-    chip: { name: 'Pistes', group: 'size', suffix: ' km' },
+    chip: { name: 'Pistes', group: 'size' },
   },
   vertical: {
     key: 'vertical',
@@ -56,7 +57,7 @@ export const RANGE_DEFS: Record<RangeKey, RangeDef> = {
     unit: 'm',
     param: 'vertical',
     value: (p) => p.vertical_m,
-    chip: { name: 'Vertical', group: 'size', suffix: ' m' },
+    chip: { name: 'Vertical', group: 'size' },
   },
   snow: {
     key: 'snow',
@@ -208,13 +209,15 @@ export const appliedFilters = (state: FilterState): AppliedFilter[] => {
       remove: (s) => (s.kmAbove = null),
     })
   }
-  for (const { key, chip } of RANGES) {
+  for (const { key, chip, unit } of RANGES) {
     const range = state[key]
     if (range.min === null && range.max === null) continue
     applied.push({
       key,
       group: chip.group,
-      label: `${chip.name} ${rangeText(range)}${chip.suffix}`,
+      label: chip.suffix === undefined
+        ? `${chip.name} ${withUnit(rangeText(range), unit)}`
+        : `${chip.name} ${rangeText(range)}${chip.suffix}`,
       remove: (s) => (s[key] = { min: null, max: null }),
     })
   }

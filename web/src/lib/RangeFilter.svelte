@@ -1,7 +1,7 @@
 <script lang="ts">
   // A histogram over non-linear stops, one or two handles, and Min/Max boxes that take any value.
   import type { Range } from './filters'
-  import { num } from './format'
+  import { num, withUnit } from './format'
   import {
     binSelected,
     boundAt,
@@ -10,7 +10,6 @@
     handlePositions,
     histogram,
     rangeLabel,
-    withUnit,
   } from './stops'
 
   let {
@@ -82,7 +81,7 @@
         step="1"
         value={hi}
         aria-label="Maximum {label}"
-        aria-valuetext={max === null || max === undefined ? 'No maximum' : withUnit(num(max), unit)}
+        aria-valuetext={range.max === null ? 'No maximum' : withUnit(num(range.max), unit)}
         oninput={(e) => setMax(+e.currentTarget.value)}
       />
     {/if}

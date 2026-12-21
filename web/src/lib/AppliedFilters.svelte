@@ -64,13 +64,13 @@
     cursor: pointer;
   }
 
-  /* On a phone the chips stay on one line and scroll, fading out at the edge. */
+  /* On a phone the chips stay on one line and scroll, fading out over the last 24px, which is Clear all's padding when nothing overflows. */
   @media (max-width: 640px) {
     .applied {
       flex-wrap: nowrap;
       overflow-x: auto;
       scrollbar-width: none;
-      mask-image: linear-gradient(90deg, #000 85%, transparent);
+      mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
     }
   }
 </style>
