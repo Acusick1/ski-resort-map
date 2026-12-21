@@ -42,6 +42,8 @@ A linked area's id is its override key when an override selects it. Otherwise it
 
 Piste km are split by OSM difficulty into green (novice), blue (easy), red (intermediate) and black (advanced and expert). Freeride runs (difficulty `freeride` or `extreme`) and ski routes (grooming `backcountry`) count towards `freeride_km` instead of piste km. They attach to a linked area they touch but never join two areas.
 
+`piste_km_by_band` splits the same piste km by elevation. Each segment of a downhill run counts towards the band of its mean elevation, keyed by the band floor in metres (`"1750"` is 1,750 to 2,000 m). Bands are `altitude_band_m` wide, which must divide 500 so that any multiple of 500 m falls on a band edge and km above it can be read from whole bands. Bands at zero are omitted, and segments without elevation are left out, so the bands can sum to less than `piste_km`. A linked area's base elevation is its lowest run, so the bands say how much of an area is high up where base and summit cannot.
+
 ### Web app
 
 Requires Node (version in [`web/.nvmrc`](web/.nvmrc)). From `web/`, after building the data file as above:
@@ -52,6 +54,13 @@ npm run dev
 npm run check
 npm test
 npm run test:e2e
+```
+
+Without a real build, copy the fixture data into place to run `npm run dev`:
+
+```sh
+mkdir -p public/data
+cp e2e/fixtures/linked-areas.geojson public/data/
 ```
 
 `npm test` runs the Vitest unit tests of the filter-state module in [`web/src/lib/filters.ts`](web/src/lib/filters.ts) and the name search in [`web/src/lib/search.ts`](web/src/lib/search.ts). `test:e2e` builds the site with fixture data from `web/e2e/fixtures/` and runs the Playwright smoke test against it, with map tiles stubbed. Install its browser once with `npx playwright install chromium`.

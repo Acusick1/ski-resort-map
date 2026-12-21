@@ -52,6 +52,7 @@ class NetworkFeature:
     difficulty: str | None = None
     off_piste: bool = False
     glacier_km: float = 0.0
+    band_km: dict[int, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -65,6 +66,7 @@ class Component:
     difficulty_km: dict[str, float] = field(default_factory=dict)
     off_piste_km: float = 0.0
     glacier_km: float = 0.0
+    band_km: dict[int, float] = field(default_factory=dict)
 
     def add(self, feature: NetworkFeature) -> None:
         if feature.off_piste:
@@ -81,5 +83,7 @@ class Component:
             self.difficulty_km[feature.difficulty] = (
                 self.difficulty_km.get(feature.difficulty, 0.0) + feature.km
             )
+        for band, km in feature.band_km.items():
+            self.band_km[band] = self.band_km.get(band, 0.0) + km
         for area in feature.areas:
             self.area_km[area] = self.area_km.get(area, 0.0) + feature.km

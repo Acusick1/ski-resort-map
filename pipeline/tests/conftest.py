@@ -29,6 +29,7 @@ def make_config(tmp_path: Path) -> Callable[..., Path]:
         min_glacier_outlines: int = 0,
         countries: tuple[str, ...] = ("FR", "CH", "AT"),
         good_for: GoodFor = DEFAULT_GOOD_FOR,
+        altitude_band_m: int | str = 250,
     ) -> Path:
         path = tmp_path / "config.toml"
         quoted = ", ".join(f'"{c}"' for c in countries)
@@ -46,6 +47,7 @@ def make_config(tmp_path: Path) -> Callable[..., Path]:
             f"min_glacier_overlap_km = {min_glacier_overlap_km}\n"
             f"min_glacier_outlines = {min_glacier_outlines}\n"
             f"countries = [{quoted}]\n"
+            f"altitude_band_m = {altitude_band_m}\n"
             f"{rules}"
             "[snow]\n"
             "reference_latitude = 46.0\n"

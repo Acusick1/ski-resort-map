@@ -8,6 +8,8 @@ from ski_pipeline.snow import SnowConfig
 DIFFICULTIES = ("green", "blue", "red", "black")
 SNOW_RATINGS = 5
 LEVELS = ("beginner", "intermediate", "expert")
+# Every multiple of this many metres must fall on an altitude band edge.
+ALTITUDE_STEP_M = 500
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,15 @@ class Config:
     snow: SnowConfig
     countries: frozenset[str]
     good_for: dict[str, GoodForRule]
+    altitude_band_m: int
+
+
+def _altitude_band(raw: Any) -> int:
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0 or ALTITUDE_STEP_M % raw:
+        raise ValueError(
+            f"altitude_band_m must be a whole number of metres dividing {ALTITUDE_STEP_M}"
+        )
+    return raw
 
 
 def _good_for(raw: dict[str, Any]) -> dict[str, GoodForRule]:
@@ -66,6 +77,7 @@ def load_config(path: Path) -> Config:
         snow=_snow(raw["snow"]),
         countries=frozenset(str(c) for c in raw["countries"]),
         good_for=_good_for(raw["good_for"]),
+        altitude_band_m=_altitude_band(raw["altitude_band_m"]),
     )
 
 

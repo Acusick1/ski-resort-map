@@ -27,6 +27,7 @@ const area = (
     vertical_m: 1000,
     piste_km: 50,
     piste_km_by_difficulty: { green: 0, blue: 0, red: 0, black: 0 },
+    piste_km_by_band: {},
     freeride_km: 0,
     good_for: [],
     snow: null,
