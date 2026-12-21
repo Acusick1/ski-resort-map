@@ -13,12 +13,12 @@ export type FilterState = {
   goodFor: Level[]
 }
 
-export type RangeKey = 'summit' | 'base' | 'vertical' | 'pisteKm' | 'snow'
+type RangeKey = 'summit' | 'base' | 'vertical' | 'pisteKm' | 'snow'
 type SetKey = 'countries' | 'goodFor'
 
 export type Extent = { min: number; max: number }
 
-export type RangeDef = {
+type RangeDef = {
   key: RangeKey
   label: string
   unit: string
@@ -123,16 +123,13 @@ export const boundFromHandle = (
   extent: Extent,
 ): number | null => (value === extent[bound] ? null : value)
 
-export const formatSelection = (range: Range, extent: Extent, unit: string): string => {
-  const [lo, hi] = sliderValues(range, extent)
-  const atMin = lo === extent.min
-  const atMax = hi === extent.max
-  if (atMin && atMax) return 'Any'
+export const formatSelection = ({ min, max }: Range, unit: string): string => {
+  if (min === null && max === null) return 'Any'
   const num = (n: number): string => n.toLocaleString('en-US')
   const suffix = unit && ` ${unit}`
-  if (atMin) return `≤ ${num(hi)}${suffix}`
-  if (atMax) return `≥ ${num(lo)}${suffix}`
-  return `${num(lo)} – ${num(hi)}${suffix}`
+  if (min === null) return `≤ ${num(max as number)}${suffix}`
+  if (max === null) return `≥ ${num(min)}${suffix}`
+  return min === max ? `${num(min)}${suffix}` : `${num(min)} – ${num(max)}${suffix}`
 }
 
 const GLACIER_PARAM = 'glacier'

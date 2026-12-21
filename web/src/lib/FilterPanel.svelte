@@ -69,7 +69,7 @@
       <fieldset class="range">
         <legend>
           {def.label}
-          <span class="selection">{formatSelection(filters[def.key], extent, def.unit)}</span>
+          <span class="selection">{formatSelection(filters[def.key], def.unit)}</span>
         </legend>
         <RangeSlider
           range
@@ -77,6 +77,7 @@
           max={extent.max}
           step={def.step}
           spring={false}
+          suffix={def.unit && ` ${def.unit}`}
           values={sliderValues(filters[def.key], extent)}
           ariaLabels={[`Minimum ${def.label}`, `Maximum ${def.label}`]}
           on:change={(e) => setBound(filters[def.key], extent, e.detail.activeHandle, e.detail.value)}

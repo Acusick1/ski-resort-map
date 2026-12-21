@@ -238,11 +238,13 @@ describe('slider mapping', () => {
     expect(boundFromHandle('max', 2900, extent)).toBe(2900)
   })
 
-  it('formats the selection', () => {
-    expect(formatSelection({ min: null, max: null }, extent, 'm')).toBe('Any')
-    expect(formatSelection({ min: 1200, max: 2400 }, extent, 'm')).toBe('1,200 – 2,400 m')
-    expect(formatSelection({ min: 1200, max: null }, extent, 'm')).toBe('≥ 1,200 m')
-    expect(formatSelection({ min: null, max: 2400 }, extent, 'm')).toBe('≤ 2,400 m')
-    expect(formatSelection({ min: 2, max: 4 }, { min: 1, max: 5 }, '')).toBe('2 – 4')
+  it('formats the selection from the real filter, not the clamped handles', () => {
+    expect(formatSelection({ min: null, max: null }, 'm')).toBe('Any')
+    expect(formatSelection({ min: 1200, max: 2400 }, 'm')).toBe('1,200 – 2,400 m')
+    expect(formatSelection({ min: 1200, max: null }, 'm')).toBe('≥ 1,200 m')
+    expect(formatSelection({ min: null, max: 2400 }, 'm')).toBe('≤ 2,400 m')
+    expect(formatSelection({ min: 2, max: 4 }, '')).toBe('2 – 4')
+    expect(formatSelection({ min: 100, max: null }, 'm')).toBe('≥ 100 m')
+    expect(formatSelection({ min: 2000, max: 2000 }, 'm')).toBe('2,000 m')
   })
 })

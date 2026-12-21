@@ -186,12 +186,25 @@ test('range slider narrows the count, the URL and the selection text', async ({ 
   await expect.poll(() => new URL(page.url()).search).toBe('')
 })
 
-test('range sliders show URL values outside the data extent clamped, and keep them', async ({ page }) => {
-  await page.goto('/?summit_min=9000&base_max=100')
+test('range sliders clamp out-of-extent URL values for display only, and Reset restores them', async ({ page }) => {
+  await page.goto('/?summit_min=100&base_max=100')
   await openFilters(page)
-  await expect(slider(page, 'Minimum Summit elevation')).toHaveAttribute('aria-valuenow', '3900')
+  const summitMin = slider(page, 'Minimum Summit elevation')
+  const summitMax = slider(page, 'Maximum Summit elevation')
+  await expect(summitMin).toHaveAttribute('aria-valuenow', '2600')
   await expect(slider(page, 'Maximum Base elevation')).toHaveAttribute('aria-valuenow', '1000')
-  expect(new URL(page.url()).searchParams.get('summit_min')).toBe('9000')
+  const selection = page.getByRole('group', { name: /^Summit elevation/ }).locator('.selection')
+  await expect(selection).toHaveText('≥ 100 m')
+
+  await summitMax.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => new URL(page.url()).searchParams.get('summit_max')).toBe('3800')
+  expect(new URL(page.url()).searchParams.get('summit_min')).toBe('100')
+
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect(summitMax).toHaveAttribute('aria-valuenow', '3900')
+  await expect(selection).toHaveText('Any')
+  await expect.poll(() => new URL(page.url()).search).toBe('')
 })
 
 test('glacier and snow filters narrow the count and the URL', async ({ page }) => {
