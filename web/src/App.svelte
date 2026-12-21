@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import AreaCard from './lib/AreaCard.svelte'
-  import MapView from './lib/MapView.svelte'
+  import AreaDetail from './lib/AreaDetail.svelte'
+  import MapView, { type View } from './lib/MapView.svelte'
   import AppliedFilters from './lib/AppliedFilters.svelte'
   import FilterGroups from './lib/FilterGroups.svelte'
   import QuickFilters from './lib/QuickFilters.svelte'
@@ -12,7 +12,8 @@
   import { countryOptions, emptyFilters, matchingAreas } from './lib/filters'
   import { count } from './lib/format'
   import { labelTier, type Obscured, type Scope } from './lib/results'
-  import { readQuery, writeQuery } from './lib/url'
+  import { loadOutlines, outlineBounds, type OutlineCollection } from './lib/outlines'
+  import { closeArea, dropArea, openArea, readArea, readQuery, writeQuery } from './lib/url'
   import type { AreaCollection } from './lib/types'
 
   const initial = readQuery()
@@ -31,31 +32,105 @@
   let panel: HTMLElement
   let allFiltersButton = $state<HTMLButtonElement>()
   let allFiltersHeading = $state<HTMLHeadingElement>()
+  let detail = $state<AreaDetail>()
+  let outlines = $state.raw<OutlineCollection | null>(null)
+  // The map view and the focused control from before the card opened, to restore on close.
+  let returnView: View | null = null
+  let opener: Element | null = null
 
-  const selected = $derived(
-    areas?.features.find((f) => f.properties.id === selectedId)?.properties ?? null,
-  )
+  const feature = (id: string | null) =>
+    id === null ? undefined : areas?.features.find((f) => f.properties.id === id)
+  const selected = $derived(feature(selectedId)?.properties ?? null)
 
   const matches = $derived(matchingAreas(areas?.features ?? [], filters))
   const matchIds = $derived(new Set(matches.map((f) => f.properties.id)))
   const inView = $derived(scope ? scope(matches) : [])
-  const labelIds = $derived(
-    labelTier(
-      inView,
-      sort,
-      selectedId !== null && matchIds.has(selectedId) ? selectedId : null,
-      filters.altitude,
-    ),
-  )
+  // An open area keeps its pin and label even when it stops matching.
+  const labelIds = $derived(labelTier(inView, sort, selectedId, filters.altitude))
 
   const countryCodes = $derived(countryOptions(areas?.features ?? []))
   const search = $derived(createSearch(areas?.features ?? []))
 
-  // Rows and search results select an area and bring it into view; pins are already in view.
-  const select = (id: string | null, fly: boolean): void => {
+  // loadOutlines fetches once; this hands the result to the map once, so it isn't re-sent per hover.
+  const requestOutlines = async (): Promise<OutlineCollection | null> => {
+    const loaded = await loadOutlines()
+    if (outlines === null && loaded !== null) outlines = loaded
+    return loaded
+  }
+
+  const onHover = (id: string | null): void => {
+    hoverId = id
+    if (id !== null) void requestOutlines()
+  }
+
+  // Fits the area's outline beside the panel, or centres its point when there is no outline.
+  const frame = async (id: string, animate: boolean): Promise<void> => {
+    const loaded = await requestOutlines()
+    const point = feature(id)
+    if (selectedId !== id || !point) return
+    const outline = loaded?.features.find((f) => f.properties.id === id)
+    mapView.frame(
+      outline ? outlineBounds(outline.geometry) : null,
+      point.geometry.coordinates as [number, number],
+      animate,
+    )
+  }
+
+  const show = async (id: string, animate: boolean): Promise<void> => {
     selectedId = id
-    const feature = id === null ? undefined : areas?.features.find((f) => f.properties.id === id)
-    if (fly && feature) mapView.flyTo(feature.geometry.coordinates as [number, number])
+    allFiltersOpen = false
+    void frame(id, animate)
+    await tick()
+    detail?.focusHeading()
+  }
+
+  // Opening from a row, pin or search result. The first open remembers where to return to.
+  const open = (id: string): void => {
+    if (selectedId === null) {
+      returnView = mapView.getView()
+      opener = document.activeElement
+    }
+    openArea(id)
+    void show(id, true)
+  }
+
+  const finishClose = async (restoreView: boolean): Promise<void> => {
+    selectedId = null
+    if (restoreView && returnView) mapView.setView(returnView)
+    returnView = null
+    // Back lands on the entry from before the open, which may predate filter changes made since.
+    writeQuery({ filters, sort })
+    const target = opener
+    opener = null
+    await tick()
+    if (target instanceof HTMLElement && target.isConnected) target.focus()
+  }
+
+  // Back, × and ← Back to results all close; a card this page opened closes through history.
+  const close = (): void => {
+    if (closeArea() === 'replaced') void finishClose(false)
+  }
+
+  const onPopState = (): void => {
+    // Before the data loads, the load step reads the area from the URL itself.
+    if (!areas) return
+    const id = readArea()
+    if (id === selectedId) return
+    if (id !== null && feature(id)) {
+      // Forward to an open area. Its entry may predate filter changes made since.
+      if (selectedId === null) returnView = mapView.getView()
+      writeQuery({ filters, sort })
+      void show(id, true)
+      return
+    }
+    if (id === null) {
+      void finishClose(true)
+      return
+    }
+    // A stale id is dropped silently, as on load. The entry isn't one this card opened, so its view stays.
+    dropArea()
+    if (selectedId !== null) void finishClose(false)
+    else writeQuery({ filters, sort })
   }
 
   const openAllFilters = async (): Promise<void> => {
@@ -94,6 +169,12 @@
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         areas = (await response.json()) as AreaCollection
         filters.countries = filters.countries.filter((c) => countryCodes.includes(c))
+        // A deep link frames its area over the link's map view; a stale id is dropped silently.
+        const linked = readArea()
+        if (linked !== null) {
+          if (feature(linked)) void show(linked, false)
+          else dropArea()
+        }
       } catch (e) {
         error = e instanceof Error ? e.message : String(e)
       }
@@ -105,26 +186,34 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === 'Escape' && allFiltersOpen) void closeAllFilters()
+    if (e.key !== 'Escape') return
+    if (allFiltersOpen) void closeAllFilters()
+    // A quick-filter popover closes first.
+    else if (selected && !panel.querySelector('[role="dialog"]')) close()
   }}
+  onpopstate={onPopState}
 />
 
 <main bind:this={main}>
   <MapView
     bind:this={mapView}
     {areas}
+    {outlines}
     {matchIds}
     {labelIds}
     {selectedId}
     {hoverId}
     {obscured}
-    onselect={(id) => select(id, false)}
-    onhover={(id) => (hoverId = id)}
+    onselect={(id) => {
+      if (id !== null) open(id)
+      else if (selected) close()
+    }}
+    onhover={onHover}
     onview={(s) => (scope = s)}
   />
 
   <section class="panel" bind:this={panel} aria-label="Ski areas">
-    <SearchBox {search} onselect={(result) => select(result.areaId, true)} />
+    <SearchBox {search} onselect={(result) => open(result.areaId)} />
 
     <QuickFilters
       bind:filters
@@ -138,15 +227,23 @@
     />
     <AppliedFilters bind:filters />
 
-    <ResultsList
-      {inView}
-      matching={matches.length}
-      altitude={filters.altitude}
-      bind:sort
-      {hoverId}
-      onhover={(id) => (hoverId = id)}
-      onselect={(id) => select(id, true)}
-    />
+    <!-- The card covers the list, which stays mounted so it keeps its scroll position. -->
+    <div class="body">
+      <div class="list" inert={selected !== null}>
+        <ResultsList
+          {inView}
+          matching={matches.length}
+          altitude={filters.altitude}
+          bind:sort
+          {hoverId}
+          onhover={onHover}
+          onselect={open}
+        />
+      </div>
+      {#if selected}
+        <AreaDetail bind:this={detail} area={selected} altitude={filters.altitude} onclose={close} />
+      {/if}
+    </div>
 
     {#if allFiltersOpen}
       <div id="all-filters" class="all-filters" role="dialog" aria-labelledby="all-filters-heading">
@@ -166,10 +263,6 @@
       </div>
     {/if}
   </section>
-
-  {#if selected}
-    <AreaCard area={selected} onclose={() => (selectedId = null)} />
-  {/if}
 
   {#if error}
     <div class="status error" role="alert">Could not load ski area data ({error}).</div>
@@ -203,6 +296,21 @@
     background: #fff;
     border-radius: 12px;
     box-shadow: 0 4px 20px rgb(0 0 0 / 0.25);
+  }
+
+  .body {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
   }
 
   .all-filters {

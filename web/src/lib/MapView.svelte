@@ -1,13 +1,32 @@
+<script module lang="ts">
+  import type { LngLatLike } from 'maplibre-gl'
+
+  export type View = { center: LngLatLike; zoom: number }
+</script>
+
 <script lang="ts">
   import { onMount } from 'svelte'
   import * as maplibregl from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-  import { ACTIVE, CONTEXT, DOTS, INTERACTIVE, PIN_LABELS, PINS, SOURCE } from './layers'
+  import {
+    ACTIVE,
+    CONTEXT,
+    DOTS,
+    INTERACTIVE,
+    OUTLINE_FILL,
+    OUTLINE_LINE,
+    OUTLINE_SOURCE,
+    PIN_LABELS,
+    PINS,
+    SOURCE,
+  } from './layers'
+  import type { Bounds, OutlineCollection } from './outlines'
   import { scopeToView, type Obscured, type Scope } from './results'
   import { UNNAMED, type AreaCollection } from './types'
 
   let {
     areas,
+    outlines,
     matchIds,
     labelIds,
     selectedId,
@@ -18,6 +37,7 @@
     onview,
   }: {
     areas: AreaCollection | null
+    outlines: OutlineCollection | null
     matchIds: Set<string>
     labelIds: Set<string>
     selectedId: string | null
@@ -32,6 +52,7 @@
   maplibregl.setWorkerUrl(new URL(workerUrl, document.baseURI).href)
 
   const EMPTY: AreaCollection = { type: 'FeatureCollection', features: [] }
+  const NO_OUTLINES: OutlineCollection = { type: 'FeatureCollection', features: [] }
   const NONE: maplibregl.ExpressionSpecification = ['boolean', false]
 
   // `match` looks ids up in a table, so large id sets stay cheap to filter on. Its labels must be unique.
@@ -63,9 +84,18 @@
     17 + extra,
   ]
 
+  const padding = (): maplibregl.PaddingOptions => ({
+    left: obscured.left,
+    bottom: obscured.bottom,
+    top: 0,
+    right: 0,
+  })
+
   let container: HTMLDivElement
   let map: maplibregl.Map | undefined = $state()
   let ready = $state(false)
+  // A frame asked for before the style loads, such as a deep link's, waits for it.
+  let pendingFrame: (() => void) | null = null
 
   const emitView = (): void => {
     if (!map) return
@@ -94,6 +124,21 @@
     instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 
     instance.on('load', () => {
+      instance.addSource(OUTLINE_SOURCE, { type: 'geojson', data: NO_OUTLINES })
+      instance.addLayer({
+        id: OUTLINE_FILL,
+        type: 'fill',
+        source: OUTLINE_SOURCE,
+        filter: NONE,
+        paint: { 'fill-color': '#f08c00', 'fill-opacity': 0.12 },
+      })
+      instance.addLayer({
+        id: OUTLINE_LINE,
+        type: 'line',
+        source: OUTLINE_SOURCE,
+        filter: NONE,
+        paint: { 'line-color': '#c26f00', 'line-width': 2 },
+      })
       instance.addSource(SOURCE, { type: 'geojson', data: EMPTY, promoteId: 'id' })
       instance.addLayer({
         id: CONTEXT,
@@ -188,6 +233,8 @@
       instance.on('resize', emitView)
 
       ready = true
+      pendingFrame?.()
+      pendingFrame = null
       emitView()
     })
 
@@ -198,8 +245,26 @@
     return () => instance.remove()
   })
 
-  export function flyTo(center: [number, number]): void {
-    map?.flyTo({ center, zoom: Math.max(map.getZoom(), 10) })
+  export function getView(): View | null {
+    return map ? { center: map.getCenter(), zoom: map.getZoom() } : null
+  }
+
+  export function setView(view: View): void {
+    map?.jumpTo(view)
+  }
+
+  // Fits the outline, or without one centres the point, in the part the panel doesn't cover:
+  // `fitBounds` padding adds to the map's padding.
+  export function frame(bounds: Bounds | null, center: [number, number], animate: boolean): void {
+    const run = (): void => {
+      if (!map) return
+      const duration = animate ? undefined : 0
+      map.setPadding(padding())
+      if (bounds) map.fitBounds(bounds, { padding: 40, maxZoom: 13, duration })
+      else map.flyTo({ center, zoom: Math.max(map.getZoom(), 10), duration })
+    }
+    if (ready) run()
+    else pendingFrame = run
   }
 
   $effect(() => {
@@ -211,7 +276,7 @@
   // so its moveend updates the view.
   $effect(() => {
     if (!map || !ready) return
-    map.setPadding({ left: obscured.left, bottom: obscured.bottom, top: 0, right: 0 })
+    map.setPadding(padding())
   })
 
   $effect(() => {
@@ -226,9 +291,17 @@
 
   $effect(() => {
     if (!map || !ready) return
-    // Non-matching areas never highlight, even when selected before a filter excluded them.
-    const active = [selectedId, hoverId].filter((id): id is string => id !== null && matchIds.has(id))
-    map.setFilter(ACTIVE, idIn(active))
+    map.getSource<maplibregl.GeoJSONSource>(OUTLINE_SOURCE)?.setData(outlines ?? NO_OUTLINES)
+  })
+
+  $effect(() => {
+    if (!map || !ready) return
+    // A non-matching area never highlights on hover, but an open one keeps its selected style.
+    const hovered = hoverId !== null && matchIds.has(hoverId) ? [hoverId] : []
+    const active = idIn(selectedId === null ? hovered : [selectedId, ...hovered])
+    map.setFilter(ACTIVE, active)
+    map.setFilter(OUTLINE_FILL, active)
+    map.setFilter(OUTLINE_LINE, active)
   })
 </script>
 

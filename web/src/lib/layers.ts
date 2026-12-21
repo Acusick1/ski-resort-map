@@ -1,4 +1,8 @@
 export const SOURCE = 'areas'
+// Linked-area outlines, loaded on the first hover or select; only the hovered and selected show.
+export const OUTLINE_SOURCE = 'outlines'
+export const OUTLINE_FILL = 'outline-fill'
+export const OUTLINE_LINE = 'outline-line'
 // Non-matching areas: faint grey context, not interactive.
 export const CONTEXT = 'area-context'
 // Matching areas outside the label tier.
