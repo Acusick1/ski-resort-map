@@ -49,11 +49,13 @@ jobs:
       - name: Download OpenStreetMap glacier outlines
         run: |
           # curl retries Overpass's transient 429/5xx responses; --fail stops the rebuild on any other.
-          curl --fail --silent --show-error --retry 5 --retry-delay 30 --max-time 600 \
+          curl --fail --silent --show-error --retry 5 --retry-delay 30 --retry-connrefused --max-time 600 \
             --user-agent "ski-resort-map-pipeline (+https://github.com/Acusick1/ski-resort-map)" \
             --data-urlencode 'data=[out:json][timeout:300][bbox:34,-25,72,45];(way["natural"="glacier"];relation["natural"="glacier"];);out geom;' \
             --output data/glaciers.json \
             "https://overpass-api.de/api/interpreter"
+          # Overpass answers HTTP 200 with a remark when it times out or runs out of memory.
+          jq -e 'has("remark") | not' data/glaciers.json > /dev/null
           npx --yes osmtogeojson@3.0.0-beta.5 data/glaciers.json > data/openskimap/glaciers.geojson
 
       - name: Download the published dataset

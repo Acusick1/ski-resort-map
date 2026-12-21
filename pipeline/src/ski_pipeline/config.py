@@ -6,6 +6,7 @@ from typing import Any
 from ski_pipeline.snow import SnowConfig
 
 DIFFICULTIES = ("green", "blue", "red", "black")
+SNOW_RATINGS = 5
 LEVELS = ("beginner", "intermediate", "expert")
 
 
@@ -43,8 +44,8 @@ def _good_for(raw: dict[str, Any]) -> dict[str, GoodForRule]:
 
 def _snow(raw: dict[str, Any]) -> SnowConfig:
     bands = tuple(float(b) for b in raw["bands_m"])
-    if not bands or list(bands) != sorted(bands):
-        raise ValueError("snow.bands_m must be a non-empty ascending list")
+    if len(bands) != SNOW_RATINGS - 1 or list(bands) != sorted(bands):
+        raise ValueError(f"snow.bands_m must be {SNOW_RATINGS - 1} ascending elevations")
     return SnowConfig(
         reference_latitude=float(raw["reference_latitude"]),
         latitude_m_per_degree=float(raw["latitude_m_per_degree"]),

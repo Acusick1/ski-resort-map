@@ -22,8 +22,6 @@ class SnowSource(Protocol):
 
 
 class ElevationSnowReliability:
-    """Snow reliability from elevation, with latitude standing in for colder winters."""
-
     def __init__(self, config: SnowConfig) -> None:
         self._config = config
 

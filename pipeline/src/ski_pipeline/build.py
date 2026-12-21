@@ -13,7 +13,7 @@ from ski_pipeline.config import DIFFICULTIES, LEVELS, Config, Override
 from ski_pipeline.geo import line_km
 from ski_pipeline.glacier import GlacierIndex
 from ski_pipeline.network import VertexSet
-from ski_pipeline.snow import ElevationSnowReliability, SnowMetric, SnowSource
+from ski_pipeline.snow import ElevationSnowReliability, SnowKind, SnowSource
 from ski_pipeline.stats import Centroid, Component, ElevationRange, NetworkFeature
 
 OPENSKIMAP_URL = "https://openskimap.org/?obj="
@@ -79,7 +79,7 @@ class PointGeometry(TypedDict):
 
 class SnowProperty(TypedDict):
     value: int
-    kind: str
+    kind: SnowKind
 
 
 class FeatureProperties(TypedDict):
@@ -305,9 +305,7 @@ def _feature(
         area_id = majority_ids[0]
     else:
         area_id = f"component-{component.first_id}"
-    rating: SnowMetric | None = None
-    if top is not None and base is not None:
-        rating = snow.metric(location[1], top, base)
+    metric = None if top is None or base is None else snow.metric(location[1], top, base)
     return {
         "type": "Feature",
         "geometry": {
@@ -326,7 +324,7 @@ def _feature(
             "piste_km_by_difficulty": by_difficulty,
             "freeride_km": round(component.off_piste_km, 1),
             "good_for": _good_for_levels(by_difficulty, config),
-            "snow": None if rating is None else {"value": rating.value, "kind": rating.kind},
+            "snow": None if metric is None else {"value": metric.value, "kind": metric.kind},
             "glacier": component.glacier_km >= config.min_glacier_overlap_km,
             "lift_count": component.lifts,
             "openskimap_url": f"{OPENSKIMAP_URL}{display.id}",
@@ -390,6 +388,7 @@ def build(
     config: Config,
     previous: Path | None = None,
     overrides: tuple[Override, ...] = (),
+    snow: SnowSource | None = None,
 ) -> BuildSummary:
     glaciers = GlacierIndex.from_file(input_dir / "glaciers.geojson")
     if len(glaciers) < config.min_glacier_outlines:
@@ -425,7 +424,7 @@ def build(
     for group, feature in zip(groups, network, strict=True):
         components[group].add(feature)
     by_key = {o.key: o for o in overrides}
-    snow = ElevationSnowReliability(config.snow)
+    snow = snow or ElevationSnowReliability(config.snow)
 
     features: list[LinkedAreaFeature] = []
     for group, component in components.items():

@@ -117,6 +117,10 @@ def glacier(lon_min: float, lat_min: float, lon_max: float, lat_max: float) -> J
     }
 
 
+def km_to_lat(km: float, lat0: float = LAT0) -> float:
+    return lat0 + km / KM_PER_DEG_LAT
+
+
 def end_lat(geometry: Json) -> float:
     coords = geometry["coordinates"]
     assert isinstance(coords, list)

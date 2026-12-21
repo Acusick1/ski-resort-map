@@ -10,6 +10,7 @@ from helpers import (
     Json,
     end_lat,
     glacier,
+    km_to_lat,
     lift,
     meridian,
     metres_to_deg,
@@ -19,7 +20,7 @@ from helpers import (
 
 from ski_pipeline import cli
 from ski_pipeline.build import BuildError, build
-from ski_pipeline.config import load_config, load_overrides
+from ski_pipeline.config import SNOW_RATINGS, load_config, load_overrides
 from ski_pipeline.snow import ElevationSnowReliability, SnowMetric
 
 MakeConfig = Callable[..., Path]
@@ -882,16 +883,12 @@ class TestSnowReliability:
 
 
 class TestGlacier:
-    @staticmethod
-    def km_to_lat(km: float) -> float:
-        return LAT0 + km / KM_PER_DEG_LAT
-
     def test_run_overlapping_an_outline_flags_the_area(
         self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
     ) -> None:
         dataset.ski_areas = [ski_area("a", "A")]
         dataset.runs = [run("r", ["a"], meridian(12))]
-        dataset.glaciers = [glacier(6.9, LAT0, 7.1, self.km_to_lat(5))]
+        dataset.glaciers = [glacier(6.9, LAT0, 7.1, km_to_lat(5))]
         (feature,) = emit(dataset, tmp_path, make_config())
         assert props(feature)["glacier"] is True
 
@@ -900,7 +897,7 @@ class TestGlacier:
     ) -> None:
         dataset.ski_areas = [ski_area("a", "A")]
         dataset.runs = [run("r", ["a"], meridian(12))]
-        dataset.glaciers = [glacier(7.2, LAT0, 7.4, self.km_to_lat(12))]
+        dataset.glaciers = [glacier(7.2, LAT0, 7.4, km_to_lat(12))]
         (feature,) = emit(dataset, tmp_path, make_config())
         assert props(feature)["glacier"] is False
 
@@ -915,7 +912,7 @@ class TestGlacier:
     ) -> None:
         dataset.ski_areas = [ski_area("a", "A")]
         dataset.runs = [run("r", ["a"], meridian(12))]
-        dataset.glaciers = [glacier(6.9, LAT0, 7.1, self.km_to_lat(overlap_km))]
+        dataset.glaciers = [glacier(6.9, LAT0, 7.1, km_to_lat(overlap_km))]
         (feature,) = emit(dataset, tmp_path, make_config())
         assert props(feature)["glacier"] is flagged
 
@@ -924,7 +921,7 @@ class TestGlacier:
     ) -> None:
         dataset.ski_areas = [ski_area("a", "A")]
         dataset.runs = [run("r", ["a"], meridian(12))]
-        dataset.glaciers = [glacier(6.9, LAT0, 7.1, self.km_to_lat(0.9))]
+        dataset.glaciers = [glacier(6.9, LAT0, 7.1, km_to_lat(0.9))]
         (feature,) = emit(dataset, tmp_path, make_config(min_glacier_overlap_km=0.5))
         assert props(feature)["glacier"] is True
 
@@ -937,9 +934,7 @@ class TestGlacier:
         dataset.runs = [run("r", ["a"], piste)]
         dataset.lifts = [lift("l", ["a"], meridian(1, lat0=top, z0=2000))]
         # 0.6 km of run below the top station plus 0.6 km of lift above it.
-        dataset.glaciers = [
-            glacier(6.9, top - 0.6 / KM_PER_DEG_LAT, 7.1, top + 0.6 / KM_PER_DEG_LAT)
-        ]
+        dataset.glaciers = [glacier(6.9, km_to_lat(-0.6, top), 7.1, km_to_lat(0.6, top))]
         (feature,) = emit(dataset, tmp_path, make_config())
         assert props(feature)["glacier"] is True
 
@@ -954,7 +949,7 @@ class TestGlacier:
             run("link", ["a"], meridian(3, lat0=top), uses=["connection"]),
             run("free", ["a"], meridian(3, lat0=top), difficulty="freeride"),
         ]
-        dataset.glaciers = [glacier(6.9, top, 7.1, top + 4 / KM_PER_DEG_LAT)]
+        dataset.glaciers = [glacier(6.9, top, 7.1, km_to_lat(4, top))]
         (feature,) = emit(dataset, tmp_path, make_config())
         assert props(feature)["glacier"] is False
 
@@ -963,7 +958,7 @@ class TestGlacier:
     ) -> None:
         dataset.ski_areas = [ski_area("a", "A")]
         dataset.runs = [run("r", ["a"], meridian(12))]
-        outline = glacier(6.9, LAT0, 7.1, self.km_to_lat(0.7))
+        outline = glacier(6.9, LAT0, 7.1, km_to_lat(0.7))
         dataset.glaciers = [outline, outline]
         (feature,) = emit(dataset, tmp_path, make_config())
         assert props(feature)["glacier"] is False
@@ -975,3 +970,33 @@ class TestGlacier:
         dataset.runs = [run("r", ["a"], meridian(12))]
         with pytest.raises(BuildError, match="glacier outlines"):
             emit(dataset, tmp_path, make_config(min_glacier_outlines=1))
+
+
+class TestSnowSourceSeam:
+    def test_build_takes_any_snow_source(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        class FakeSnow:
+            def metric(self, lat: float, summit_m: float, base_m: float) -> SnowMetric:
+                return SnowMetric(2, "estimate")
+
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], meridian(12, z0=3000))]
+        output = tmp_path / "out.geojson"
+        build(
+            dataset.write(tmp_path / "in"),
+            output,
+            load_config(make_config()),
+            snow=FakeSnow(),
+        )
+        (feature,) = json.loads(output.read_text(encoding="utf-8"))["features"]
+        assert props(feature)["snow"] == {"value": 2, "kind": "estimate"}
+
+    def test_band_count_must_match_the_rating_scale(
+        self, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        text = make_config().read_text().replace("[1400, 1600, 1800, 2100]", "[1400, 1600]")
+        bad = tmp_path / "bad.toml"
+        bad.write_text(text)
+        with pytest.raises(ValueError, match=str(SNOW_RATINGS - 1)):
+            load_config(bad)

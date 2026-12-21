@@ -15,8 +15,6 @@ from ski_pipeline.geo import line_km
 
 
 class GlacierIndex:
-    """Glacier outlines, queried for how much of a line network lies on ice."""
-
     def __init__(self, outlines: Sequence[BaseGeometry]) -> None:
         self._outlines = np.asarray(outlines, dtype=object)
         self._tree = STRtree(self._outlines)
@@ -37,7 +35,6 @@ class GlacierIndex:
         return cls(outlines)
 
     def overlap_km(self, lines: Sequence[NDArray[np.float64]]) -> float:
-        """Length of the lon/lat lines inside any outline; overlapping outlines count once."""
         network = shapely.multilinestrings([shapely.linestrings(line) for line in lines])
         hits = self._tree.query(network, predicate="intersects")
         if not len(hits):
