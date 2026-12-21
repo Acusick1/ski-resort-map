@@ -51,9 +51,12 @@
   const countryCodes = $derived(countryOptions(areas?.features ?? []))
   const search = $derived(createSearch(areas?.features ?? []))
 
-  // loadOutlines fetches once; this keeps the result for the map.
-  const requestOutlines = async (): Promise<OutlineCollection | null> =>
-    (outlines = await loadOutlines())
+  // loadOutlines fetches once; this hands the result to the map once, so it isn't re-sent per hover.
+  const requestOutlines = async (): Promise<OutlineCollection | null> => {
+    const loaded = await loadOutlines()
+    if (outlines === null && loaded !== null) outlines = loaded
+    return loaded
+  }
 
   const onHover = (id: string | null): void => {
     hoverId = id
@@ -109,17 +112,24 @@
   }
 
   const onPopState = (): void => {
+    // Before the data loads, the load step reads the area from the URL itself.
+    if (!areas) return
     const id = readArea()
     if (id === selectedId) return
     if (id !== null && feature(id)) {
-      // Forward to an open area.
+      // Forward to an open area. Its entry may predate filter changes made since.
       if (selectedId === null) returnView = mapView.getView()
+      writeQuery({ filters, sort })
       void show(id, true)
       return
     }
-    // A stale id is dropped silently, as on load.
-    if (id !== null) dropArea()
-    if (selectedId !== null) void finishClose(true)
+    if (id === null) {
+      void finishClose(true)
+      return
+    }
+    // A stale id is dropped silently, as on load. The entry isn't one this card opened, so its view stays.
+    dropArea()
+    if (selectedId !== null) void finishClose(false)
   }
 
   const openAllFilters = async (): Promise<void> => {

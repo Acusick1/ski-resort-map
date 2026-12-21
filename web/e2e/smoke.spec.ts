@@ -637,6 +637,18 @@ test('outlines load on the first hover and show for the hovered area', async ({ 
   expect(requested.filter((p) => p.endsWith('/outlines.geojson'))).toHaveLength(1)
 })
 
+test('a stale area id reached through history is dropped silently', async ({ page }) => {
+  await page.goto('/?sort=name')
+  await waitForMapIdle(page)
+  await page.evaluate(() => {
+    history.pushState(null, '', '/?sort=name&area=gone-since-the-rebuild')
+    history.pushState(null, '', '/?sort=name')
+  })
+  await page.goBack()
+  await expect.poll(() => new URL(page.url()).search).toBe('?sort=name')
+  await expect(card(page)).toBeHidden()
+})
+
 test('a row opens the card over the list in the URL, framed beside the panel; Back closes it', async ({ page }) => {
   await page.goto('/?sort=name')
   await waitForMapIdle(page)
