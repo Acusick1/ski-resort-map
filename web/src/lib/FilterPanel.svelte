@@ -1,14 +1,32 @@
 <script lang="ts">
-  import { emptyFilters, RANGE_DEFS, type FilterState, type Range } from './filters'
+  import RangeSlider from 'svelte-range-slider-pips'
+  import {
+    boundFromHandle,
+    emptyFilters,
+    formatSelection,
+    RANGE_DEFS,
+    sliderValues,
+    type Extent,
+    type FilterState,
+    type Range,
+    type RangeExtents,
+  } from './filters'
   import { countryName, LEVEL_LABELS } from './format'
   import { LEVELS, type Level } from './types'
 
   let {
     filters = $bindable(),
     countryCodes,
+    extents,
     matched,
     total,
-  }: { filters: FilterState; countryCodes: string[]; matched: number; total: number } = $props()
+  }: {
+    filters: FilterState
+    countryCodes: string[]
+    extents: RangeExtents
+    matched: number
+    total: number
+  } = $props()
 
   const countryOptions = $derived(
     countryCodes
@@ -16,10 +34,18 @@
       .sort((a, b) => a.name.localeCompare(b.name)),
   )
 
+  const sliders = $derived(
+    RANGE_DEFS.flatMap((def) => {
+      const extent = extents[def.key]
+      return extent ? [{ def, extent }] : []
+    }),
+  )
+
   let open = $state(false)
 
-  const setBound = (range: Range, bound: 'min' | 'max', input: HTMLInputElement): void => {
-    range[bound] = Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : null
+  const setBound = (range: Range, extent: Extent, handle: number, value: number): void => {
+    const bound = handle === 0 ? 'min' : 'max'
+    range[bound] = boundFromHandle(bound, value, extent)
   }
 
   const toggle = <T extends string>(list: T[], value: T, on: boolean): T[] =>
@@ -39,29 +65,22 @@
   </button>
 
   <div id="filter-body" class="body">
-    {#each RANGE_DEFS as def (def.key)}
-      <fieldset>
-        <legend>{def.label}</legend>
-        <label>
-          Min
-          <span class="sr-only">{def.label}</span>
-          <input
-            type="number"
-            inputmode="decimal"
-            value={filters[def.key].min ?? ''}
-            oninput={(e) => setBound(filters[def.key], 'min', e.currentTarget)}
-          />
-        </label>
-        <label>
-          Max
-          <span class="sr-only">{def.label}</span>
-          <input
-            type="number"
-            inputmode="decimal"
-            value={filters[def.key].max ?? ''}
-            oninput={(e) => setBound(filters[def.key], 'max', e.currentTarget)}
-          />
-        </label>
+    {#each sliders as { def, extent } (def.key)}
+      <fieldset class="range">
+        <legend>
+          {def.label}
+          <span class="selection">{formatSelection(filters[def.key], extent, def.unit)}</span>
+        </legend>
+        <RangeSlider
+          range
+          min={extent.min}
+          max={extent.max}
+          step={def.step}
+          spring={false}
+          values={sliderValues(filters[def.key], extent)}
+          ariaLabels={[`Minimum ${def.label}`, `Maximum ${def.label}`]}
+          on:change={(e) => setBound(filters[def.key], extent, e.detail.activeHandle, e.detail.value)}
+        />
       </fieldset>
     {/each}
 
@@ -166,21 +185,24 @@
     font-weight: 600;
   }
 
-  fieldset > label:not(.check) {
+  .range {
+    display: block;
+  }
+
+  .range legend {
     display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 0.85rem;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .selection {
+    font-weight: 400;
     color: #5b6675;
   }
 
-  input[type='number'] {
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 36px;
-    padding: 0 8px;
-    font: inherit;
+  .range :global(.rangeSlider) {
+    margin: 12px 10px 16px;
   }
 
   .check {
@@ -200,14 +222,6 @@
     font: inherit;
     font-weight: 600;
     cursor: pointer;
-  }
-
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 
   @media (max-width: 640px) {

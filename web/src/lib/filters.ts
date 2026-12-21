@@ -13,12 +13,16 @@ export type FilterState = {
   goodFor: Level[]
 }
 
-type RangeKey = 'summit' | 'base' | 'vertical' | 'pisteKm' | 'snow'
+export type RangeKey = 'summit' | 'base' | 'vertical' | 'pisteKm' | 'snow'
 type SetKey = 'countries' | 'goodFor'
 
-type RangeDef = {
+export type Extent = { min: number; max: number }
+
+export type RangeDef = {
   key: RangeKey
   label: string
+  unit: string
+  step: number
   param: string
   value: (p: AreaProperties) => number | null
 }
@@ -34,16 +38,41 @@ type SetDef = {
 export const RANGE_DEFS: RangeDef[] = [
   {
     key: 'summit',
-    label: 'Summit elevation (m)',
+    label: 'Summit elevation',
+    unit: 'm',
+    step: 100,
     param: 'summit',
     value: (p) => p.summit_elevation_m,
   },
-  { key: 'base', label: 'Base elevation (m)', param: 'base', value: (p) => p.base_elevation_m },
-  { key: 'vertical', label: 'Vertical (m)', param: 'vertical', value: (p) => p.vertical_m },
-  { key: 'pisteKm', label: 'Piste length (km)', param: 'piste_km', value: (p) => p.piste_km },
+  {
+    key: 'base',
+    label: 'Base elevation',
+    unit: 'm',
+    step: 100,
+    param: 'base',
+    value: (p) => p.base_elevation_m,
+  },
+  {
+    key: 'vertical',
+    label: 'Vertical',
+    unit: 'm',
+    step: 100,
+    param: 'vertical',
+    value: (p) => p.vertical_m,
+  },
+  {
+    key: 'pisteKm',
+    label: 'Piste length',
+    unit: 'km',
+    step: 10,
+    param: 'piste_km',
+    value: (p) => p.piste_km,
+  },
   {
     key: 'snow',
     label: 'Snow reliability (1–5, estimate)',
+    unit: '',
+    step: 1,
     param: 'snow',
     value: (p) => p.snow?.value ?? null,
   },
@@ -66,6 +95,45 @@ export const SET_DEFS: SetDef[] = [
     matches: (selected, have) => selected.every((l) => have.includes(l)),
   },
 ]
+
+export type RangeExtents = Partial<Record<RangeKey, Extent>>
+
+export const rangeExtents = (features: AreaFeature[]): RangeExtents => {
+  const extents: RangeExtents = {}
+  for (const d of RANGE_DEFS) {
+    const values = features.map((f) => d.value(f.properties)).filter((v): v is number => v !== null)
+    if (values.length === 0) continue
+    const min = Math.floor(Math.min(...values) / d.step) * d.step
+    const max = Math.ceil(Math.max(...values) / d.step) * d.step
+    extents[d.key] = { min, max: max > min ? max : min + d.step }
+  }
+  return extents
+}
+
+const clamp = (n: number, { min, max }: Extent): number => Math.min(max, Math.max(min, n))
+
+export const sliderValues = (range: Range, extent: Extent): [number, number] => [
+  clamp(range.min ?? extent.min, extent),
+  clamp(range.max ?? extent.max, extent),
+]
+
+export const boundFromHandle = (
+  bound: 'min' | 'max',
+  value: number,
+  extent: Extent,
+): number | null => (value === extent[bound] ? null : value)
+
+export const formatSelection = (range: Range, extent: Extent, unit: string): string => {
+  const [lo, hi] = sliderValues(range, extent)
+  const atMin = lo === extent.min
+  const atMax = hi === extent.max
+  if (atMin && atMax) return 'Any'
+  const num = (n: number): string => n.toLocaleString('en-US')
+  const suffix = unit && ` ${unit}`
+  if (atMin) return `≤ ${num(hi)}${suffix}`
+  if (atMax) return `≥ ${num(lo)}${suffix}`
+  return `${num(lo)} – ${num(hi)}${suffix}`
+}
 
 const GLACIER_PARAM = 'glacier'
 

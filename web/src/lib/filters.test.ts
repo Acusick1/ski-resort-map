@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  boundFromHandle,
   emptyFilters,
+  formatSelection,
   fromSearchParams,
+  rangeExtents,
+  sliderValues,
   toSearchParams,
   visibleAreas,
   type FilterState,
@@ -176,5 +180,69 @@ describe('URL encoding', () => {
       countries: ['AT'],
       goodFor: ['expert'],
     })
+  })
+})
+
+describe('rangeExtents', () => {
+  it('rounds the data extent outwards to each def step', () => {
+    const extents = rangeExtents(features)
+    expect(extents.summit).toEqual({ min: 1500, max: 3000 })
+    expect(extents.vertical).toEqual({ min: 500, max: 1000 })
+    expect(extents.pisteKm).toEqual({ min: 10, max: 50 })
+    expect(extents.snow).toEqual({ min: 1, max: 5 })
+  })
+
+  it('rounds non-aligned values down for min and up for max', () => {
+    const extents = rangeExtents([
+      area('a', { summit_elevation_m: 1234, piste_km: 12.5 }),
+      area('b', { summit_elevation_m: 3401, piste_km: 160.5 }),
+    ])
+    expect(extents.summit).toEqual({ min: 1200, max: 3500 })
+    expect(extents.pisteKm).toEqual({ min: 10, max: 170 })
+  })
+
+  it('ignores unknown values and omits ranges with no data', () => {
+    const extents = rangeExtents([area('a', { base_elevation_m: null, snow: null })])
+    expect(extents.base).toBeUndefined()
+    expect(extents.snow).toBeUndefined()
+  })
+
+  it('widens a single-value extent by one step', () => {
+    expect(rangeExtents([area('a', { summit_elevation_m: 2000 })]).summit).toEqual({
+      min: 2000,
+      max: 2100,
+    })
+  })
+
+  it('is empty without areas', () => {
+    expect(rangeExtents([])).toEqual({})
+  })
+})
+
+describe('slider mapping', () => {
+  const extent = { min: 1000, max: 3000 }
+
+  it('puts null bounds on the extent ends', () => {
+    expect(sliderValues({ min: null, max: null }, extent)).toEqual([1000, 3000])
+  })
+
+  it('clamps out-of-extent values for display only', () => {
+    expect(sliderValues({ min: 200, max: 9000 }, extent)).toEqual([1000, 3000])
+    expect(sliderValues({ min: 9000, max: null }, extent)).toEqual([3000, 3000])
+  })
+
+  it('maps a handle at its end to null, otherwise to the value', () => {
+    expect(boundFromHandle('min', 1000, extent)).toBeNull()
+    expect(boundFromHandle('min', 1200, extent)).toBe(1200)
+    expect(boundFromHandle('max', 3000, extent)).toBeNull()
+    expect(boundFromHandle('max', 2900, extent)).toBe(2900)
+  })
+
+  it('formats the selection', () => {
+    expect(formatSelection({ min: null, max: null }, extent, 'm')).toBe('Any')
+    expect(formatSelection({ min: 1200, max: 2400 }, extent, 'm')).toBe('1,200 – 2,400 m')
+    expect(formatSelection({ min: 1200, max: null }, extent, 'm')).toBe('≥ 1,200 m')
+    expect(formatSelection({ min: null, max: 2400 }, extent, 'm')).toBe('≤ 2,400 m')
+    expect(formatSelection({ min: 2, max: 4 }, { min: 1, max: 5 }, '')).toBe('2 – 4')
   })
 })

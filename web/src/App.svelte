@@ -6,7 +6,7 @@
   import SearchBox from './lib/SearchBox.svelte'
   import { createSearch, type SearchResult } from './lib/search'
   import { DATA_URL } from './lib/data'
-  import { fromSearchParams, toSearchParams, visibleAreas } from './lib/filters'
+  import { fromSearchParams, rangeExtents, toSearchParams, visibleAreas } from './lib/filters'
   import type { AreaCollection } from './lib/types'
 
   let areas = $state<AreaCollection | null>(null)
@@ -23,6 +23,8 @@
     areas && { ...areas, features: visibleAreas(areas.features, filters) },
   )
   const countryCodes = $derived([...new Set(areas?.features.flatMap((f) => f.properties.countries))])
+
+  const extents = $derived(rangeExtents(areas?.features ?? []))
 
   const search = $derived(createSearch(areas?.features ?? []))
 
@@ -58,6 +60,7 @@
   <FilterPanel
     bind:filters
     {countryCodes}
+    {extents}
     matched={visible?.features.length ?? 0}
     total={areas?.features.length ?? 0}
   />
