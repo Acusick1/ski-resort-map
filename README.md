@@ -44,6 +44,8 @@ Piste km are split by OSM difficulty into green (novice), blue (easy), red (inte
 
 `piste_km_by_band` splits the same piste km by elevation. Each segment of a downhill run counts towards the band of its mean elevation, keyed by the band floor in metres (`"1750"` is 1,750 to 2,000 m). Bands are `altitude_band_m` wide, which must divide 500 so that any multiple of 500 m falls on a band edge and km above it can be read from whole bands. Bands at zero are omitted, and segments without elevation are left out, so the bands can sum to less than `piste_km`. A linked area's base elevation is its lowest run, so the bands say how much of an area is high up where base and summit cannot.
 
+`build` also writes `outlines.geojson` beside the `--output` file: one feature per linked area, keyed by its `id` in `properties.id`, whose (Multi)Polygon geometry is the footprint of its skiable terrain. The footprint is the area's downhill runs and lifts, buffered by `outline_buffer_m`, unioned, with holes filled and simplified by `outline_simplify_m`; freeride runs, ski routes and connections do not extend it. Coordinates are rounded to 4 decimals, about 10 m. An area made of separate pieces, joined by an override, keeps one part per piece. The file is separate so the main dataset stays small and the app can load outlines after first paint. It is derived from OpenStreetMap data and published under the same ODbL terms as `linked-areas.geojson`. `build` fails when a linked area has no outline or the file is over `max_outlines_mb` (millions of bytes).
+
 ### Web app
 
 Requires Node (version in [`web/.nvmrc`](web/.nvmrc)). From `web/`, after building the data file as above:
@@ -60,7 +62,7 @@ Without a real build, copy the fixture data into place to run `npm run dev`:
 
 ```sh
 mkdir -p public/data
-cp e2e/fixtures/linked-areas.geojson public/data/
+cp e2e/fixtures/linked-areas.geojson e2e/fixtures/outlines.geojson public/data/
 ```
 
 `npm test` runs the Vitest unit tests of the filter-state module in [`web/src/lib/filters.ts`](web/src/lib/filters.ts) and the name search in [`web/src/lib/search.ts`](web/src/lib/search.ts). `test:e2e` builds the site with fixture data from `web/e2e/fixtures/` and runs the Playwright smoke test against it, with map tiles stubbed. Install its browser once with `npx playwright install chromium`.

@@ -1,3 +1,5 @@
+from functools import cache
+
 import numpy as np
 from numpy.typing import NDArray
 from pyproj import Transformer
@@ -32,7 +34,7 @@ class VertexSet:
     def _flatten(self, parts: list[Floats], owners: list[int]) -> tuple[Floats, Ints]:
         lengths = np.fromiter((len(p) for p in parts), dtype=np.int64, count=len(parts))
         owner_ids = np.repeat(np.asarray(owners, dtype=np.int64), lengths)
-        return _project(np.concatenate(parts)), owner_ids
+        return project(np.concatenate(parts)), owner_ids
 
     def components(self, count: int, tolerance_m: float, bridging: Bools) -> Ints:
         if not count:
@@ -70,12 +72,22 @@ class VertexSet:
     def nearest(self, lonlat: Floats) -> tuple[Floats, Ints]:
         if self._tree is None or self._vertex_owners is None:
             raise ValueError("nearest() needs components() to have run")
-        distances, indices = self._tree.query(_project(lonlat))
+        distances, indices = self._tree.query(project(lonlat))
         return np.asarray(distances, dtype=np.float64), self._vertex_owners[indices]
 
 
-def _project(lonlat: Floats) -> Floats:
-    x, y = Transformer.from_crs("EPSG:4326", LINK_CRS, always_xy=True).transform(
-        lonlat[:, 0], lonlat[:, 1]
-    )
+@cache
+def _transformer(source: str, target: str) -> Transformer:
+    return Transformer.from_crs(source, target, always_xy=True)
+
+
+def project(lonlat: Floats) -> Floats:
+    """Lon/lat to metres in LINK_CRS."""
+    x, y = _transformer("EPSG:4326", LINK_CRS).transform(lonlat[:, 0], lonlat[:, 1])
     return np.column_stack((x, y))
+
+
+def unproject(xy: Floats) -> Floats:
+    """Metres in LINK_CRS to lon/lat."""
+    lon, lat = _transformer(LINK_CRS, "EPSG:4326").transform(xy[:, 0], xy[:, 1])
+    return np.column_stack((lon, lat))

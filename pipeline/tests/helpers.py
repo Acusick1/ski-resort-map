@@ -10,6 +10,7 @@ Json = dict[str, object]
 LON = 7.0
 LAT0 = 46.0
 KM_PER_DEG_LAT = Geod(ellps="WGS84").inv(LON, LAT0, LON, LAT0 + 1, radians=False)[2] / 1000
+KM_PER_DEG_LON = Geod(ellps="WGS84").inv(LON, LAT0, LON + 1, LAT0, radians=False)[2] / 1000
 
 
 def meridian(km: float, lon: float = LON, lat0: float = LAT0, z0: float | None = None) -> Json:

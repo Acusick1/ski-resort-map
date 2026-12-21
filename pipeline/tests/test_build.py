@@ -4,9 +4,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import shapely
 from helpers import (
     KM_PER_DEG_LAT,
+    KM_PER_DEG_LON,
     LAT0,
+    LON,
     Dataset,
     Json,
     end_lat,
@@ -18,11 +21,16 @@ from helpers import (
     run,
     ski_area,
 )
+from shapely.geometry import Point, Polygon, shape
+from shapely.geometry.base import BaseGeometry
+from shapely.validation import explain_validity
 
+from ski_pipeline import build as build_module
 from ski_pipeline import cli
 from ski_pipeline.build import BuildError, build
 from ski_pipeline.config import SNOW_RATINGS, load_config, load_overrides
 from ski_pipeline.geo import band_km, line_km
+from ski_pipeline.outline import rounded
 from ski_pipeline.snow import ElevationSnowReliability, SnowMetric
 
 MakeConfig = Callable[..., Path]
@@ -1131,3 +1139,166 @@ class TestAltitudeBands:
         else:
             with pytest.raises(ValueError, match="altitude_band_m"):
                 load_config(config)
+
+
+def outlines(tmp_path: Path) -> dict[str, BaseGeometry]:
+    """Read the outline file beside emit()'s output, checking every geometry is valid."""
+    collection = json.loads((tmp_path / "out" / "outlines.geojson").read_text(encoding="utf-8"))
+    assert collection["type"] == "FeatureCollection"
+    shapes: dict[str, BaseGeometry] = {}
+    for feature in collection["features"]:
+        geometry = shape(feature["geometry"])
+        assert geometry.geom_type in ("Polygon", "MultiPolygon")
+        assert geometry.is_valid, explain_validity(geometry)
+        coords = shapely.get_coordinates(geometry)
+        assert np.array_equal(coords, np.round(coords, 4))
+        shapes[feature["properties"]["id"]] = geometry
+    return shapes
+
+
+def lonlat_line(*points: tuple[float, float]) -> Json:
+    return {"type": "LineString", "coordinates": [list(p) for p in points]}
+
+
+def square_ring(side_km: float) -> list[Json]:
+    """Four runs round a square with its south-west corner at (LON, LAT0)."""
+    lat = km_to_lat(side_km)
+    lon = LON + side_km / KM_PER_DEG_LON
+    corners = [(LON, LAT0), (lon, LAT0), (lon, lat), (LON, lat)]
+    return [run(f"side{i}", ["a"], lonlat_line(corners[i], corners[(i + 1) % 4])) for i in range(4)]
+
+
+def parts(geometry: BaseGeometry) -> list[Polygon]:
+    return [p for p in shapely.get_parts(geometry) if isinstance(p, Polygon)]
+
+
+class TestOutlines:
+    def test_one_outline_per_linked_area_keyed_by_id_beside_the_output(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        two_separate_areas(dataset)
+        dataset.lifts = [lift("l", ["a"], meridian(1, z0=2000))]
+        features = emit(dataset, tmp_path, make_config())
+        shapes = outlines(tmp_path)
+        assert sorted(shapes) == sorted(str(props(f)["id"]) for f in features) == ["a", "b"]
+        assert shapes["a"].geom_type == "Polygon"
+        assert shapes["a"].contains(Point(LON, km_to_lat(6)))
+        assert not shapes["a"].intersects(Point(7.5, km_to_lat(6)))
+
+    def test_outline_is_the_runs_buffered(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], meridian(12))]
+        emit(dataset, tmp_path, make_config(outline_buffer_m=500))
+        min_lon, min_lat, max_lon, max_lat = outlines(tmp_path)["a"].bounds
+        assert LAT0 - min_lat == pytest.approx(metres_to_deg(500), rel=0.1)
+        assert max_lat - km_to_lat(12) == pytest.approx(metres_to_deg(500), rel=0.1)
+        assert (max_lon - LON) * KM_PER_DEG_LON == pytest.approx(0.5, rel=0.1)
+
+    def test_two_runs_far_apart_in_one_linked_area_give_two_parts(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        two_separate_areas(dataset)
+        overrides = make_overrides("[ab]\nat = [[7.0, 46.05], [7.5, 46.05]]\n")
+        emit(dataset, tmp_path, make_config(), overrides)
+        outline = outlines(tmp_path)["ab"]
+        assert outline.geom_type == "MultiPolygon"
+        assert len(parts(outline)) == 2
+
+    def test_freeride_runs_do_not_extend_the_outline(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        piste = meridian(12)
+        top = end_lat(piste)
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [
+            run("r", ["a"], piste),
+            run("free", ["a"], meridian(5, lat0=top), difficulty="freeride"),
+            run("route", ["a"], meridian(5, lat0=top), grooming="backcountry"),
+        ]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert props(feature)["freeride_km"] == pytest.approx(10, abs=0.2)
+        max_lat = outlines(tmp_path)["a"].bounds[3]
+        assert max_lat < top + metres_to_deg(300)
+
+    def test_holes_are_removed(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = square_ring(3)
+        emit(dataset, tmp_path, make_config())
+        outline = outlines(tmp_path)["a"]
+        assert isinstance(outline, Polygon)
+        assert not outline.interiors
+        assert outline.contains(Point(LON + 1.5 / KM_PER_DEG_LON, km_to_lat(1.5)))
+
+    def test_a_run_inside_a_ring_of_runs_gives_one_valid_polygon(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        middle = LON + 2.5 / KM_PER_DEG_LON
+        dataset.runs = [
+            *square_ring(5),
+            run("inner", ["a"], meridian(1, lon=middle, lat0=km_to_lat(2))),
+        ]
+        emit(dataset, tmp_path, make_config(), make_overrides('[a]\nski_areas = ["a"]\n'))
+        outline = outlines(tmp_path)["a"]
+        assert isinstance(outline, Polygon)
+        assert not outline.interiors
+
+    def test_buffer_and_simplify_come_from_config(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], meridian(12))]
+        emit(dataset, tmp_path, make_config(outline_buffer_m=100, outline_simplify_m=1))
+        detailed = outlines(tmp_path)["a"]
+        emit(dataset, tmp_path, make_config(outline_buffer_m=100, outline_simplify_m=50))
+        coarse = outlines(tmp_path)["a"]
+        assert len(shapely.get_coordinates(coarse)) < len(shapely.get_coordinates(detailed))
+        assert (detailed.bounds[2] - LON) * KM_PER_DEG_LON == pytest.approx(0.1, rel=0.1)
+
+    def test_oversized_outline_file_fails_the_build_writing_nothing(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], meridian(12))]
+        with pytest.raises(BuildError, match="max_outlines_mb"):
+            emit(dataset, tmp_path, make_config(max_outlines_mb=0.0001))
+        assert not (tmp_path / "out").exists()
+
+    def test_linked_area_without_outline_fails_the_build(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], meridian(12))]
+        monkeypatch.setattr(build_module, "outline", lambda *_: None)
+        with pytest.raises(BuildError, match="a has no outline"):
+            emit(dataset, tmp_path, make_config())
+
+
+class TestOutlineRounding:
+    def test_rounding_that_creates_a_self_intersection_is_repaired(self) -> None:
+        # A notch 4 m above the bottom edge: rounding to 4 decimals puts its tip on that edge.
+        notched = Polygon(
+            [(7.0, 46.0), (7.001, 46.0), (7.001, 46.001), (7.0005, 46.00004), (7.0, 46.001)]
+        )
+        assert notched.is_valid
+        assert not shapely.transform(notched, lambda c: np.round(c, 4)).is_valid
+        result = rounded(notched)
+        assert result is not None and result.is_valid
+        coords = shapely.get_coordinates(result)
+        assert np.array_equal(coords, np.round(coords, 4))
