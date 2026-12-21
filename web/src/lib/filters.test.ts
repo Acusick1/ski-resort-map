@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   boundFromHandle,
+  activeFilterCount,
   emptyFilters,
   formatSelection,
   fromSearchParams,
   rangeExtents,
   sliderValues,
   toSearchParams,
-  visibleAreas,
+  matchingAreas,
   type FilterState,
 } from './filters'
 import type { AreaFeature, Level } from './types'
@@ -63,11 +64,11 @@ const features: AreaFeature[] = [
 ]
 
 const ids = (state: FilterState): string[] =>
-  visibleAreas(features, state).map((f) => f.properties.id)
+  matchingAreas(features, state).map((f) => f.properties.id)
 
 const withState = (over: Partial<FilterState>): FilterState => ({ ...emptyFilters(), ...over })
 
-describe('visibleAreas', () => {
+describe('matchingAreas', () => {
   it('shows everything for the empty state', () => {
     expect(ids(emptyFilters())).toEqual(['low', 'mid', 'high', 'unknown'])
   })
@@ -247,5 +248,16 @@ describe('slider mapping', () => {
     expect(formatSelection({ min: 2, max: 4 }, '')).toBe('2 – 4')
     expect(formatSelection({ min: 100, max: null }, 'm')).toBe('≥ 100 m')
     expect(formatSelection({ min: 2000, max: 2000 }, 'm')).toBe('2,000 m')
+  })
+})
+
+describe('activeFilterCount', () => {
+  it('counts each set bound, the glacier flag and each selected value', () => {
+    expect(activeFilterCount(emptyFilters())).toBe(0)
+    const state = emptyFilters()
+    state.summit = { min: 2000, max: 3000 }
+    state.glacier = true
+    state.countries = ['AT', 'CH']
+    expect(activeFilterCount(state)).toBe(5)
   })
 })

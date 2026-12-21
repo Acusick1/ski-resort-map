@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import { CLUSTERS, PINS, SOURCE } from '../src/lib/layers'
+import { ACTIVE, CONTEXT, DOTS, PINS, SOURCE } from '../src/lib/layers'
 
 declare global {
   interface Window {
@@ -53,11 +53,13 @@ const openArea = async (page: Page, lngLat: [number, number]) => {
   return page.getByRole('complementary', { name: 'Area details' })
 }
 
-test('loads the page and renders pins or clusters', async ({ page }) => {
+test('loads the page and renders pins, with no cluster layers', async ({ page }) => {
   await page.goto('/')
   await expect(page).toHaveTitle(/ski areas/i)
   await waitForMapIdle(page)
-  await expect.poll(() => rendered(page, [CLUSTERS, PINS])).toBeGreaterThan(0)
+  await expect.poll(() => rendered(page, [PINS])).toBeGreaterThan(0)
+  const layerIds = await page.evaluate(() => window.__map.getStyle().layers.map((l) => l.id))
+  expect(layerIds.filter((id) => id.includes('cluster'))).toEqual([])
 })
 
 test('clicking a pin opens the card, close hides it', async ({ page }) => {
@@ -86,25 +88,148 @@ test('unnamed area and unknown elevations show fallbacks', async ({ page }) => {
   await expect(card).not.toContainText('Glacier terrain')
 })
 
-test('clicking a cluster expands it', async ({ page }) => {
+const heading = (page: Page) => page.getByTestId('match-count')
+const rows = (page: Page) => page.getByRole('region', { name: /in map view/ }).getByRole('listitem')
+const row = (page: Page, name: RegExp) => page.getByRole('button', { name })
+
+const jumpTo = async (page: Page, center: [number, number], zoom: number) => {
+  await page.evaluate(([c, z]) => window.__map.jumpTo({ center: c as [number, number], zoom: z as number }), [
+    center,
+    zoom,
+  ] as const)
+  await page.waitForFunction(() => window.__map.loaded())
+}
+
+test('the list shows the fixture areas in view, sorted by piste km', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
-  await expect.poll(() => rendered(page, [CLUSTERS])).toBeGreaterThan(0)
-  const zoomBefore = await page.evaluate(() => window.__map.getZoom())
-  const center = await page.evaluate(
-    (layer) => {
-      const [cluster] = window.__map.queryRenderedFeatures(undefined, { layers: [layer] })
-      if (cluster?.geometry.type !== 'Point') throw new Error('no cluster rendered')
-      return cluster.geometry.coordinates as [number, number]
+  await jumpTo(page, [5.6, 45], 4)
+  await expect(heading(page)).toHaveText('4 in map view of 4 matching')
+  await expect(rows(page)).toHaveText([
+    /^Arlberg West\s*Austria\s*160.5 km\s*1,507 m vertical/,
+    /^Chamonix Valley\s*France, Switzerland\s*112.3 km\s*2,807 m vertical/,
+    /^Arlberg East/,
+    /^Unnamed ski area\s*Spain\s*12 km\s*Vertical unknown/,
+  ])
+})
+
+test('the list follows pan and zoom, and leaves out areas under the panel', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  await expect(heading(page)).toHaveText('2 in map view of 4 matching')
+  await expect(rows(page)).toHaveText([/^Arlberg West/, /^Arlberg East/])
+
+  await jumpTo(page, [6.87, 45.92], 9)
+  await expect(heading(page)).toHaveText('1 in map view of 4 matching')
+
+  // Pan so Chamonix sits behind the panel: it is still drawn, but not in the list.
+  const panel = await page.getByRole('region', { name: 'Ski areas' }).boundingBox()
+  if (!panel) throw new Error('panel not visible')
+  await page.evaluate(
+    ([px, py]) => {
+      const map = window.__map
+      const at = map.project([6.87, 45.92])
+      const box = map.getContainer().getBoundingClientRect()
+      map.panBy([at.x - (px - box.x), at.y - (py - box.y)], { animate: false })
     },
-    CLUSTERS,
+    [panel.x + panel.width / 2, panel.y + panel.height / 2],
+  )
+  await expect(heading(page)).toHaveText('0 in map view of 4 matching')
+  await expect(page.getByText('No matching areas in this part of the map.')).toBeVisible()
+})
+
+test('the sort control reorders the list and lives in the URL', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await page.getByLabel('Sort').selectOption('vertical')
+  await expect(rows(page).first()).toHaveText(/^Chamonix Valley/)
+  await expect.poll(() => new URL(page.url()).searchParams.get('sort')).toBe('vertical')
+
+  await page.getByLabel('Sort').selectOption('snow')
+  await expect(rows(page).first()).toContainText('Snow 5/5')
+
+  await page.getByLabel('Sort').selectOption('name')
+  await expect(rows(page)).toHaveText([/^Arlberg East/, /^Arlberg West/, /^Chamonix/, /^Unnamed/])
+
+  await page.reload()
+  await expect(page.getByLabel('Sort')).toHaveValue('name')
+})
+
+const activeIds = (page: Page) =>
+  page.evaluate(
+    (layer) => window.__map.queryRenderedFeatures(undefined, { layers: [layer] }).map((f) => f.properties['id']),
+    ACTIVE,
   )
 
-  await clickLngLat(page, center)
+const hoverLngLat = async (page: Page, lngLat: [number, number]) => {
+  const point = await page.evaluate((c) => window.__map.project(c), lngLat)
+  const box = await page.locator('.map').boundingBox()
+  if (!box) throw new Error('map not visible')
+  await page.mouse.move(box.x + point.x, box.y + point.y)
+}
 
-  await expect.poll(() => page.evaluate(() => window.__map.getZoom())).toBeGreaterThan(zoomBefore)
-  await expect.poll(() => rendered(page, [PINS])).toBeGreaterThanOrEqual(2)
-  await expect.poll(() => rendered(page, [CLUSTERS])).toBe(0)
+test('hovering a row highlights its pin, and hovering a pin highlights its row', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  await row(page, /^Arlberg East/).hover()
+  await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
+
+  await page.mouse.move(1, 1)
+  await expect.poll(() => activeIds(page)).toEqual([])
+  await hoverLngLat(page, [10.2, 47.13])
+  await expect(row(page, /^Arlberg West/)).toHaveClass(/hover/)
+})
+
+test('non-matching areas stay as grey dots that ignore hover and click', async ({ page }) => {
+  await page.goto('/?good_for=expert')
+  await waitForMapIdle(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  await expect(heading(page)).toHaveText('1 in map view of 2 matching')
+  await expect.poll(() => rendered(page, [CONTEXT])).toBe(1)
+  await expect.poll(() => rendered(page, [PINS, DOTS])).toBe(1)
+
+  await hoverLngLat(page, [10.3, 47.1])
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect.poll(() => activeIds(page)).toEqual([])
+  await expect(page.getByRole('complementary', { name: 'Area details' })).toBeHidden()
+})
+
+test('rows select an area by mouse or keyboard', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  const card = page.getByRole('complementary', { name: 'Area details' })
+
+  await row(page, /^Arlberg East/).click()
+  await expect(card.getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
+  await expect.poll(() => activeIds(page)).toContain('arlberg-east')
+
+  await row(page, /^Arlberg West/).focus()
+  await page.keyboard.press('Enter')
+  await expect(card.getByRole('heading', { name: 'Arlberg West' })).toBeVisible()
+})
+
+test('All filters opens over the list; Escape and Show N areas close it', async ({ page }) => {
+  await page.goto('/')
+  const allFilters = page.getByRole('button', { name: /^All filters/ })
+  const dialog = page.getByRole('dialog', { name: 'All filters' })
+
+  await allFilters.click()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(allFilters).toBeFocused()
+
+  await allFilters.click()
+  await page.getByLabel('Expert').check()
+  await page.getByRole('button', { name: 'Show 2 areas' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(heading(page)).toContainText('of 2 matching')
+  await expect(allFilters).toContainText('1')
 })
 
 test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page }) => {
@@ -129,28 +254,27 @@ test('download link points at the data file', async ({ page }) => {
 })
 
 const openFilters = async (page: Page) => {
-  if (!(await page.locator('#filter-body').isVisible())) {
-    await page.getByRole('button', { name: /^Filters/ }).click()
-  }
+  await page.getByRole('button', { name: /^All filters/ }).click()
 }
 
-const matchCount = (page: Page) => page.getByTestId('match-count')
+// The All filters footer reports how many areas match.
+const matchCount = (page: Page) => page.getByRole('button', { name: /^Show \d+ areas?$/ })
 
-test('filters change the count and the URL, and reset restores', async ({ page }) => {
+test('filters change the count and the URL, and Clear all restores', async ({ page }) => {
   await page.goto('/')
-  await expect(matchCount(page)).toHaveText('4 of 4 areas')
   await openFilters(page)
+  await expect(matchCount(page)).toHaveText('Show 4 areas')
 
   await page.getByLabel('Expert').check()
-  await expect(matchCount(page)).toHaveText('2 of 4 areas')
+  await expect(matchCount(page)).toHaveText('Show 2 areas')
   await expect.poll(() => new URL(page.url()).searchParams.getAll('good_for')).toEqual(['expert'])
 
   await page.getByLabel('Austria').check()
-  await expect(matchCount(page)).toHaveText('1 of 4 areas')
+  await expect(matchCount(page)).toHaveText('Show 1 area')
   await expect.poll(() => new URL(page.url()).searchParams.getAll('country')).toEqual(['AT'])
 
-  await page.getByRole('button', { name: 'Reset' }).click()
-  await expect(matchCount(page)).toHaveText('4 of 4 areas')
+  await page.getByRole('button', { name: 'Clear all' }).click()
+  await expect(matchCount(page)).toHaveText('Show 4 areas')
   await expect.poll(() => new URL(page.url()).search).toBe('')
 })
 
@@ -167,14 +291,14 @@ test('range slider narrows the count, the URL and the selection text', async ({ 
   await min.focus()
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
   await expect(selection).toHaveText('≥ 3,000 m')
-  await expect(matchCount(page)).toHaveText('1 of 4 areas')
+  await expect(matchCount(page)).toHaveText('Show 1 area')
   await expect.poll(() => new URL(page.url()).searchParams.get('summit_min')).toBe('3000')
   expect(new URL(page.url()).searchParams.has('summit_max')).toBe(false)
 
   await max.focus()
   await page.keyboard.press('ArrowLeft')
   await expect(selection).toHaveText('3,000 – 3,800 m')
-  await expect(matchCount(page)).toHaveText('0 of 4 areas')
+  await expect(matchCount(page)).toHaveText('Show 0 areas')
   await expect.poll(() => new URL(page.url()).searchParams.get('summit_max')).toBe('3800')
 
   await min.focus()
@@ -182,11 +306,11 @@ test('range slider narrows the count, the URL and the selection text', async ({ 
   await max.focus()
   await page.keyboard.press('End')
   await expect(selection).toHaveText('Any')
-  await expect(matchCount(page)).toHaveText('4 of 4 areas')
+  await expect(matchCount(page)).toHaveText('Show 4 areas')
   await expect.poll(() => new URL(page.url()).search).toBe('')
 })
 
-test('range sliders clamp out-of-extent URL values for display only, and Reset restores them', async ({ page }) => {
+test('range sliders clamp out-of-extent URL values for display only, and Clear all restores them', async ({ page }) => {
   await page.goto('/?summit_min=100&base_max=100')
   await openFilters(page)
   const summitMin = slider(page, 'Minimum Summit elevation')
@@ -201,7 +325,7 @@ test('range sliders clamp out-of-extent URL values for display only, and Reset r
   await expect.poll(() => new URL(page.url()).searchParams.get('summit_max')).toBe('3800')
   expect(new URL(page.url()).searchParams.get('summit_min')).toBe('100')
 
-  await page.getByRole('button', { name: 'Reset' }).click()
+  await page.getByRole('button', { name: 'Clear all' }).click()
   await expect(summitMax).toHaveAttribute('aria-valuenow', '3900')
   await expect(selection).toHaveText('Any')
   await expect.poll(() => new URL(page.url()).search).toBe('')
@@ -211,13 +335,13 @@ test('glacier and snow filters narrow the count and the URL', async ({ page }) =
   await page.goto('/')
   await openFilters(page)
   await page.getByLabel('Glacier terrain').check()
-  await expect(matchCount(page)).toHaveText('1 of 4 areas')
+  await expect(matchCount(page)).toHaveText('Show 1 area')
   await expect.poll(() => new URL(page.url()).searchParams.get('glacier')).toBe('1')
 
   await page.getByLabel('Glacier terrain').uncheck()
   await slider(page, 'Minimum Snow reliability (1–5, estimate)').focus()
   await page.keyboard.press('End')
-  await expect(matchCount(page)).toHaveText('2 of 4 areas')
+  await expect(matchCount(page)).toHaveText('Show 2 areas')
   await expect.poll(() => new URL(page.url()).searchParams.get('snow_min')).toBe('5')
 })
 
@@ -227,22 +351,29 @@ test('filters are restored from the URL', async ({ page }) => {
   await expect(page.getByLabel('Expert')).toBeChecked()
   await expect(page.getByLabel('Austria')).toBeChecked()
   await expect(page.getByLabel('Beginner')).not.toBeChecked()
-  await expect(matchCount(page)).toHaveText('1 of 4 areas')
+  await expect(matchCount(page)).toHaveText('Show 1 area')
 })
 
 test('invalid URL params are ignored', async ({ page }) => {
   await page.goto('/?summit_min=abc&bogus=1&country=ZZ#map=x')
   await waitForMapIdle(page)
-  await expect(matchCount(page)).toHaveText('4 of 4 areas')
+  await expect(heading(page)).toContainText('of 4 matching')
 })
 
-test('map position is kept in the hash alongside the filter query', async ({ page }) => {
-  await page.goto('/?good_for=expert#map=6/46/8')
+test('filters and sort survive a map move, and the map view survives a filter change', async ({ page }) => {
+  await page.goto('/?good_for=expert&sort=name#map=6/46/8')
   await waitForMapIdle(page)
   expect(await page.evaluate(() => window.__map.getZoom())).toBeCloseTo(6, 0)
   await page.evaluate(() => window.__map.jumpTo({ center: [10, 47], zoom: 7 }))
   await expect.poll(() => new URL(page.url()).hash).toMatch(/^#map=7\//)
-  expect(new URL(page.url()).search).toBe('?good_for=expert')
+  expect(new URL(page.url()).search).toBe('?good_for=expert&sort=name')
+
+  const hash = new URL(page.url()).hash
+  await openFilters(page)
+  await page.getByLabel('Glacier terrain').check()
+  await expect.poll(() => new URL(page.url()).searchParams.get('glacier')).toBe('1')
+  expect(new URL(page.url()).hash).toBe(hash)
+  expect(new URL(page.url()).searchParams.get('sort')).toBe('name')
 })
 
 test('search finds a village by unaccented name, selects its area and flies there', async ({ page }) => {

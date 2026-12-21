@@ -159,7 +159,7 @@ export const matches = (p: AreaProperties, state: FilterState): boolean =>
     return selected.length === 0 || d.matches(selected, d.values(p))
   })
 
-export const visibleAreas = (features: AreaFeature[], state: FilterState): AreaFeature[] =>
+export const matchingAreas = (features: AreaFeature[], state: FilterState): AreaFeature[] =>
   features.filter((f) => matches(f.properties, state))
 
 export const toSearchParams = (state: FilterState): URLSearchParams => {
@@ -198,3 +198,11 @@ export const fromSearchParams = (params: URLSearchParams): FilterState => {
   }
   return state
 }
+
+export const activeFilterCount = (state: FilterState): number =>
+  RANGE_DEFS.reduce(
+    (n, d) => n + (state[d.key].min === null ? 0 : 1) + (state[d.key].max === null ? 0 : 1),
+    0,
+  ) +
+  (state.glacier ? 1 : 0) +
+  SET_DEFS.reduce((n, d) => n + state[d.key].length, 0)

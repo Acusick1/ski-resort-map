@@ -12,3 +12,12 @@ export const LEVEL_LABELS: Record<Level, string> = {
 
 export const km = (value: number): string =>
   `${value.toLocaleString('en', { maximumFractionDigits: 1 })} km`
+
+export const DIFFICULTIES = [
+  { key: 'green', label: 'Green', colour: '#2e9e4f' },
+  { key: 'blue', label: 'Blue', colour: '#2f7de1' },
+  { key: 'red', label: 'Red', colour: '#d6372b' },
+  { key: 'black', label: 'Black', colour: '#1b2430' },
+] as const
+
+export const count = (value: number): string => value.toLocaleString('en')
