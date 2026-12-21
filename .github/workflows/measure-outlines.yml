@@ -1,0 +1,45 @@
+# Temporary, for #20: measure outlines on real data. Removed before merge.
+name: Measure outlines
+
+on:
+  push:
+    branches: [issue-20-outlines]
+
+jobs:
+  measure:
+    name: Measure ${{ matrix.buffer }} m / ${{ matrix.simplify }} m
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { buffer: 200, simplify: 50 }
+          - { buffer: 150, simplify: 50 }
+          - { buffer: 300, simplify: 50 }
+          - { buffer: 200, simplify: 25 }
+          - { buffer: 200, simplify: 100 }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Download OpenSkiMap data
+        run: |
+          mkdir -p data/openskimap
+          for name in ski_areas runs lifts; do
+            curl --fail --silent --show-error --location --compressed --retry 3 \
+              --user-agent "ski-resort-map-pipeline (+https://github.com/Acusick1/ski-resort-map)" \
+              --output "data/openskimap/$name.geojson" \
+              "https://tiles.openskimap.org/geojson/$name.geojson"
+          done
+          # Outlines do not use glaciers; skip the Overpass download.
+          echo '{"type":"FeatureCollection","features":[]}' > data/openskimap/glaciers.geojson
+      - name: Build
+        working-directory: pipeline
+        run: |
+          sed -i -e 's/^min_glacier_outlines = .*/min_glacier_outlines = 0/' \
+            -e 's/^outline_buffer_m = .*/outline_buffer_m = ${{ matrix.buffer }}/' \
+            -e 's/^outline_simplify_m = .*/outline_simplify_m = ${{ matrix.simplify }}/' \
+            -e 's/^max_outlines_mb = .*/max_outlines_mb = 1000/' config.toml
+          /usr/bin/time -v uv run ski-pipeline build --input ../data/openskimap --output ../out/linked-areas.geojson 2>&1 | grep -E "linked|Maximum resident|Elapsed"
+      - name: Measure
+        working-directory: pipeline
+        run: uv run python ../.github/measure/measure_outlines.py ../out
