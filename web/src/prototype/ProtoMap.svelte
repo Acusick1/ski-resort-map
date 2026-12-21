@@ -8,6 +8,7 @@
   let {
     areas,
     matchIds,
+    labelIds,
     selectedId,
     hoverId,
     padding,
@@ -17,6 +18,7 @@
   }: {
     areas: ProtoArea[]
     matchIds: Set<string>
+    labelIds: Set<string>
     selectedId: string | null
     hoverId: string | null
     padding: { left: number; right: number; bottom: number; top: number }
@@ -28,10 +30,12 @@
   maplibregl.setWorkerUrl(new URL(workerUrl, document.baseURI).href)
 
   const ACCENT = '#1d5fd1'
-  const radius = (scale: number, extra = 0): maplibregl.ExpressionSpecification => [
+  const TIER: maplibregl.ExpressionSpecification = ['case', ['get', 'label'], 1, ['get', 'match'], 0.45, 0.3]
+  // Zoom must be the outermost expression, so the tier scale multiplies inside each zoom stop.
+  const radius = (extra = 0, tier: maplibregl.ExpressionSpecification | number = TIER): maplibregl.ExpressionSpecification => [
     'interpolate', ['linear'], ['zoom'],
-    4, ['interpolate', ['linear'], ['get', 'piste_km'], 5, 2 * scale + extra, 100, 5 * scale + extra, 500, 10 * scale + extra],
-    10, ['interpolate', ['linear'], ['get', 'piste_km'], 5, 6 * scale + extra, 100, 12 * scale + extra, 500, 22 * scale + extra],
+    4, ['+', extra, ['*', tier, ['interpolate', ['linear'], ['get', 'piste_km'], 5, 3, 100, 5, 500, 10]]],
+    10, ['+', extra, ['*', tier, ['interpolate', ['linear'], ['get', 'piste_km'], 5, 7, 100, 12, 500, 22]]],
   ]
 
   let container: HTMLDivElement
@@ -43,7 +47,7 @@
     features: areas.map((a) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [a.lng, a.lat] },
-      properties: { id: a.id, name: a.name ?? 'Unnamed', piste_km: a.piste_km, match: matchIds.has(a.id) },
+      properties: { id: a.id, name: a.name ?? 'Unnamed', piste_km: a.piste_km, match: matchIds.has(a.id), label: labelIds.has(a.id) },
     })),
   })
 
@@ -68,12 +72,14 @@
         id: 'pins',
         type: 'circle',
         source: 'pts',
-        layout: { 'circle-sort-key': ['+', ['case', ['get', 'match'], 1000, 0], ['get', 'piste_km']] },
+        layout: { 'circle-sort-key': ['+', ['case', ['get', 'label'], 2000, ['get', 'match'], 1000, 0], ['get', 'piste_km']] },
         paint: {
+          // Tier 1: labelled top matches (sized by piste km). Tier 2: other matches as small dots.
+          // Tier 3: non-matches as faint grey context.
           'circle-color': ['case', ['get', 'match'], ACCENT, '#9aa4ae'],
-          'circle-opacity': ['case', ['get', 'match'], 0.9, 0.35],
-          'circle-radius': radius(1),
-          'circle-stroke-width': ['case', ['get', 'match'], 1.5, 0],
+          'circle-opacity': ['case', ['get', 'label'], 1, ['get', 'match'], 0.75, 0.3],
+          'circle-radius': radius(),
+          'circle-stroke-width': ['case', ['get', 'label'], 2, 0],
           'circle-stroke-color': '#fff',
         },
       })
@@ -82,20 +88,21 @@
         type: 'circle',
         source: 'pts',
         filter: ['boolean', false],
-        paint: { 'circle-color': '#f08c00', 'circle-radius': radius(1, 3), 'circle-stroke-width': 3, 'circle-stroke-color': '#1b2430' },
+        paint: { 'circle-color': '#f08c00', 'circle-radius': radius(3, 1), 'circle-stroke-width': 3, 'circle-stroke-color': '#1b2430' },
       })
       m.addLayer({
         id: 'labels',
         type: 'symbol',
         source: 'pts',
-        // Below zoom 7 only big areas get a name, so labels don't carpet the Alps.
-        filter: ['all', ['get', 'match'], ['step', ['zoom'], ['>=', ['get', 'piste_km'], 60], 7, true]],
+        // Only the top matches in view get a name, like price-tag pins vs dots.
+        filter: ['get', 'label'],
         layout: {
           'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Bold'],
           'text-size': ['interpolate', ['linear'], ['get', 'piste_km'], 10, 11, 300, 14],
           'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
-          'text-radial-offset': 1,
+          'text-radial-offset': 1.1,
+          'text-allow-overlap': false,
           'text-max-width': 12,
           'symbol-sort-key': ['-', 0, ['get', 'piste_km']],
         },
@@ -114,13 +121,37 @@
         const [hit] = m.queryRenderedFeatures(e.point, { layers: ['pins'] })
         onselect(hit ? (hit.properties.id as string) : null)
       })
-      m.on('moveend', () => onbounds(m.getBounds()))
-      onbounds(m.getBounds())
+      m.on('moveend', emitBounds)
+      emitBounds()
       ready = true
     })
     map = m
     return () => m.remove()
   })
+
+  // "In map view" means the part of the map not hidden behind the panel or sheet.
+  function emitBounds(): void {
+    if (!map) return
+    const { width, height } = map.getCanvas().getBoundingClientRect()
+    const sw = map.unproject([padding.left, height - padding.bottom])
+    const ne = map.unproject([width - padding.right, padding.top])
+    onbounds(new maplibregl.LngLatBounds(sw, ne))
+  }
+
+  $effect(() => {
+    void padding.bottom
+    if (ready) emitBounds()
+  })
+
+  // Remember the camera before opening an area so "Back to results" returns to the same list.
+  let saved: { center: maplibregl.LngLat; zoom: number } | null = null
+  export function saveView(): void {
+    if (map) saved = { center: map.getCenter(), zoom: map.getZoom() }
+  }
+  export function restoreView(): void {
+    if (map && saved) map.easeTo({ ...saved, duration: 700 })
+    saved = null
+  }
 
   export function focus(a: ProtoArea): void {
     if (!map) return

@@ -79,39 +79,42 @@ export const STOPS = {
 
 export type Level = 'beginner' | 'intermediate' | 'expert'
 
+// null = no bound. Values are real numbers so the min/max boxes can take anything.
+export type Bound = number | null
 export type ProtoFilters = {
   altitude: number
-  high: number // index into STOPS.high (minimum km above altitude)
-  piste: [number, number] // indices into STOPS.piste
-  vertical: [number, number]
-  snow: number // index into STOPS.snow (minimum)
+  high: Bound // minimum km of piste above altitude
+  piste: [Bound, Bound]
+  vertical: [Bound, Bound]
+  snow: Bound // minimum 1–5
   glacier: boolean
   levels: Level[]
 }
 
 export const emptyProtoFilters = (): ProtoFilters => ({
   altitude: 2000,
-  high: 0,
-  piste: [0, STOPS.piste.length - 1],
-  vertical: [0, STOPS.vertical.length - 1],
-  snow: 0,
+  high: null,
+  piste: [null, null],
+  vertical: [null, null],
+  snow: null,
   glacier: false,
   levels: [],
 })
 
-const inRange = (v: number | null, stops: number[], [lo, hi]: [number, number]): boolean => {
-  if (lo === 0 && hi === stops.length - 1) return true
-  if (v === null) return false
-  return v >= stops[lo] && (hi === stops.length - 1 || v <= stops[hi])
-}
+const inRange = (v: number | null, [lo, hi]: [Bound, Bound]): boolean =>
+  (lo === null || (v !== null && v >= lo)) && (hi === null || (v !== null && v <= hi))
 
 export const matchesProto = (a: ProtoArea, f: ProtoFilters): boolean =>
-  (f.high === 0 || kmAbove(a, f.altitude) >= STOPS.high[f.high]) &&
-  inRange(a.piste_km, STOPS.piste, f.piste) &&
-  inRange(a.vertical_m, STOPS.vertical, f.vertical) &&
-  (f.snow === 0 || (a.snow?.value ?? 0) >= STOPS.snow[f.snow]) &&
+  (f.high === null || kmAbove(a, f.altitude) >= f.high) &&
+  inRange(a.piste_km, f.piste) &&
+  inRange(a.vertical_m, f.vertical) &&
+  (f.snow === null || (a.snow?.value ?? 0) >= f.snow) &&
   (!f.glacier || a.glacier) &&
   f.levels.every((l) => a.good_for.includes(l))
+
+export const activeCount = (f: ProtoFilters): number =>
+  [f.high, f.piste[0], f.piste[1], f.vertical[0], f.vertical[1], f.snow].filter((x) => x !== null).length +
+  (f.glacier ? 1 : 0) + f.levels.length
 
 // Count of areas falling in each gap between consecutive stops.
 export const histogram = (values: (number | null)[], stops: number[]): number[] => {
@@ -136,3 +139,19 @@ export const SORTS: { key: SortKey; label: string }[] = [
 ]
 
 export const fmt = (n: number): string => n.toLocaleString('en', { maximumFractionDigits: 0 })
+
+const sortValue = (a: ProtoArea, sort: SortKey, altitude: number): number | string => {
+  switch (sort) {
+    case 'piste': return a.piste_km
+    case 'vertical': return a.vertical_m ?? 0
+    case 'high': return kmAbove(a, altitude)
+    case 'snow': return a.snow?.value ?? 0
+    case 'name': return a.name ?? 'zzz'
+  }
+}
+
+export const sortAreas = (areas: ProtoArea[], sort: SortKey, altitude: number): ProtoArea[] =>
+  [...areas].sort((a, b) => {
+    const va = sortValue(a, sort, altitude), vb = sortValue(b, sort, altitude)
+    return typeof va === 'string' ? va.localeCompare(vb as string) : (vb as number) - (va as number)
+  })

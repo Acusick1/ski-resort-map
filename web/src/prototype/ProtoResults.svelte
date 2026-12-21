@@ -1,7 +1,7 @@
 <script lang="ts">
   // PROTOTYPE — ranked list of matching areas in the current map view.
   import { countryName } from '../lib/format'
-  import { fmt, kmAbove, SORTS, type ProtoArea, type SortKey } from './protoData'
+  import { fmt, kmAbove, sortAreas, SORTS, type ProtoArea, type SortKey } from './protoData'
 
   let {
     areas,
@@ -9,6 +9,7 @@
     altitude,
     sort = $bindable(),
     hoverId,
+    showCount = true,
     onhover,
     onselect,
   }: {
@@ -17,32 +18,19 @@
     altitude: number
     sort: SortKey
     hoverId: string | null
+    showCount?: boolean
     onhover: (id: string | null) => void
     onselect: (a: ProtoArea) => void
   } = $props()
 
-  const value = (a: ProtoArea): number | string => {
-    switch (sort) {
-      case 'piste': return a.piste_km
-      case 'vertical': return a.vertical_m ?? 0
-      case 'high': return kmAbove(a, altitude)
-      case 'snow': return a.snow?.value ?? 0
-      case 'name': return a.name ?? 'zzz'
-    }
-  }
-  const sorted = $derived(
-    [...areas].sort((a, b) => {
-      const va = value(a), vb = value(b)
-      return typeof va === 'string' ? va.localeCompare(vb as string) : (vb as number) - (va as number)
-    }),
-  )
+  const sorted = $derived(sortAreas(areas, sort, altitude))
   const shown = $derived(sorted.slice(0, 100))
   const extra = (a: ProtoArea): string | null =>
     sort === 'high' ? `${fmt(kmAbove(a, altitude))} km > ${fmt(altitude)} m` : sort === 'snow' ? `Snow ${a.snow?.value ?? '–'}/5` : null
 </script>
 
 <div class="head">
-  <span><strong>{areas.length}</strong> in view · {total} match</span>
+  <span>{#if showCount}<strong>{areas.length}</strong> in map view <span class="of">of {total} matching</span>{/if}</span>
   <label>Sort <select bind:value={sort}>{#each SORTS as s (s.key)}<option value={s.key}>{s.label}</option>{/each}</select></label>
 </div>
 
@@ -74,7 +62,9 @@
 {#if sorted.length > shown.length}<p class="empty">Showing top 100 of {sorted.length}. Zoom in to narrow.</p>{/if}
 
 <style>
-  .head { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; font-size: 0.82rem; color: #5b6673; }
+  .of { color: #8792a0; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 16px; font-size: 0.82rem; color: #5b6673; }
+  .head label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
   select { font: inherit; padding: 2px 4px; border-radius: 6px; border: 1px solid #c8ced5; }
   .list { list-style: none; margin: 0; padding: 0 8px 12px; }
   .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; width: 100%; text-align: left; font: inherit; padding: 10px 8px; border: 0; border-radius: 8px; background: none; cursor: pointer; }

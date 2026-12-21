@@ -20,7 +20,7 @@
 </script>
 
 <div class="card">
-  <button type="button" class="back" onclick={onback}>← Results</button>
+  <div class="top"><button type="button" class="back" onclick={onback}>← Back to results</button><button type="button" class="x" aria-label="Close" onclick={onback}>×</button></div>
   <h2>{area.name ?? 'Unnamed ski area'}</h2>
   <p class="sub">{area.countries.map(countryName).join(' / ')}</p>
   <div class="badges">
@@ -57,6 +57,8 @@
 
 <style>
   .card { padding: 8px 16px 20px; }
+  .top { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: #fff; padding: 4px 0; z-index: 1; }
+  .x { width: 32px; height: 32px; border-radius: 50%; border: 0; background: #f3f5f7; font-size: 1.2rem; cursor: pointer; }
   .back { font: inherit; font-size: 0.85rem; border: 0; background: none; color: #1d5fd1; cursor: pointer; padding: 4px 0; }
   h2 { margin: 6px 0 0; font-size: 1.25rem; }
   .sub { margin: 2px 0 8px; color: #5b6673; font-size: 0.85rem; }

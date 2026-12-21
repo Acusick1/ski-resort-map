@@ -5,6 +5,6 @@ import App from './App.svelte'
 // PROTOTYPE — remove with src/prototype/ once a layout is chosen.
 import PrototypeApp from './prototype/PrototypeApp.svelte'
 
-const prototype = import.meta.env.DEV && new URLSearchParams(location.search).has('variant')
+const prototype = import.meta.env.DEV && ['prototype', 'variant'].some((k) => new URLSearchParams(location.search).has(k))
 
 mount(prototype ? PrototypeApp : App, { target: document.getElementById('app')! })
