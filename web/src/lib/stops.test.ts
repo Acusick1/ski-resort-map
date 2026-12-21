@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { boundAt, boundFromBox, handlePositions, histogram, niceStops, rangeLabel } from './stops'
+import {
+  binSelected,
+  boundAt,
+  boundFromBox,
+  handlePositions,
+  histogram,
+  niceStops,
+  rangeLabel,
+} from './stops'
 
 describe('niceStops', () => {
   it('steps non-linearly from 0 to a nice value at or above the largest', () => {
@@ -47,6 +55,27 @@ describe('handlePositions', () => {
     expect(handlePositions({ min: 900, max: null }, stops)).toEqual([3, 4])
     expect(handlePositions({ min: -5, max: 2 }, stops)).toEqual([0, 1])
     expect(handlePositions({ min: null, max: 900 }, stops)).toEqual([0, 4])
+  })
+})
+
+describe('binSelected', () => {
+  const stops = [0, 5, 10, 20]
+  const on = (min: number | null, max: number | null) =>
+    [0, 1, 2].filter((i) => binSelected(i, { min, max }, stops))
+
+  it('highlights every gap without bounds', () => {
+    expect(on(null, null)).toEqual([0, 1, 2])
+  })
+
+  it('highlights the gaps from a bound on a stop', () => {
+    expect(on(5, null)).toEqual([1, 2])
+    expect(on(null, 10)).toEqual([0, 1])
+  })
+
+  it('leaves out the gaps below a minimum between stops', () => {
+    expect(on(0.5, null)).toEqual([0, 1, 2])
+    expect(on(7, 12)).toEqual([1, 2])
+    expect(on(20, null)).toEqual([2])
   })
 })
 

@@ -1,5 +1,6 @@
 // Slider tracks step through "nice" stops so skewed data still spreads along them.
 import type { Range } from './filters'
+import { num } from './format'
 
 const MANTISSAS = [1, 1.5, 2, 3, 5, 7.5]
 
@@ -61,13 +62,27 @@ export const boundFromBox = (raw: string): number | null => {
   return Number.isFinite(n) ? n : null
 }
 
-const fmt = (n: number): string => n.toLocaleString('en', { maximumFractionDigits: 1 })
+// Whether gap `i` holds any value inside the bounds; the last gap includes its upper stop.
+export const binSelected = (i: number, { min, max }: Range, stops: number[]): boolean => {
+  const upper = stops[i + 1]
+  const last = i === stops.length - 2
+  return (min === null || (last ? upper >= min : upper > min)) && (max === null || stops[i] < max)
+}
+
+// The data's extent in whole units, rounded outwards.
+export const dataExtent = (values: (number | null)[]): { min: number; max: number } => {
+  const known = values.filter((v): v is number => v !== null)
+  return known.length
+    ? { min: Math.floor(Math.min(...known)), max: Math.ceil(Math.max(...known)) }
+    : { min: 0, max: 0 }
+}
+
+export const withUnit = (text: string, unit: string): string => (unit ? `${text} ${unit}` : text)
 
 // The selection as values: an open end shows the data's own extreme.
 export const rangeLabel = ({ min, max }: Range, values: (number | null)[], unit: string): string => {
-  const known = values.filter((v): v is number => v !== null)
-  const lo = min ?? (known.length ? Math.floor(Math.min(...known)) : 0)
-  const hi = max ?? (known.length ? Math.ceil(Math.max(...known)) : 0)
-  const text = lo === hi ? fmt(lo) : `${fmt(lo)}–${fmt(hi)}`
-  return unit ? `${text} ${unit}` : text
+  const extent = dataExtent(values)
+  const lo = min ?? extent.min
+  const hi = max ?? extent.max
+  return withUnit(lo === hi ? num(lo) : `${num(lo)}–${num(hi)}`, unit)
 }

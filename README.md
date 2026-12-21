@@ -65,7 +65,7 @@ mkdir -p public/data
 cp e2e/fixtures/linked-areas.geojson e2e/fixtures/outlines.geojson public/data/
 ```
 
-`npm test` runs the Vitest unit tests of the filter-state module in [`web/src/lib/filters.ts`](web/src/lib/filters.ts), the name search in [`web/src/lib/search.ts`](web/src/lib/search.ts), the list's viewport scoping, sorting and label tier in [`web/src/lib/results.ts`](web/src/lib/results.ts), and the slider stops and histogram in [`web/src/lib/stops.ts`](web/src/lib/stops.ts), and the query-string encoding in [`web/src/lib/url.ts`](web/src/lib/url.ts). `test:e2e` builds the site with fixture data from `web/e2e/fixtures/` and runs the Playwright smoke test against it, with map tiles stubbed. Install its browser once with `npx playwright install chromium`.
+`npm test` runs the Vitest unit tests of the filter-state module in [`web/src/lib/filters.ts`](web/src/lib/filters.ts), the name search in [`web/src/lib/search.ts`](web/src/lib/search.ts), the list's viewport scoping, sorting and label tier in [`web/src/lib/results.ts`](web/src/lib/results.ts), the slider stops and histogram in [`web/src/lib/stops.ts`](web/src/lib/stops.ts), and the query-string encoding in [`web/src/lib/url.ts`](web/src/lib/url.ts). `test:e2e` builds the site with fixture data from `web/e2e/fixtures/` and runs the Playwright smoke test against it, with map tiles stubbed. Install its browser once with `npx playwright install chromium`.
 
 ### Pre-commit hooks
 

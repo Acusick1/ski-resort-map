@@ -357,6 +357,7 @@ test('a range slider steps through stops and always shows values', async ({ page
   await expect(selection).toHaveText('100–150 km')
   await expect(matchCount(page)).toHaveText('Show 1 area')
   await expect.poll(() => new URL(page.url()).searchParams.get('piste_km_max')).toBe('150')
+  await expect(group.locator('.bar.on')).toHaveCount(1)
 
   await min.focus()
   await page.keyboard.press('Home')
@@ -420,6 +421,7 @@ test('a quick filter opens a popover with a live count; Escape and Done close it
 
   await chip.click()
   await expect(popover).toBeVisible()
+  await expect(popover).toBeFocused()
   await expect(popover.getByTestId('quick-count')).toHaveText('2 in view · 4 matching')
   await expect(slider(page, 'Minimum Piste length')).toHaveCount(0)
   await pill(page, 'Expert').click()
@@ -434,6 +436,11 @@ test('a quick filter opens a popover with a live count; Escape and Done close it
   await page.getByRole('button', { name: 'Size' }).click()
   await expect(page.getByRole('dialog', { name: 'Size filter' })).toBeVisible()
   await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByRole('dialog', { name: 'Size filter' })).toBeHidden()
+
+  await page.getByRole('button', { name: 'Size' }).click()
+  // Outside the popover: the search box sits above the chips.
+  await page.getByRole('searchbox', { name: 'Search areas and villages' }).click()
   await expect(page.getByRole('dialog', { name: 'Size filter' })).toBeHidden()
 })
 

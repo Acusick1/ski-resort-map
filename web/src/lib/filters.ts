@@ -1,4 +1,4 @@
-import { countryName, LEVEL_LABELS } from './format'
+import { countryName, LEVEL_LABELS, num } from './format'
 import { LEVELS, type AreaFeature, type AreaProperties, type Level } from './types'
 
 export type Range = { min: number | null; max: number | null }
@@ -29,6 +29,8 @@ type RangeDef = {
   unit: string
   param: string
   value: (p: AreaProperties) => number | null
+  // Its applied-filter chip: a short name, the group it belongs to and text after the values.
+  chip: { name: string; group: FilterGroup; suffix: string }
 }
 type SetDef = {
   key: SetKey
@@ -46,6 +48,7 @@ export const RANGE_DEFS: Record<RangeKey, RangeDef> = {
     unit: 'km',
     param: 'piste_km',
     value: (p) => p.piste_km,
+    chip: { name: 'Pistes', group: 'size', suffix: ' km' },
   },
   vertical: {
     key: 'vertical',
@@ -53,6 +56,7 @@ export const RANGE_DEFS: Record<RangeKey, RangeDef> = {
     unit: 'm',
     param: 'vertical',
     value: (p) => p.vertical_m,
+    chip: { name: 'Vertical', group: 'size', suffix: ' m' },
   },
   snow: {
     key: 'snow',
@@ -60,6 +64,7 @@ export const RANGE_DEFS: Record<RangeKey, RangeDef> = {
     unit: '',
     param: 'snow',
     value: (p) => p.snow?.value ?? null,
+    chip: { name: 'Snow', group: 'snow', suffix: '/5' },
   },
 }
 const RANGES = Object.values(RANGE_DEFS)
@@ -174,21 +179,14 @@ export const fromSearchParams = (params: URLSearchParams): FilterState => {
   return state
 }
 
-export const num = (n: number): string => n.toLocaleString('en', { maximumFractionDigits: 1 })
-
-const withUnit = (text: string, unit: string): string => (unit ? `${text} ${unit}` : text)
-
-const rangeText = ({ min, max }: Range, unit: string): string =>
-  withUnit(
-    min !== null && max !== null
-      ? min === max
-        ? num(min)
-        : `${num(min)}–${num(max)}`
-      : min !== null
-        ? `≥ ${num(min)}`
-        : `≤ ${num(max as number)}`,
-    unit,
-  )
+const rangeText = ({ min, max }: Range): string =>
+  min !== null && max !== null
+    ? min === max
+      ? num(min)
+      : `${num(min)}–${num(max)}`
+    : min !== null
+      ? `≥ ${num(min)}`
+      : `≤ ${num(max as number)}`
 
 export type FilterGroup = 'altitude' | 'size' | 'level' | 'snow' | 'country'
 
@@ -198,12 +196,6 @@ export type AppliedFilter = {
   label: string
   remove: (state: FilterState) => void
 }
-
-const RANGE_CHIPS: { key: RangeKey; name: string; group: FilterGroup; unit: string }[] = [
-  { key: 'pisteKm', name: 'Pistes', group: 'size', unit: 'km' },
-  { key: 'vertical', name: 'Vertical', group: 'size', unit: 'm' },
-  { key: 'snow', name: 'Snow', group: 'snow', unit: '' },
-]
 
 // One removable entry per active filter, in the order the groups appear.
 export const appliedFilters = (state: FilterState): AppliedFilter[] => {
@@ -216,14 +208,13 @@ export const appliedFilters = (state: FilterState): AppliedFilter[] => {
       remove: (s) => (s.kmAbove = null),
     })
   }
-  for (const { key, name, group, unit } of RANGE_CHIPS) {
+  for (const { key, chip } of RANGES) {
     const range = state[key]
     if (range.min === null && range.max === null) continue
-    const text = rangeText(range, unit)
     applied.push({
       key,
-      group,
-      label: key === 'snow' ? `${name} ${text}/5` : `${name} ${text}`,
+      group: chip.group,
+      label: `${chip.name} ${rangeText(range)}${chip.suffix}`,
       remove: (s) => (s[key] = { min: null, max: null }),
     })
   }
@@ -251,5 +242,5 @@ export const appliedFilters = (state: FilterState): AppliedFilter[] => {
 
 export const activeFilterCount = (state: FilterState): number => appliedFilters(state).length
 
-export const groupActive = (state: FilterState, group: FilterGroup): boolean =>
-  appliedFilters(state).some((f) => f.group === group)
+export const activeGroups = (state: FilterState): Set<FilterGroup> =>
+  new Set(appliedFilters(state).map((f) => f.group))

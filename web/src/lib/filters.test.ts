@@ -5,7 +5,7 @@ import {
   countryOptions,
   emptyFilters,
   fromSearchParams,
-  groupActive,
+  activeGroups,
   kmAbove,
   matchingAreas,
   toSearchParams,
@@ -290,9 +290,8 @@ describe('appliedFilters', () => {
 
   it('marks the groups with an active filter', () => {
     const s = withState({ vertical: { min: null, max: 900 } })
-    expect(groupActive(s, 'size')).toBe(true)
-    expect(groupActive(s, 'altitude')).toBe(false)
-    expect(groupActive(s, 'level')).toBe(false)
-    expect(groupActive(withState({ altitude: 3000 }), 'altitude')).toBe(false)
+    expect([...activeGroups(s)]).toEqual(['size'])
+    expect([...activeGroups(state)]).toEqual(['altitude', 'size', 'snow', 'level', 'country'])
+    expect(activeGroups(withState({ altitude: 3000 })).size).toBe(0)
   })
 })

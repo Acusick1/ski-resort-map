@@ -2,7 +2,7 @@
   // Quick-filter chips that each open one group in a popover, then All filters.
   import { tick } from 'svelte'
   import FilterGroups from './FilterGroups.svelte'
-  import { activeFilterCount, groupActive, type FilterGroup, type FilterState } from './filters'
+  import { activeFilterCount, activeGroups, type FilterGroup, type FilterState } from './filters'
   import { count } from './format'
   import type { AreaFeature } from './types'
 
@@ -34,8 +34,17 @@
 
   let open = $state<FilterGroup | null>(null)
   const chips: Partial<Record<FilterGroup, HTMLButtonElement>> = {}
+  let popover = $state<HTMLElement>()
+  let bar = $state<HTMLElement>()
   const active = $derived(activeFilterCount(filters))
+  const groups = $derived(activeGroups(filters))
   const openLabel = $derived(QUICK.find((q) => q.group === open)?.label)
+
+  const toggle = async (group: FilterGroup): Promise<void> => {
+    open = open === group ? null : group
+    await tick()
+    popover?.focus()
+  }
 
   const close = async (): Promise<void> => {
     const group = open
@@ -43,52 +52,68 @@
     await tick()
     if (group) chips[group]?.focus()
   }
+
+  // A click outside the chips and the popover closes it, leaving focus where the click put it.
+  const closeOnOutside = (e: PointerEvent): void => {
+    const target = e.target as Node
+    if (open && !popover?.contains(target) && !bar?.contains(target)) open = null
+  }
 </script>
 
 <svelte:window
   onkeydown={(e) => {
     if (e.key === 'Escape' && open && !allFiltersOpen) void close()
   }}
+  onpointerdown={closeOnOutside}
 />
 
-<div class="quick" role="toolbar" aria-label="Filters">
-  {#each QUICK as { group, label } (group)}
+<div class="anchor">
+  <div class="quick" role="toolbar" aria-label="Filters" bind:this={bar}>
+    {#each QUICK as { group, label } (group)}
+      <button
+        type="button"
+        class={['chip', { active: groups.has(group), open: open === group }]}
+        bind:this={chips[group]}
+        aria-expanded={open === group}
+        aria-controls="quick-filter"
+        onclick={() => toggle(group)}
+      >
+        {label} <span class="caret" aria-hidden="true">▾</span>
+      </button>
+    {/each}
     <button
       type="button"
-      class={['chip', { active: groupActive(filters, group), open: open === group }]}
-      bind:this={chips[group]}
-      aria-expanded={open === group}
-      aria-controls="quick-filter"
-      onclick={() => (open = open === group ? null : group)}
+      class={['chip', 'all', { active: active > 0 }]}
+      bind:this={allFiltersButton}
+      aria-expanded={allFiltersOpen}
+      aria-controls="all-filters"
+      onclick={() => {
+        open = null
+        onallfilters()
+      }}
     >
-      {label} <span class="caret" aria-hidden="true">▾</span>
+      All filters
+      {#if active > 0}<span class="badge" aria-label="{active} active">{active}</span>{/if}
     </button>
-  {/each}
-  <button
-    type="button"
-    class={['chip', 'all', { active: active > 0 }]}
-    bind:this={allFiltersButton}
-    aria-expanded={allFiltersOpen}
-    aria-controls="all-filters"
-    onclick={() => {
-      open = null
-      onallfilters()
-    }}
-  >
-    All filters
-    {#if active > 0}<span class="badge" aria-label="{active} active">{active}</span>{/if}
-  </button>
-</div>
-
-{#if open}
-  <div id="quick-filter" class="popover" role="dialog" aria-label="{openLabel} filter">
-    <FilterGroups bind:filters {features} {countryCodes} only={open} />
-    <div class="foot">
-      <span data-testid="quick-count">{count(inView)} in view · {count(matching)} matching</span>
-      <button type="button" class="done" onclick={close}>Done</button>
-    </div>
   </div>
-{/if}
+
+  {#if open}
+    <div
+      id="quick-filter"
+      class="popover"
+      role="dialog"
+      aria-label="{openLabel} filter"
+      tabindex="-1"
+      bind:this={popover}
+    >
+      <FilterGroups bind:filters {features} {countryCodes} only={open} />
+      <div class="foot">
+        <span data-testid="quick-count">{count(inView)} in view · {count(matching)} matching</span>
+        <button type="button" class="done" onclick={close}>Done</button>
+      </div>
+    </div>
+  {/if}
+</div>
 
 <style>
   .quick {
@@ -145,10 +170,19 @@
     text-align: center;
   }
 
-  .popover {
+  .anchor {
     position: relative;
+  }
+
+  /* Floats over the applied chips and the list rather than pushing them down. */
+  .popover {
+    position: absolute;
+    top: 100%;
+    right: 12px;
+    left: 12px;
     z-index: 4;
-    margin: 0 12px 8px;
+    max-height: 60vh;
+    overflow-y: auto;
     border: 1px solid #e6e9ed;
     border-radius: 10px;
     background: #fff;

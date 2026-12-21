@@ -1,7 +1,17 @@
 <script lang="ts">
   // A histogram over non-linear stops, one or two handles, and Min/Max boxes that take any value.
   import type { Range } from './filters'
-  import { boundAt, boundFromBox, handlePositions, histogram, rangeLabel } from './stops'
+  import { num } from './format'
+  import {
+    binSelected,
+    boundAt,
+    boundFromBox,
+    dataExtent,
+    handlePositions,
+    histogram,
+    rangeLabel,
+    withUnit,
+  } from './stops'
 
   let {
     label,
@@ -30,14 +40,7 @@
   const lo = $derived(positions[0])
   const hi = $derived(single ? last : positions[1])
   const summary = $derived(rangeLabel(range, values, unit))
-  const known = $derived(values.filter((v): v is number => v !== null))
-  const dataMin = $derived(known.length ? Math.floor(Math.min(...known)) : 0)
-  const dataMax = $derived(known.length ? Math.ceil(Math.max(...known)) : 0)
-
-  const stopText = (i: number): string => {
-    const text = stops[i].toLocaleString('en', { maximumFractionDigits: 1 })
-    return unit ? `${text} ${unit}` : text
-  }
+  const extent = $derived(dataExtent(values))
 
   const setMin = (i: number): void => {
     min = boundAt('min', Math.min(i, single ? last - 1 : hi - 1), stops)
@@ -55,7 +58,7 @@
   <div class="bars" aria-hidden="true">
     {#each bins as n, i (i)}
       <div
-        class={['bar', { on: i >= lo && i < hi }]}
+        class={['bar', { on: binSelected(i, range, stops) }]}
         style:height="{Math.max(6, (Math.sqrt(n) / Math.sqrt(peak)) * 100)}%"
       ></div>
     {/each}
@@ -68,7 +71,7 @@
       step="1"
       value={lo}
       aria-label="Minimum {label}"
-      aria-valuetext={lo === 0 ? 'No minimum' : stopText(lo)}
+      aria-valuetext={min === null ? 'No minimum' : withUnit(num(min), unit)}
       oninput={(e) => setMin(+e.currentTarget.value)}
     />
     {#if !single}
@@ -79,7 +82,7 @@
         step="1"
         value={hi}
         aria-label="Maximum {label}"
-        aria-valuetext={hi === last ? 'No maximum' : stopText(hi)}
+        aria-valuetext={max === null || max === undefined ? 'No maximum' : withUnit(num(max), unit)}
         oninput={(e) => setMax(+e.currentTarget.value)}
       />
     {/if}
@@ -91,7 +94,7 @@
         type="number"
         inputmode="decimal"
         value={min ?? ''}
-        placeholder={String(dataMin)}
+        placeholder={String(extent.min)}
         onchange={(e) => (min = boundFromBox(e.currentTarget.value))}
       />
       {#if unit}<span>{unit}</span>{/if}
@@ -103,7 +106,7 @@
           type="number"
           inputmode="decimal"
           value={max ?? ''}
-          placeholder={String(dataMax)}
+          placeholder={String(extent.max)}
           onchange={(e) => (max = boundFromBox(e.currentTarget.value))}
         />
         {#if unit}<span>{unit}</span>{/if}

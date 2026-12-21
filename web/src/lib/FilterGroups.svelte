@@ -65,7 +65,7 @@
       {#if !only}<h3 id="group-size">Size</h3>{/if}
       <RangeFilter
         label={RANGE_DEFS.pisteKm.label}
-        unit="km"
+        unit={RANGE_DEFS.pisteKm.unit}
         stops={pisteStops}
         values={piste}
         bind:min={filters.pisteKm.min}
@@ -73,7 +73,7 @@
       />
       <RangeFilter
         label={RANGE_DEFS.vertical.label}
-        unit="m"
+        unit={RANGE_DEFS.vertical.unit}
         stops={verticalStops}
         values={vertical}
         bind:min={filters.vertical.min}
@@ -105,7 +105,7 @@
       {#if !only}<h3 id="group-snow">Snow</h3>{/if}
       <RangeFilter
         label={RANGE_DEFS.snow.label}
-        unit=""
+        unit={RANGE_DEFS.snow.unit}
         stops={SNOW_STOPS}
         values={snow}
         bind:min={filters.snow.min}
