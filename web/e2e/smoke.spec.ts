@@ -641,7 +641,8 @@ test('a stale area id reached through history is dropped silently', async ({ pag
   await page.goto('/?sort=name')
   await waitForMapIdle(page)
   await page.evaluate(() => {
-    history.pushState(null, '', '/?sort=name&area=gone-since-the-rebuild')
+    // An entry from before the sort was set, so dropping the id must also bring its query up to date.
+    history.pushState(null, '', '/?area=gone-since-the-rebuild')
     history.pushState(null, '', '/?sort=name')
   })
   await page.goBack()

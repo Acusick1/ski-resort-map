@@ -33,7 +33,7 @@
   let allFiltersButton = $state<HTMLButtonElement>()
   let allFiltersHeading = $state<HTMLHeadingElement>()
   let detail = $state<AreaDetail>()
-  let outlines = $state<OutlineCollection | null>(null)
+  let outlines = $state.raw<OutlineCollection | null>(null)
   // The map view and the focused control from before the card opened, to restore on close.
   let returnView: View | null = null
   let opener: Element | null = null
@@ -130,6 +130,7 @@
     // A stale id is dropped silently, as on load. The entry isn't one this card opened, so its view stays.
     dropArea()
     if (selectedId !== null) void finishClose(false)
+    else writeQuery({ filters, sort })
   }
 
   const openAllFilters = async (): Promise<void> => {
