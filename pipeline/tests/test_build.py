@@ -2,6 +2,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
 import pytest
 from helpers import (
     KM_PER_DEG_LAT,
@@ -21,6 +22,7 @@ from helpers import (
 from ski_pipeline import cli
 from ski_pipeline.build import BuildError, build
 from ski_pipeline.config import SNOW_RATINGS, load_config, load_overrides
+from ski_pipeline.geo import band_km, line_km
 from ski_pipeline.snow import ElevationSnowReliability, SnowMetric
 
 MakeConfig = Callable[..., Path]
@@ -335,6 +337,7 @@ class TestOutput:
             "vertical_m": None,
             "piste_km": pytest.approx(18.0, abs=0.2),
             "piste_km_by_difficulty": {"green": 0.0, "blue": 0.0, "red": 0.0, "black": 0.0},
+            "piste_km_by_band": {},
             "freeride_km": 0.0,
             "good_for": [],
             "snow": None,
@@ -1000,3 +1003,131 @@ class TestSnowSourceSeam:
         bad.write_text(text)
         with pytest.raises(ValueError, match=str(SNOW_RATINGS - 1)):
             load_config(bad)
+
+
+def bands(feature: Json) -> dict[str, float]:
+    value = props(feature)["piste_km_by_band"]
+    assert isinstance(value, dict)
+    return value
+
+
+class TestAltitudeBands:
+    # meridian(12, z0=...) drops 100 m per 3 km segment, so its segment means sit 50 m below
+    # each vertex: from z0=2000 they are 1950, 1850, 1750 and 1650.
+
+    def test_run_crossing_a_band_boundary_splits_its_km(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], meridian(12, z0=2000))]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert bands(feature) == {
+            "1500": pytest.approx(3.0, abs=0.1),
+            "1750": pytest.approx(9.0, abs=0.1),
+        }
+
+    def test_band_width_comes_from_config(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], meridian(12, z0=2000))]
+        (feature,) = emit(dataset, tmp_path, make_config(altitude_band_m=500))
+        assert bands(feature) == {"1500": pytest.approx(12.0, abs=0.1)}
+
+    @pytest.mark.parametrize(
+        ("difficulty", "grooming"), [("freeride", None), ("advanced", "backcountry")]
+    )
+    def test_freeride_runs_ski_routes_and_lifts_do_not_count(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        difficulty: str,
+        grooming: str | None,
+    ) -> None:
+        piste = meridian(12, z0=2000)
+        top = end_lat(piste)
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [
+            run("piste", ["a"], piste),
+            run(
+                "route",
+                ["a"],
+                meridian(4, lat0=top, z0=4000),
+                difficulty=difficulty,
+                grooming=grooming,
+            ),
+        ]
+        dataset.lifts = [lift("l", ["a"], meridian(3, lat0=top, z0=3500))]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert set(bands(feature)) == {"1500", "1750"}
+
+    def test_linked_area_of_two_ski_areas_merges_their_bands(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        first = meridian(12, z0=2000)
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [
+            run("ra", ["a"], first),
+            run("rb", ["b"], meridian(12, lat0=end_lat(first), z0=2100)),
+        ]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        # rb's segment means are 2050, 1950, 1850 and 1750.
+        assert bands(feature) == {
+            "1500": pytest.approx(3.0, abs=0.1),
+            "1750": pytest.approx(18.0, abs=0.1),
+            "2000": pytest.approx(3.0, abs=0.1),
+        }
+
+    def test_segments_without_elevation_are_left_out(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        partial = meridian(12, z0=2000)
+        coords = partial["coordinates"]
+        assert isinstance(coords, list)
+        coords[1][2] = None
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], partial), run("flat", ["a"], meridian(12))]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        # The first two segments of r touch a vertex without elevation; flat has none.
+        assert bands(feature) == {
+            "1500": pytest.approx(3.0, abs=0.1),
+            "1750": pytest.approx(3.0, abs=0.1),
+        }
+        assert props(feature)["piste_km"] == pytest.approx(24.0, abs=0.2)
+
+    def test_rounded_bands_sum_to_rounded_piste_km(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        first = meridian(13.37, z0=2840)
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [
+            run("r1", ["a"], first),
+            run("r2", ["a"], meridian(7.91, lat0=end_lat(first), z0=2470)),
+        ]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        split = bands(feature)
+        assert all(km > 0 for km in split.values())
+        piste_km = props(feature)["piste_km"]
+        assert isinstance(piste_km, float)
+        assert sum(split.values()) == pytest.approx(piste_km, abs=0.05 * len(split))
+
+    def test_band_km_of_a_fully_elevated_line_sums_to_its_length(self) -> None:
+        geometry = meridian(13.37, z0=2840)
+        coords = np.asarray(geometry["coordinates"], dtype=np.float64)
+        split = band_km(coords[:, :2], coords[:, 2], 250)
+        assert len(split) > 1
+        assert sum(split.values()) == pytest.approx(line_km(coords[:, :2]), abs=1e-6)
+
+    @pytest.mark.parametrize(
+        ("width", "valid"), [(250, True), (125, True), (300, False), (0, False)]
+    )
+    def test_band_width_must_divide_500(
+        self, make_config: MakeConfig, width: int, valid: bool
+    ) -> None:
+        config = make_config(altitude_band_m=width)
+        if valid:
+            assert load_config(config).altitude_band_m == width
+        else:
+            with pytest.raises(ValueError, match="altitude_band_m"):
+                load_config(config)

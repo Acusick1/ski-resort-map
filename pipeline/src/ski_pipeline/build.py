@@ -10,7 +10,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ski_pipeline.config import DIFFICULTIES, LEVELS, Config, Override
-from ski_pipeline.geo import line_km
+from ski_pipeline.geo import band_km, line_km
 from ski_pipeline.glacier import GlacierIndex
 from ski_pipeline.network import VertexSet
 from ski_pipeline.snow import ElevationSnowReliability, SnowKind, SnowSource
@@ -92,6 +92,7 @@ class FeatureProperties(TypedDict):
     vertical_m: int | None
     piste_km: float
     piste_km_by_difficulty: dict[str, float]
+    piste_km_by_band: dict[str, float]
     freeride_km: float
     good_for: list[str]
     snow: SnowProperty | None
@@ -200,6 +201,7 @@ def _read_network(
     vertices: VertexSet,
     features: list[NetworkFeature],
     glaciers: GlacierIndex,
+    band_m: int,
 ) -> None:
     for feature in _features(path):
         props = cast(LinkProps, feature.get("properties") or {})
@@ -230,15 +232,21 @@ def _read_network(
         owner = len(features)
         centroid = Centroid()
         km = 0.0
+        bands: dict[int, float] = {}
         lines: list[NDArray[np.float64]] = []
         for group, is_ring in _vertex_groups(geometry):
-            lonlat = np.asarray(group, dtype=np.float64)[:, :2]
+            points = np.asarray(group, dtype=np.float64)
+            lonlat = points[:, :2]
             vertices.add(owner, lonlat, all_query=is_ring)
             centroid.add(lonlat)
             if not is_ring and (is_lift or (downhill and not off_piste)):
                 lines.append(lonlat)
             if downhill and not is_ring:
                 km += line_km(lonlat)
+                if not off_piste:
+                    z = points[:, 2] if points.shape[1] > 2 else np.full(len(points), np.nan)
+                    for band, band_length in band_km(lonlat, z, band_m).items():
+                        bands[band] = bands.get(band, 0.0) + band_length
         elevation = ElevationRange()
         for z in _elevations(geometry["coordinates"]):
             elevation.add(z)
@@ -253,6 +261,7 @@ def _read_network(
                 difficulty=colour,
                 off_piste=off_piste,
                 glacier_km=glaciers.overlap_km(lines) if lines else 0.0,
+                band_km=bands,
             )
         )
 
@@ -297,6 +306,8 @@ def _feature(
     summit = None if top is None else round(top)
     bottom = None if base is None else round(base)
     by_difficulty = {d: round(component.difficulty_km.get(d, 0.0), 1) for d in DIFFICULTIES}
+    rounded_bands = {band: round(km, 1) for band, km in sorted(component.band_km.items())}
+    by_band = {str(band): km for band, km in rounded_bands.items() if km > 0}
     auto_name = next((a.name for a in ordered if a.name), None)
     name = override.name if override and override.name else auto_name
     if override:
@@ -322,6 +333,7 @@ def _feature(
             "vertical_m": None if summit is None or bottom is None else summit - bottom,
             "piste_km": round(component.km, 1),
             "piste_km_by_difficulty": by_difficulty,
+            "piste_km_by_band": by_band,
             "freeride_km": round(component.off_piste_km, 1),
             "good_for": _good_for_levels(by_difficulty, config),
             "snow": None if metric is None else {"value": metric.value, "kind": metric.kind},
@@ -407,6 +419,7 @@ def build(
             vertices=vertices,
             features=network,
             glaciers=glaciers,
+            band_m=config.altitude_band_m,
         )
     bridging = np.fromiter((not f.off_piste for f in network), dtype=np.bool_, count=len(network))
     labels = vertices.components(len(network), config.link_tolerance_m, bridging)

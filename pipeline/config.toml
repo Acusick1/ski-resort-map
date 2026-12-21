@@ -9,6 +9,10 @@ countries = [
 # Allowed fractional drop in linked areas against the previously published dataset.
 max_linked_area_drop = 0.2
 
+# Downhill piste km are split into elevation bands this many metres wide, by each segment's mean
+# elevation. Must divide 500, the step of the app's altitude filter.
+altitude_band_m = 250
+
 # An area has glacier terrain when its downhill runs and lifts together run this far over OSM
 # natural=glacier outlines. The build fails when fewer outlines than min_glacier_outlines are read.
 min_glacier_overlap_km = 1.0
