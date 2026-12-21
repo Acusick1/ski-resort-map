@@ -45,4 +45,3 @@ min_km = 20
 [good_for.expert]
 difficulties = ["black"]
 min_km = 5
-

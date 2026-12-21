@@ -35,10 +35,10 @@ def outline(lines: Sequence[LineString], buffer_m: float, simplify_m: float) -> 
     )
     simplified = shapely.simplify(filled, simplify_m, preserve_topology=True)
     lonlat = shapely.transform(simplified, unproject)
-    return _rounded(lonlat)
+    return rounded(lonlat)
 
 
-def _round(coords: Floats) -> Floats:
+def _round_coords(coords: Floats) -> Floats:
     return np.round(coords, DECIMALS)
 
 
@@ -49,11 +49,14 @@ def _polygonal(geometry: BaseGeometry) -> Outline | None:
     return parts[0] if len(parts) == 1 else MultiPolygon(parts)
 
 
-def _rounded(geometry: BaseGeometry) -> Outline | None:
-    """Round coordinates, repairing self-intersections the rounding creates."""
-    rounded = shapely.transform(geometry, _round)
-    if not rounded.is_valid:
+def rounded(geometry: BaseGeometry) -> Outline | None:
+    """Round coordinates, repairing self-intersections the rounding creates.
+
+    None when nothing polygonal is left.
+    """
+    result = shapely.transform(geometry, _round_coords)
+    if not result.is_valid:
         # Snapping to the rounding grid keeps the repaired geometry valid once rounded again.
-        repaired = shapely.set_precision(make_valid(rounded), 10**-DECIMALS)
-        rounded = shapely.transform(repaired, _round)
-    return _polygonal(rounded)
+        repaired = shapely.set_precision(make_valid(result), 10**-DECIMALS)
+        result = shapely.transform(repaired, _round_coords)
+    return _polygonal(result)

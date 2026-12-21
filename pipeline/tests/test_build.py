@@ -30,7 +30,7 @@ from ski_pipeline import cli
 from ski_pipeline.build import BuildError, build
 from ski_pipeline.config import SNOW_RATINGS, load_config, load_overrides
 from ski_pipeline.geo import band_km, line_km
-from ski_pipeline.outline import _rounded
+from ski_pipeline.outline import rounded
 from ski_pipeline.snow import ElevationSnowReliability, SnowMetric
 
 MakeConfig = Callable[..., Path]
@@ -1298,7 +1298,7 @@ class TestOutlineRounding:
         )
         assert notched.is_valid
         assert not shapely.transform(notched, lambda c: np.round(c, 4)).is_valid
-        result = _rounded(notched)
+        result = rounded(notched)
         assert result is not None and result.is_valid
         coords = shapely.get_coordinates(result)
         assert np.array_equal(coords, np.round(coords, 4))

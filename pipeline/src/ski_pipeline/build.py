@@ -481,6 +481,7 @@ def build(
     outlines: list[OutlineFeature] = []
     for group, component in components.items():
         if round(component.km, 1) < config.min_piste_km:
+            component.outline_lines.clear()
             continue
         override = by_key.get(group) if isinstance(group, str) else None
         emitted = _feature(component, kept, totals, config, snow, override)
@@ -491,7 +492,9 @@ def build(
                 component.outline_lines, config.outline_buffer_m, config.outline_simplify_m
             )
             if shape is None:
-                raise BuildError(f"linked area {area_id} has no outline: no runs or lifts")
+                raise BuildError(f"linked area {area_id} has no outline")
+            if not shape.is_valid:
+                raise BuildError(f"linked area {area_id} has an invalid outline after rounding")
             outlines.append(_outline_feature(area_id, shape))
         component.outline_lines.clear()
     features.sort(key=lambda f: f["properties"]["id"])
