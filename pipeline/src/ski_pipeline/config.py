@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ski_pipeline.snow import SnowConfig
+
 DIFFICULTIES = ("green", "blue", "red", "black")
 LEVELS = ("beginner", "intermediate", "expert")
 
@@ -19,6 +21,9 @@ class Config:
     link_tolerance_m: float
     min_linked_areas: int
     max_linked_area_drop: float
+    min_glacier_overlap_km: float
+    min_glacier_outlines: int
+    snow: SnowConfig
     countries: frozenset[str]
     good_for: dict[str, GoodForRule]
 
@@ -36,6 +41,17 @@ def _good_for(raw: dict[str, Any]) -> dict[str, GoodForRule]:
     return rules
 
 
+def _snow(raw: dict[str, Any]) -> SnowConfig:
+    bands = tuple(float(b) for b in raw["bands_m"])
+    if not bands or list(bands) != sorted(bands):
+        raise ValueError("snow.bands_m must be a non-empty ascending list")
+    return SnowConfig(
+        reference_latitude=float(raw["reference_latitude"]),
+        latitude_m_per_degree=float(raw["latitude_m_per_degree"]),
+        bands_m=bands,
+    )
+
+
 def load_config(path: Path) -> Config:
     with path.open("rb") as f:
         raw = tomllib.load(f)
@@ -44,6 +60,9 @@ def load_config(path: Path) -> Config:
         link_tolerance_m=float(raw["link_tolerance_m"]),
         min_linked_areas=int(raw["min_linked_areas"]),
         max_linked_area_drop=float(raw["max_linked_area_drop"]),
+        min_glacier_overlap_km=float(raw["min_glacier_overlap_km"]),
+        min_glacier_outlines=int(raw["min_glacier_outlines"]),
+        snow=_snow(raw["snow"]),
         countries=frozenset(str(c) for c in raw["countries"]),
         good_for=_good_for(raw["good_for"]),
     )

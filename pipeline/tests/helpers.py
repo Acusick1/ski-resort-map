@@ -102,6 +102,21 @@ def lift(id: str, areas: list[str], geometry: Json, *, status: str | None = "ope
     }
 
 
+def glacier(lon_min: float, lat_min: float, lon_max: float, lat_max: float) -> Json:
+    ring = [
+        [lon_min, lat_min],
+        [lon_max, lat_min],
+        [lon_max, lat_max],
+        [lon_min, lat_max],
+        [lon_min, lat_min],
+    ]
+    return {
+        "type": "Feature",
+        "geometry": {"type": "Polygon", "coordinates": [ring]},
+        "properties": {"natural": "glacier"},
+    }
+
+
 def end_lat(geometry: Json) -> float:
     coords = geometry["coordinates"]
     assert isinstance(coords, list)
@@ -117,6 +132,7 @@ class Dataset:
     ski_areas: list[Json] = field(default_factory=list)
     runs: list[Json] = field(default_factory=list)
     lifts: list[Json] = field(default_factory=list)
+    glaciers: list[Json] = field(default_factory=list)
 
     def write(self, directory: Path) -> Path:
         directory.mkdir(parents=True, exist_ok=True)
@@ -124,6 +140,7 @@ class Dataset:
             ("ski_areas", self.ski_areas),
             ("runs", self.runs),
             ("lifts", self.lifts),
+            ("glaciers", self.glaciers),
         ):
             collection = {"type": "FeatureCollection", "features": features}
             (directory / f"{name}.geojson").write_text(json.dumps(collection))

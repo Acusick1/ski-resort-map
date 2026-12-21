@@ -25,6 +25,8 @@ def make_config(tmp_path: Path) -> Callable[..., Path]:
         link_tolerance_m: float = 50,
         min_linked_areas: int = 0,
         max_linked_area_drop: float = 0.2,
+        min_glacier_overlap_km: float = 1.0,
+        min_glacier_outlines: int = 0,
         countries: tuple[str, ...] = ("FR", "CH", "AT"),
         good_for: GoodFor = DEFAULT_GOOD_FOR,
     ) -> Path:
@@ -41,8 +43,14 @@ def make_config(tmp_path: Path) -> Callable[..., Path]:
             f"link_tolerance_m = {link_tolerance_m}\n"
             f"min_linked_areas = {min_linked_areas}\n"
             f"max_linked_area_drop = {max_linked_area_drop}\n"
+            f"min_glacier_overlap_km = {min_glacier_overlap_km}\n"
+            f"min_glacier_outlines = {min_glacier_outlines}\n"
             f"countries = [{quoted}]\n"
             f"{rules}"
+            "[snow]\n"
+            "reference_latitude = 46.0\n"
+            "latitude_m_per_degree = 95\n"
+            "bands_m = [1400, 1600, 1800, 2100]\n"
         )
         return path
 

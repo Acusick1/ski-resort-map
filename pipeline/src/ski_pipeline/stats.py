@@ -51,6 +51,7 @@ class NetworkFeature:
     centroid: Centroid
     difficulty: str | None = None
     off_piste: bool = False
+    glacier_km: float = 0.0
 
 
 @dataclass
@@ -63,6 +64,7 @@ class Component:
     area_km: dict[str, float] = field(default_factory=dict)
     difficulty_km: dict[str, float] = field(default_factory=dict)
     off_piste_km: float = 0.0
+    glacier_km: float = 0.0
 
     def add(self, feature: NetworkFeature) -> None:
         if feature.off_piste:
@@ -71,6 +73,7 @@ class Component:
         if self.first_id is None or feature.id < self.first_id:
             self.first_id = feature.id
         self.km += feature.km
+        self.glacier_km += feature.glacier_km
         self.lifts += feature.is_lift
         self.elevation.merge(feature.elevation)
         self.centroid.merge(feature.centroid)

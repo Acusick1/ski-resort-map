@@ -50,11 +50,22 @@
       <dt>Villages</dt>
       <dd>{area.villages.join(', ')}</dd>
     {/if}
+    {#if area.snow}
+      <dt>Snow reliability (estimate)</dt>
+      <dd>{area.snow.value} / 5</dd>
+    {/if}
+    {#if area.glacier}
+      <dt>Glacier terrain</dt>
+      <dd>Yes</dd>
+    {/if}
     {#if goodFor}
       <dt>Good for</dt>
       <dd>{goodFor}</dd>
     {/if}
   </dl>
+  {#if area.snow}
+    <p class="note">Snow reliability is estimated from elevation and latitude. It is not snow depth.</p>
+  {/if}
   {#if difficultyTotal > 0}
     <div class="bar" role="img" aria-label="Difficulty breakdown">
       {#each DIFFICULTIES as d (d.key)}
@@ -136,6 +147,12 @@
     margin: 0;
     font-weight: 600;
     text-align: right;
+  }
+
+  .note {
+    margin: -8px 0 16px;
+    color: #5b6675;
+    font-size: 0.85rem;
   }
 
   .bar {

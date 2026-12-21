@@ -1,6 +1,6 @@
 # ski-resort-map
 
-A free, map-first web app for choosing a ski resort in Europe, live at <https://acusick1.github.io/ski-resort-map/>. Each pin is a linked area: the terrain you can ski between without a bus. Clicking a pin shows its elevations, vertical, piste km, lift count, difficulty breakdown, the levels it is good for and its member villages. A search box finds an area by its name or the name of one of its villages, flies the map to it and opens its card. Filters narrow the map by summit and base elevation, vertical, piste km, country and "good for" level, and the URL carries the filters and map view so a view can be shared as a link. The data comes from OpenStreetMap via OpenSkiMap.
+A free, map-first web app for choosing a ski resort in Europe, live at <https://acusick1.github.io/ski-resort-map/>. Each pin is a linked area: the terrain you can ski between without a bus. Clicking a pin shows its elevations, vertical, piste km, lift count, difficulty breakdown, the levels it is good for, a snow-reliability rating, whether it has glacier terrain and its member villages. A search box finds an area by its name or the name of one of its villages, flies the map to it and opens its card. Filters narrow the map by summit and base elevation, vertical, piste km, snow reliability, glacier terrain, country and "good for" level, and the URL carries the filters and map view so a view can be shared as a link. The data comes from OpenStreetMap via OpenSkiMap.
 
 ## Documentation
 
@@ -11,7 +11,7 @@ A free, map-first web app for choosing a ski resort in Europe, live at <https://
 
 ## Development
 
-The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) that turns OpenSkiMap data into `linked-areas.geojson`, and the Svelte app in [`web/`](web/) that displays it. The [Deploy workflow](.github/workflows/deploy.yml) runs both on every push to `main`, on the first of every month to pick up fresh OpenSkiMap data, and on manual dispatch, and publishes the site to GitHub Pages. If the OpenSkiMap download or the build fails, the workflow fails and the published site stays as it was. The [Test workflow](.github/workflows/test.yml) runs `ty check`, `pytest`, `npm run check`, `npm test` and `npm run test:e2e` on every push to a branch other than `main`.
+The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) that turns OpenSkiMap data into `linked-areas.geojson`, and the Svelte app in [`web/`](web/) that displays it. The [Deploy workflow](.github/workflows/deploy.yml) runs both on every push to `main`, on the first of every month to pick up fresh OpenSkiMap data, and on manual dispatch, and publishes the site to GitHub Pages. If the OpenSkiMap or glacier download or the build fails, the workflow fails and the published site stays as it was. The [Test workflow](.github/workflows/test.yml) runs `ty check`, `pytest`, `npm run check`, `npm test` and `npm run test:e2e` on every push to a branch other than `main`.
 
 ### Pipeline
 
@@ -22,14 +22,21 @@ for name in ski_areas runs lifts; do
   curl --fail --compressed --create-dirs -o "../data/openskimap/$name.geojson" \
     "https://tiles.openskimap.org/geojson/$name.geojson"
 done
+curl --fail --data-urlencode 'data=[out:json][timeout:300][bbox:34,-25,72,45];(way["natural"="glacier"];relation["natural"="glacier"];);out geom;' \
+  -o ../data/glaciers.json https://overpass-api.de/api/interpreter
+npx --yes osmtogeojson@3.0.0-beta.5 ../data/glaciers.json > ../data/openskimap/glaciers.geojson
 uv run ski-pipeline build --input ../data/openskimap --output ../web/public/data/linked-areas.geojson
 uv run pytest
 uv run ty check
 ```
 
-The download is about 1 GB of OpenSkiMap GeoJSON. Thresholds, the "good for" rules and the country list are in [`pipeline/config.toml`](pipeline/config.toml). `build` exits with an error, writing nothing, when it emits fewer linked areas than `min_linked_areas`, so a broken download never deploys an empty map; lower it when building from a data subset. Given `--previous <published.geojson>`, it also fails when it emits more than `max_linked_area_drop` (a fraction) fewer linked areas than that dataset; the Deploy workflow passes the published dataset.
+The OpenSkiMap download is about 1 GB of GeoJSON; the glacier outlines are about 100 MB. Thresholds, the "good for" rules, the glacier overlap and the snow bands and the country list are in [`pipeline/config.toml`](pipeline/config.toml). `build` exits with an error, writing nothing, when it emits fewer linked areas than `min_linked_areas`, so a broken download never deploys an empty map; lower it when building from a data subset. Given `--previous <published.geojson>`, it also fails when it emits more than `max_linked_area_drop` (a fraction) fewer linked areas than that dataset; the Deploy workflow passes the published dataset.
 
 Grouping runs and lifts into linked areas is automatic, and [`pipeline/overrides.toml`](pipeline/overrides.toml) corrects it. Each table is one linked area, selected by `at` points (each takes the whole automatic linked area nearest it, so several points merge areas) and by `ski_areas` (OpenSkiMap ski area ids whose runs and lifts move into it, splitting them out of their automatic area). `name` replaces the automatic display name and `villages` sets the member villages, which only overrides provide. `ski_areas` claims win over `at` claims, so an override can split part of an area out while another takes the rest. `build` fails when an `at` point is more than 1 km from any run or lift, a `ski_areas` id is missing from the kept data, two overrides claim the same run or lift with the same kind of selector, or an override's area falls below `min_piste_km`, so a stale override never silently regroups or drops an area. Pass `--overrides <file>` to use another file.
+
+A linked area has glacier terrain when at least `min_glacier_overlap_km` of its downhill runs and lifts, combined, lie inside an OpenStreetMap `natural=glacier` outline. The flag means glacier terrain, not summer skiing. `build` fails when `glaciers.geojson` holds fewer than `min_glacier_outlines` outlines, so a truncated Overpass response never deploys.
+
+Its snow reliability is a rating from 1 to 5, kind `estimate`, banded from the latitude-adjusted mean elevation `(summit + base) / 2 + latitude_m_per_degree × (latitude − reference_latitude)`. It estimates how reliably snow stays, not how deep it is, and uses no weather data. The parameters are in the `[snow]` table of `pipeline/config.toml`.
 
 A linked area's id is its override key when an override selects it. Otherwise it is the smallest OpenSkiMap ski area id among the ski areas with most of their terrain in it, or `component-<run id>` when no ski area has; it never depends on names.
 

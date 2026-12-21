@@ -49,7 +49,7 @@
       new maplibregl.AttributionControl({
         customAttribution:
           '<a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a> · ' +
-          'Data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)',
+          'Data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL), including glacier outlines',
       }),
     )
     instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')

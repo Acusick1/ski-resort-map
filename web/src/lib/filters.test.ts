@@ -25,6 +25,8 @@ const area = (
     piste_km_by_difficulty: { green: 0, blue: 0, red: 0, black: 0 },
     freeride_km: 0,
     good_for: [],
+    snow: null,
+    glacier: false,
     villages: [],
     lift_count: 1,
     openskimap_url: '',
@@ -33,9 +35,19 @@ const area = (
 })
 
 const features: AreaFeature[] = [
-  area('low', { summit_elevation_m: 1500, vertical_m: 500, piste_km: 10, good_for: ['beginner'] }),
-  area('mid', { countries: ['FR', 'CH'], good_for: ['beginner', 'intermediate'] }),
-  area('high', { summit_elevation_m: 3000, countries: ['CH'], good_for: ['expert'] }),
+  area('low', { summit_elevation_m: 1500, vertical_m: 500, piste_km: 10, good_for: ['beginner'], snow: { value: 1, kind: 'estimate' } }),
+  area('mid', {
+    countries: ['FR', 'CH'],
+    good_for: ['beginner', 'intermediate'],
+    snow: { value: 3, kind: 'estimate' },
+  }),
+  area('high', {
+    summit_elevation_m: 3000,
+    countries: ['CH'],
+    good_for: ['expert'],
+    snow: { value: 5, kind: 'estimate' },
+    glacier: true,
+  }),
   area('unknown', {
     countries: ['ES'],
     summit_elevation_m: null,
@@ -86,6 +98,20 @@ describe('visibleAreas', () => {
     expect(ids(withState({ goodFor: ['beginner', 'expert'] }))).toEqual(['unknown'])
   })
 
+  it('filters by snow reliability with inclusive bounds and excludes unknown', () => {
+    const at = (min: number | null, max: number | null) => ids(withState({ snow: { min, max } }))
+    expect(at(3, null)).toEqual(['mid', 'high'])
+    expect(at(null, 3)).toEqual(['low', 'mid'])
+    expect(at(2, 4)).toEqual(['mid'])
+    expect(at(1, 5)).toEqual(['low', 'mid', 'high'])
+  })
+
+  it('shows only glacier areas when the glacier filter is on', () => {
+    expect(ids(withState({ glacier: true }))).toEqual(['high'])
+    expect(ids(withState({ glacier: false }))).toEqual(['low', 'mid', 'high', 'unknown'])
+    expect(ids(withState({ glacier: true, countries: ['FR'] }))).toEqual([])
+  })
+
   it('combines country and good-for', () => {
     expect(ids(withState({ countries: ['CH'], goodFor: ['expert'] }))).toEqual(['high'])
   })
@@ -97,6 +123,8 @@ describe('URL encoding', () => {
     base: { min: null, max: 1200.5 },
     vertical: { min: 800, max: null },
     pisteKm: { min: 10, max: 250 },
+    snow: { min: 2, max: 5 },
+    glacier: true,
     countries: ['AT', 'CH'],
     goodFor: ['beginner', 'expert'],
   }
@@ -110,6 +138,8 @@ describe('URL encoding', () => {
     expect(params.get('summit_min')).toBe('1500')
     expect(params.getAll('country')).toEqual(['AT', 'CH'])
     expect(params.getAll('good_for')).toEqual(['beginner', 'expert'])
+    expect(params.get('snow_min')).toBe('2')
+    expect(params.get('glacier')).toBe('1')
   })
 
   it('round-trips every filter', () => {
@@ -124,9 +154,21 @@ describe('URL encoding', () => {
     },
   )
 
+  it('round-trips the glacier filter alone and omits it when off', () => {
+    const state = withState({ glacier: true })
+    expect(toSearchParams(state).toString()).toBe('glacier=1')
+    expect(fromSearchParams(toSearchParams(state))).toEqual(state)
+    expect(toSearchParams(withState({ glacier: false })).has('glacier')).toBe(false)
+  })
+
+  it('round-trips a snow bound', () => {
+    const state = withState({ snow: { min: 4, max: null } })
+    expect(fromSearchParams(toSearchParams(state))).toEqual(state)
+  })
+
   it('ignores invalid and unknown params', () => {
     const params = new URLSearchParams(
-      'summit_min=abc&summit_max=Infinity&base_min=&vertical_min=900&bogus=1&country=fr&country=FRA&country=AT&country=AT&good_for=pro&good_for=expert&good_for=expert',
+      'summit_min=abc&glacier=yes&snow_max=high&summit_max=Infinity&base_min=&vertical_min=900&bogus=1&country=fr&country=FRA&country=AT&country=AT&good_for=pro&good_for=expert&good_for=expert',
     )
     expect(fromSearchParams(params)).toEqual({
       ...emptyFilters(),

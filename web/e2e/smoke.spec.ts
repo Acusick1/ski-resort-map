@@ -66,6 +66,9 @@ test('clicking a pin opens the card, close hides it', async ({ page }) => {
   await expect(card).toContainText('France, Switzerland')
   await expect(card).toContainText('3,842 m')
   await expect(card).toContainText('112.3 km')
+  await expect(card).toContainText('Snow reliability (estimate)')
+  await expect(card).toContainText('5 / 5')
+  await expect(card).toContainText('Glacier terrain')
   await expect(card.getByRole('link', { name: /OpenSkiMap/ })).toHaveAttribute(
     'href',
     'https://openskimap.org/?obj=chamonix',
@@ -79,6 +82,8 @@ test('unnamed area and unknown elevations show fallbacks', async ({ page }) => {
   const card = await openArea(page, [0.9, 42.7])
   await expect(card.getByRole('heading', { name: 'Unnamed ski area' })).toBeVisible()
   await expect(card).toContainText('Unknown')
+  await expect(card).not.toContainText('Snow reliability')
+  await expect(card).not.toContainText('Glacier terrain')
 })
 
 test('clicking a cluster expands it', async ({ page }) => {
@@ -109,6 +114,7 @@ test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page })
   await expect(attribution).toContainText('OpenSkiMap')
   await expect(attribution).toContainText('OpenStreetMap contributors')
   await expect(attribution).toContainText('ODbL')
+  await expect(attribution).toContainText('glacier outlines')
   await expect(attribution.getByRole('link', { name: 'OpenStreetMap contributors' })).toHaveAttribute(
     'href',
     'https://www.openstreetmap.org/copyright',
@@ -154,6 +160,19 @@ test('range filter narrows the count', async ({ page }) => {
   await page.getByLabel('Min Summit elevation (m)').fill('3000')
   await expect(matchCount(page)).toHaveText('1 of 4 areas')
   await expect.poll(() => new URL(page.url()).searchParams.get('summit_min')).toBe('3000')
+})
+
+test('glacier and snow filters narrow the count and the URL', async ({ page }) => {
+  await page.goto('/')
+  await openFilters(page)
+  await page.getByLabel('Glacier terrain').check()
+  await expect(matchCount(page)).toHaveText('1 of 4 areas')
+  await expect.poll(() => new URL(page.url()).searchParams.get('glacier')).toBe('1')
+
+  await page.getByLabel('Glacier terrain').uncheck()
+  await page.getByLabel('Min Snow reliability (1–5, estimate)').fill('5')
+  await expect(matchCount(page)).toHaveText('2 of 4 areas')
+  await expect.poll(() => new URL(page.url()).searchParams.get('snow_min')).toBe('5')
 })
 
 test('filters are restored from the URL', async ({ page }) => {
