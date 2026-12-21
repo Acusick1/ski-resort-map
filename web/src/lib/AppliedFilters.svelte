@@ -26,6 +26,7 @@
 <style>
   .applied {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
     gap: 6px;
     padding: 0 16px 6px;
@@ -64,7 +65,7 @@
     cursor: pointer;
   }
 
-  /* On a phone the chips stay on one line and scroll, fading out over the last 24px, which is Clear all's padding when nothing overflows. */
+  /* On a phone the chips stay on one line and scroll, fading out over the last 24px, which is padding when nothing overflows. */
   @media (max-width: 640px) {
     .applied {
       flex-wrap: nowrap;

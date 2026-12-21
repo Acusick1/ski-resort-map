@@ -215,9 +215,7 @@ export const appliedFilters = (state: FilterState): AppliedFilter[] => {
     applied.push({
       key,
       group: chip.group,
-      label: chip.suffix === undefined
-        ? `${chip.name} ${withUnit(rangeText(range), unit)}`
-        : `${chip.name} ${rangeText(range)}${chip.suffix}`,
+      label: `${chip.name} ${chip.suffix === undefined ? withUnit(rangeText(range), unit) : rangeText(range) + chip.suffix}`,
       remove: (s) => (s[key] = { min: null, max: null }),
     })
   }

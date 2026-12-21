@@ -118,6 +118,7 @@
 <style>
   .quick {
     display: flex;
+    flex: none;
     gap: 6px;
     padding: 8px 16px;
     overflow-x: auto;
