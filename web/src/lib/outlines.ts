@@ -29,5 +29,9 @@ let pending: Promise<OutlineCollection | null> | undefined
 // Fetches once; resolves to null when the file is missing or unreadable.
 export const loadOutlines = (): Promise<OutlineCollection | null> =>
   (pending ??= fetch(OUTLINES_URL)
-    .then((response) => (response.ok ? (response.json() as Promise<OutlineCollection>) : null))
+    .then((response) => (response.ok ? (response.json() as Promise<unknown>) : null))
+    .then((json) => (isCollection(json) ? json : null))
     .catch(() => null))
+
+const isCollection = (json: unknown): json is OutlineCollection =>
+  typeof json === 'object' && json !== null && Array.isArray((json as { features?: unknown }).features)

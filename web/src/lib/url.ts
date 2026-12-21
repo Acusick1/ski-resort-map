@@ -77,6 +77,12 @@ export const openArea = (id: string, env: HistoryEnv = window): void => {
   }
 }
 
+// Removes the area from the current entry in place, without navigating.
+export const dropArea = (env: UrlEnv = window): void => {
+  const params = queryWithout(env).toString()
+  env.history.replaceState(stateWithout(env.history.state), '', href(env, params && `?${params}`))
+}
+
 // Goes back when this page pushed the entry; otherwise, as for a deep link, removes the area in place.
 export const closeArea = (env: HistoryEnv = window): 'back' | 'replaced' => {
   const state = env.history.state as Record<string, unknown> | null
@@ -84,7 +90,6 @@ export const closeArea = (env: HistoryEnv = window): 'back' | 'replaced' => {
     env.history.back()
     return 'back'
   }
-  const params = queryWithout(env).toString()
-  env.history.replaceState(stateWithout(state), '', href(env, params && `?${params}`))
+  dropArea(env)
   return 'replaced'
 }

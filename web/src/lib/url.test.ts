@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyFilters } from './filters'
-import { closeArea, decodeQuery, encodeQuery, openArea, readArea, writeQuery, type HistoryEnv, type UrlEnv } from './url'
+import { closeArea, decodeQuery, dropArea, encodeQuery, openArea, readArea, writeQuery, type HistoryEnv, type UrlEnv } from './url'
 
 describe('query encoding', () => {
   it('round-trips filters and sort', () => {
@@ -134,6 +134,15 @@ describe('the selected area in the URL', () => {
     expect(b.current()).toBe('/?sort=name#map=9/45.9/6.9')
     expect(b.length()).toBe(1)
     expect(b.env.history.state).toEqual({ other: 1 })
+  })
+
+  it('dropping an area removes it in place, even from an entry this page pushed', () => {
+    const b = browser('/?sort=name#map=9/45.9/6.9')
+    openArea('stale', b.env)
+    dropArea(b.env)
+    expect(b.current()).toBe('/?sort=name#map=9/45.9/6.9')
+    expect(b.length()).toBe(2)
+    expect(closeArea(b.env)).toBe('replaced')
   })
 
   it('an entry pushed before a reload is closed in place', () => {

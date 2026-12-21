@@ -13,7 +13,7 @@
   import { count } from './lib/format'
   import { labelTier, type Obscured, type Scope } from './lib/results'
   import { loadOutlines, outlineBounds, type OutlineCollection } from './lib/outlines'
-  import { closeArea, openArea, readArea, readQuery, writeQuery } from './lib/url'
+  import { closeArea, dropArea, openArea, readArea, readQuery, writeQuery } from './lib/url'
   import type { AreaCollection } from './lib/types'
 
   const initial = readQuery()
@@ -38,9 +38,9 @@
   let returnView: View | null = null
   let opener: Element | null = null
 
-  const selected = $derived(
-    areas?.features.find((f) => f.properties.id === selectedId)?.properties ?? null,
-  )
+  const feature = (id: string | null) =>
+    id === null ? undefined : areas?.features.find((f) => f.properties.id === id)
+  const selected = $derived(feature(selectedId)?.properties ?? null)
 
   const matches = $derived(matchingAreas(areas?.features ?? [], filters))
   const matchIds = $derived(new Set(matches.map((f) => f.properties.id)))
@@ -51,15 +51,13 @@
   const countryCodes = $derived(countryOptions(areas?.features ?? []))
   const search = $derived(createSearch(areas?.features ?? []))
 
-  const feature = (id: string) => areas?.features.find((f) => f.properties.id === id)
+  // loadOutlines fetches once; this keeps the result for the map.
+  const requestOutlines = async (): Promise<OutlineCollection | null> =>
+    (outlines = await loadOutlines())
 
-  let outlinesRequested = false
-  const requestOutlines = async (): Promise<OutlineCollection | null> => {
-    if (!outlinesRequested) {
-      outlinesRequested = true
-      outlines = await loadOutlines()
-    }
-    return loadOutlines()
+  const onHover = (id: string | null): void => {
+    hoverId = id
+    if (id !== null) void requestOutlines()
   }
 
   // Fits the area's outline beside the panel, or centres its point when there is no outline.
@@ -97,6 +95,8 @@
     selectedId = null
     if (restoreView && returnView) mapView.setView(returnView)
     returnView = null
+    // Back lands on the entry from before the open, which may predate filter changes made since.
+    writeQuery({ filters, sort })
     const target = opener
     opener = null
     await tick()
@@ -111,12 +111,15 @@
   const onPopState = (): void => {
     const id = readArea()
     if (id === selectedId) return
-    if (id === null) void finishClose(true)
-    else if (feature(id)) {
+    if (id !== null && feature(id)) {
       // Forward to an open area.
       if (selectedId === null) returnView = mapView.getView()
       void show(id, true)
+      return
     }
+    // A stale id is dropped silently, as on load.
+    if (id !== null) dropArea()
+    if (selectedId !== null) void finishClose(true)
   }
 
   const openAllFilters = async (): Promise<void> => {
@@ -159,7 +162,7 @@
         const linked = readArea()
         if (linked !== null) {
           if (feature(linked)) void show(linked, false)
-          else closeArea()
+          else dropArea()
         }
       } catch (e) {
         error = e instanceof Error ? e.message : String(e)
@@ -194,10 +197,7 @@
       if (id !== null) open(id)
       else if (selected) close()
     }}
-    onhover={(id) => {
-      hoverId = id
-      if (id !== null) void requestOutlines()
-    }}
+    onhover={onHover}
     onview={(s) => (scope = s)}
   />
 
@@ -225,10 +225,7 @@
           altitude={filters.altitude}
           bind:sort
           {hoverId}
-          onhover={(id) => {
-            hoverId = id
-            if (id !== null) void requestOutlines()
-          }}
+          onhover={onHover}
           onselect={open}
         />
       </div>

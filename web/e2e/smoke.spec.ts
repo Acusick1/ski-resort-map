@@ -214,6 +214,12 @@ test('an open area that stops matching stays open with its selected pin', async 
   await expect(page.getByTestId('quick-count')).toContainText('2 matching')
   await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
   await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
+
+  // Back returns to the entry from before the open; the URL keeps the filter set since.
+  await page.goBack()
+  await expect(card(page)).toBeHidden()
+  await expect.poll(() => new URL(page.url()).searchParams.get('good_for')).toBe('expert')
+  expect(new URL(page.url()).searchParams.get('area')).toBeNull()
 })
 
 test('rows open an area by mouse or keyboard; focus moves to the card and back', async ({ page }) => {
@@ -638,6 +644,12 @@ test('a row opens the card over the list in the URL, framed beside the panel; Ba
   const before = await view(page)
   // Marks the list, to show the same list is still there after the card closes.
   await page.getByRole('region', { name: /in map view/ }).evaluate((el) => el.setAttribute('data-kept', '1'))
+  const listScroll = page.getByRole('region', { name: /in map view/ }).locator('.scroll')
+  // The fixture list is short; a capped height makes it scroll.
+  await listScroll.evaluate((el) => (el.style.maxHeight = '60px'))
+  await row(page, /^Chamonix Valley/).scrollIntoViewIfNeeded()
+  const scrolled = await listScroll.evaluate((el) => el.scrollTop)
+  expect(scrolled).toBeGreaterThan(0)
 
   await row(page, /^Chamonix Valley/).click()
   await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
@@ -652,6 +664,7 @@ test('a row opens the card over the list in the URL, framed beside the panel; Ba
   expect(new URL(page.url()).search).toBe('?sort=name')
   await expectView(page, before)
   await expect(page.getByRole('region', { name: /in map view/ })).toHaveAttribute('data-kept', '1')
+  expect(await listScroll.evaluate((el) => el.scrollTop)).toBe(scrolled)
   await expect(row(page, /^Chamonix Valley/)).toBeFocused()
 })
 
