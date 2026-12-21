@@ -1,6 +1,6 @@
 # ski-resort-map
 
-A free, map-first web app for choosing a ski resort in Europe, live at <https://acusick1.github.io/ski-resort-map/>. Each pin is a linked area: the terrain you can ski between without a bus. Clicking a pin shows its elevations, vertical, piste km, lift count, difficulty breakdown, the levels it is good for, a snow-reliability rating, whether it has glacier terrain and its member villages. A search box finds an area by its name or the name of one of its villages, flies the map to it and opens its card. Filters narrow the map by summit and base elevation, vertical, piste km, snow reliability, glacier terrain, country and "good for" level, and the URL carries the filters and map view so a view can be shared as a link. The data comes from OpenStreetMap via OpenSkiMap.
+A free, map-first web app for choosing a ski resort in Europe, live at <https://acusick1.github.io/ski-resort-map/>. Each pin is a linked area: the terrain you can ski between without a bus. The largest areas in view get a name label and a full-size pin, other matching areas show as dots, and areas that don't match stay as faint grey dots. A list beside the map shows the matching areas in view, sorted by piste km, vertical, snow reliability or name, and follows the map as it moves. Clicking a pin or a list row shows its elevations, vertical, piste km, lift count, difficulty breakdown, the levels it is good for, a snow-reliability rating, whether it has glacier terrain and its member villages. A search box finds an area by its name or the name of one of its villages, flies the map to it and opens its card. Filters narrow the map by summit and base elevation, vertical, piste km, snow reliability, glacier terrain, country and "good for" level, and the URL carries the filters, the sort and the map view so a view can be shared as a link. The data comes from OpenStreetMap via OpenSkiMap.
 
 ## Documentation
 
@@ -65,7 +65,7 @@ mkdir -p public/data
 cp e2e/fixtures/linked-areas.geojson e2e/fixtures/outlines.geojson public/data/
 ```
 
-`npm test` runs the Vitest unit tests of the filter-state module in [`web/src/lib/filters.ts`](web/src/lib/filters.ts) and the name search in [`web/src/lib/search.ts`](web/src/lib/search.ts). `test:e2e` builds the site with fixture data from `web/e2e/fixtures/` and runs the Playwright smoke test against it, with map tiles stubbed. Install its browser once with `npx playwright install chromium`.
+`npm test` runs the Vitest unit tests of the filter-state module in [`web/src/lib/filters.ts`](web/src/lib/filters.ts), the name search in [`web/src/lib/search.ts`](web/src/lib/search.ts), the list's viewport scoping, sorting and label tier in [`web/src/lib/results.ts`](web/src/lib/results.ts), and the query-string encoding in [`web/src/lib/url.ts`](web/src/lib/url.ts). `test:e2e` builds the site with fixture data from `web/e2e/fixtures/` and runs the Playwright smoke test against it, with map tiles stubbed. Install its browser once with `npx playwright install chromium`.
 
 ### Pre-commit hooks
 
