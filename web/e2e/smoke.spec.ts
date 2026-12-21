@@ -154,12 +154,57 @@ test('filters change the count and the URL, and reset restores', async ({ page }
   await expect.poll(() => new URL(page.url()).search).toBe('')
 })
 
-test('range filter narrows the count', async ({ page }) => {
+const slider = (page: Page, name: string) => page.getByRole('slider', { name, exact: true })
+
+test('range slider narrows the count, the URL and the selection text', async ({ page }) => {
   await page.goto('/')
   await openFilters(page)
-  await page.getByLabel('Min Summit elevation (m)').fill('3000')
+  const min = slider(page, 'Minimum Summit elevation')
+  const max = slider(page, 'Maximum Summit elevation')
+  const selection = page.getByRole('group', { name: /^Summit elevation/ }).locator('.selection')
+  await expect(selection).toHaveText('Any')
+
+  await min.focus()
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await expect(selection).toHaveText('≥ 3,000 m')
   await expect(matchCount(page)).toHaveText('1 of 4 areas')
   await expect.poll(() => new URL(page.url()).searchParams.get('summit_min')).toBe('3000')
+  expect(new URL(page.url()).searchParams.has('summit_max')).toBe(false)
+
+  await max.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(selection).toHaveText('3,000 – 3,800 m')
+  await expect(matchCount(page)).toHaveText('0 of 4 areas')
+  await expect.poll(() => new URL(page.url()).searchParams.get('summit_max')).toBe('3800')
+
+  await min.focus()
+  await page.keyboard.press('Home')
+  await max.focus()
+  await page.keyboard.press('End')
+  await expect(selection).toHaveText('Any')
+  await expect(matchCount(page)).toHaveText('4 of 4 areas')
+  await expect.poll(() => new URL(page.url()).search).toBe('')
+})
+
+test('range sliders clamp out-of-extent URL values for display only, and Reset restores them', async ({ page }) => {
+  await page.goto('/?summit_min=100&base_max=100')
+  await openFilters(page)
+  const summitMin = slider(page, 'Minimum Summit elevation')
+  const summitMax = slider(page, 'Maximum Summit elevation')
+  await expect(summitMin).toHaveAttribute('aria-valuenow', '2600')
+  await expect(slider(page, 'Maximum Base elevation')).toHaveAttribute('aria-valuenow', '1000')
+  const selection = page.getByRole('group', { name: /^Summit elevation/ }).locator('.selection')
+  await expect(selection).toHaveText('≥ 100 m')
+
+  await summitMax.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => new URL(page.url()).searchParams.get('summit_max')).toBe('3800')
+  expect(new URL(page.url()).searchParams.get('summit_min')).toBe('100')
+
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect(summitMax).toHaveAttribute('aria-valuenow', '3900')
+  await expect(selection).toHaveText('Any')
+  await expect.poll(() => new URL(page.url()).search).toBe('')
 })
 
 test('glacier and snow filters narrow the count and the URL', async ({ page }) => {
@@ -170,7 +215,8 @@ test('glacier and snow filters narrow the count and the URL', async ({ page }) =
   await expect.poll(() => new URL(page.url()).searchParams.get('glacier')).toBe('1')
 
   await page.getByLabel('Glacier terrain').uncheck()
-  await page.getByLabel('Min Snow reliability (1–5, estimate)').fill('5')
+  await slider(page, 'Minimum Snow reliability (1–5, estimate)').focus()
+  await page.keyboard.press('End')
   await expect(matchCount(page)).toHaveText('2 of 4 areas')
   await expect.poll(() => new URL(page.url()).searchParams.get('snow_min')).toBe('5')
 })
