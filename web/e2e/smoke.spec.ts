@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import { ACTIVE, CONTEXT, DOTS, PINS, SOURCE } from '../src/lib/layers'
+import { ACTIVE, CONTEXT, DOTS, OUTLINE_LINE, PINS, SOURCE } from '../src/lib/layers'
 
 declare global {
   interface Window {
@@ -83,12 +83,14 @@ test('clicking a pin opens the card, close hides it', async ({ page }) => {
 test('unnamed area and unknown elevations show fallbacks', async ({ page }) => {
   const card = await openArea(page, [0.9, 42.7])
   await expect(card.getByRole('heading', { name: 'Unnamed ski area' })).toBeVisible()
-  await expect(card).toContainText('Unknown')
-  await expect(card).not.toContainText('Snow reliability')
+  await expect(card).toContainText(/Vertical\s*Unknown/)
+  await expect(card).toContainText(/Snow reliability \(estimate\)\s*Unknown/)
+  await expect(card).toContainText('No piste altitude data')
   await expect(card).not.toContainText('Glacier terrain')
 })
 
 const heading = (page: Page) => page.getByTestId('match-count')
+const card = (page: Page) => page.getByRole('complementary', { name: 'Area details' })
 const rows = (page: Page) => page.getByRole('region', { name: /in map view/ }).getByRole('listitem')
 const row = (page: Page, name: RegExp) => page.getByRole('button', { name })
 
@@ -200,35 +202,38 @@ test('non-matching areas stay as grey dots that ignore hover and click', async (
   await expect(page.getByRole('complementary', { name: 'Area details' })).toBeHidden()
 })
 
-test('a selected area that stops matching drops back to a grey dot', async ({ page }, testInfo) => {
-  // On narrow screens the card covers the stopgap panel; #24 owns that layout and re-enables this.
-  test.skip(testInfo.project.name === 'phone', 'Card covers the panel until the mobile layout (#24)')
+test('an open area that stops matching stays open with its selected pin', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
   await row(page, /^Arlberg East/).click()
   await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
 
-  await page.getByRole('button', { name: /^All filters/ }).click()
+  await page.getByRole('button', { name: 'Level' }).click()
   await pill(page, 'Expert').click()
-  await expect.poll(() => activeIds(page)).toEqual([])
-  await expect.poll(() => rendered(page, [CONTEXT])).toBe(1)
-  await expect.poll(() => rendered(page, [PINS, DOTS])).toBe(1)
+  await expect(page.getByTestId('quick-count')).toContainText('2 matching')
+  await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
+  await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
 })
 
-test('rows select an area by mouse or keyboard', async ({ page }) => {
+test('rows open an area by mouse or keyboard; focus moves to the card and back', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
-  const card = page.getByRole('complementary', { name: 'Area details' })
 
   await row(page, /^Arlberg East/).click()
-  await expect(card.getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
+  await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeFocused()
   await expect.poll(() => activeIds(page)).toContain('arlberg-east')
+  await page.keyboard.press('Escape')
+  await expect(card(page)).toBeHidden()
+  await expect(row(page, /^Arlberg East/)).toBeFocused()
 
   await row(page, /^Arlberg West/).focus()
   await page.keyboard.press('Enter')
-  await expect(card.getByRole('heading', { name: 'Arlberg West' })).toBeVisible()
+  await expect(card(page).getByRole('heading', { name: 'Arlberg West' })).toBeFocused()
+  await card(page).getByRole('button', { name: '← Back to results' }).click()
+  await expect(card(page)).toBeHidden()
+  await expect(row(page, /^Arlberg West/)).toBeFocused()
 })
 
 test('All filters opens over the list; Escape and Show N areas close it', async ({ page }) => {
@@ -557,6 +562,168 @@ test('difficulty breakdown and good-for show on the card', async ({ page }) => {
   const card = await openArea(page, [6.87, 45.92])
   await expect(card.getByRole('img', { name: 'Difficulty breakdown' })).toBeVisible()
   await expect(card).toContainText('Red 45 km')
-  await expect(card).toContainText('Freeride / ski routes')
+  await expect(card).toContainText(/Freeride\s*30.4 km/)
   await expect(card).toContainText('Expert')
+})
+
+const outlineIds = (page: Page) =>
+  page.evaluate(
+    (layer) => [...new Set(window.__map.queryRenderedFeatures(undefined, { layers: [layer] }).map((f) => f.properties['id']))],
+    OUTLINE_LINE,
+  )
+
+const settled = (page: Page) => page.waitForFunction(() => window.__map.loaded() && !window.__map.isMoving())
+
+const view = (page: Page) =>
+  page.evaluate(() => {
+    const c = window.__map.getCenter()
+    return { lng: c.lng, lat: c.lat, zoom: window.__map.getZoom() }
+  })
+
+const expectView = async (page: Page, expected: { lng: number; lat: number; zoom: number }) => {
+  await expect
+    .poll(async () => {
+      const v = await view(page)
+      return Math.max(Math.abs(v.lng - expected.lng), Math.abs(v.lat - expected.lat), Math.abs(v.zoom - expected.zoom))
+    })
+    .toBeLessThan(0.01)
+}
+
+// The outline's corners on screen lie in the part of the map the panel doesn't cover.
+const expectFramedBesidePanel = async (page: Page, bounds: [[number, number], [number, number]]) => {
+  await settled(page)
+  const corners = await page.evaluate((b) => b.map((c) => window.__map.project(c as [number, number])), bounds)
+  const map = await page.locator('.map').boundingBox()
+  const panel = await page.getByRole('region', { name: 'Ski areas' }).boundingBox()
+  if (!map || !panel) throw new Error('map or panel not visible')
+  const [sw, ne] = corners as unknown as [{ x: number; y: number }, { x: number; y: number }]
+  const coversLeft = panel.width < map.width / 2
+  if (coversLeft) expect(sw.x).toBeGreaterThanOrEqual(panel.x + panel.width - map.x)
+  else expect(sw.y).toBeLessThanOrEqual(panel.y - map.y)
+  expect(ne.x).toBeLessThanOrEqual(map.width)
+  expect(ne.y).toBeGreaterThanOrEqual(0)
+}
+
+const chamonixBounds = async (page: Page) => {
+  type Outlines = { features: { properties: { id: string }; geometry: { coordinates: number[][][] } }[] }
+  const outlines = (await page.request.get('/data/outlines.geojson').then((r) => r.json())) as Outlines
+  const ring = outlines.features.find((f) => f.properties.id === 'chamonix')!.geometry.coordinates[0]!
+  const xs = ring.map((c) => c[0]!)
+  const ys = ring.map((c) => c[1]!)
+  return [
+    [Math.min(...xs), Math.min(...ys)],
+    [Math.max(...xs), Math.max(...ys)],
+  ] as [[number, number], [number, number]]
+}
+
+test('outlines load on the first hover and show for the hovered area', async ({ page }) => {
+  const requested: string[] = []
+  page.on('request', (r) => requested.push(new URL(r.url()).pathname))
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  expect(requested.filter((p) => p.endsWith('/outlines.geojson'))).toEqual([])
+
+  await row(page, /^Arlberg West/).hover()
+  await expect.poll(() => outlineIds(page)).toEqual(['arlberg-west'])
+  await page.mouse.move(1, 1)
+  await expect.poll(() => outlineIds(page)).toEqual([])
+  expect(requested.filter((p) => p.endsWith('/outlines.geojson'))).toHaveLength(1)
+})
+
+test('a row opens the card over the list in the URL, framed beside the panel; Back closes it', async ({ page }) => {
+  await page.goto('/?sort=name')
+  await waitForMapIdle(page)
+  await jumpTo(page, [5.6, 45], 4)
+  const before = await view(page)
+  // Marks the list, to show the same list is still there after the card closes.
+  await page.getByRole('region', { name: /in map view/ }).evaluate((el) => el.setAttribute('data-kept', '1'))
+
+  await row(page, /^Chamonix Valley/).click()
+  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
+  await expect.poll(() => new URL(page.url()).search).toBe('?sort=name&area=chamonix')
+  await expect(card(page).getByRole('figure', { name: 'Piste km by altitude' })).toContainText('3,750 m')
+  await expect(card(page)).toContainText(/Above 2,000 m\s*77.8 km/)
+  await expect.poll(() => outlineIds(page)).toEqual(['chamonix'])
+  await expectFramedBesidePanel(page, await chamonixBounds(page))
+
+  await page.goBack()
+  await expect(card(page)).toBeHidden()
+  expect(new URL(page.url()).search).toBe('?sort=name')
+  await expectView(page, before)
+  await expect(page.getByRole('region', { name: /in map view/ })).toHaveAttribute('data-kept', '1')
+  await expect(row(page, /^Chamonix Valley/)).toBeFocused()
+})
+
+test('× closes the card through history and restores the map view', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  const before = await view(page)
+  await row(page, /^Arlberg West/).click()
+  await expect.poll(() => new URL(page.url()).searchParams.get('area')).toBe('arlberg-west')
+  await settled(page)
+
+  await card(page).getByRole('button', { name: 'Close' }).click()
+  await expect(card(page)).toBeHidden()
+  await expect.poll(() => new URL(page.url()).searchParams.has('area')).toBe(false)
+  await expectView(page, before)
+  // The card's entry was popped, not a new one pushed.
+  await page.goForward()
+  await expect(card(page).getByRole('heading', { name: 'Arlberg West' })).toBeVisible()
+})
+
+test('moving from one open area to another replaces its history entry', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  await row(page, /^Arlberg West/).click()
+  await expect(card(page).getByRole('heading', { name: 'Arlberg West' })).toBeVisible()
+  await page.getByRole('searchbox', { name: 'Search areas and villages' }).fill('arlberg east')
+  await page.locator('.search').getByRole('button', { name: /^Arlberg East/ }).click()
+  await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('area')).toBe('arlberg-east')
+
+  await page.goBack()
+  await expect(card(page)).toBeHidden()
+  expect(new URL(page.url()).searchParams.has('area')).toBe(false)
+})
+
+test('a deep link opens the area framed on its outline; closing stays in the app', async ({ page }) => {
+  await page.goto('/?area=chamonix#map=5/47/10')
+  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
+  await waitForMapIdle(page)
+  await expectFramedBesidePanel(page, await chamonixBounds(page))
+  const framed = await view(page)
+  expect(framed.zoom).toBeGreaterThan(8)
+
+  await card(page).getByRole('button', { name: '← Back to results' }).click()
+  await expect(card(page)).toBeHidden()
+  expect(new URL(page.url()).search).toBe('')
+  expect(new URL(page.url()).pathname).toBe('/')
+  await expectView(page, framed)
+})
+
+test('a stale area id is dropped from the URL silently', async ({ page }) => {
+  await page.goto('/?sort=name&area=gone-since-the-rebuild')
+  await waitForMapIdle(page)
+  await expect(heading(page)).toContainText('of 4 matching')
+  await expect.poll(() => new URL(page.url()).search).toBe('?sort=name')
+  await expect(card(page)).toBeHidden()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('without outlines the card still opens and centres the area', async ({ page }) => {
+  await page.route('**/data/outlines.geojson', (route) => route.fulfill({ status: 404 }))
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await row(page, /^Chamonix Valley/).hover()
+  await row(page, /^Chamonix Valley/).click()
+  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeVisible()
+  await settled(page)
+  expect(await outlineIds(page)).toEqual([])
+  await expect.poll(() => activeIds(page)).toEqual(['chamonix'])
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect((await view(page)).zoom).toBeGreaterThanOrEqual(10)
 })

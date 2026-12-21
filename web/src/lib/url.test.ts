@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyFilters } from './filters'
-import { decodeQuery, encodeQuery, writeQuery, type UrlEnv } from './url'
+import { closeArea, decodeQuery, encodeQuery, openArea, readArea, writeQuery, type HistoryEnv, type UrlEnv } from './url'
 
 describe('query encoding', () => {
   it('round-trips filters and sort', () => {
@@ -62,5 +62,94 @@ describe('writeQuery', () => {
     const { fake, calls } = env('?sort=name', '#map=1/2/3', null)
     writeQuery({ filters: emptyFilters(), sort: 'name' }, fake)
     expect(calls).toEqual([])
+  })
+})
+
+// A history that moves through its entries the way a browser's does, without the events.
+const browser = (url: string, state: unknown = null) => {
+  const entries: { url: URL; state: unknown }[] = [{ url: new URL(url, 'https://x.test'), state }]
+  let at = 0
+  const go = (path: string, s: unknown, push: boolean) => {
+    const entry = { url: new URL(path, 'https://x.test'), state: s }
+    if (push) entries.splice(++at, entries.length, entry)
+    else entries[at] = entry
+  }
+  const env: HistoryEnv = {
+    location: {
+      get pathname() {
+        return entries[at]!.url.pathname
+      },
+      get search() {
+        return entries[at]!.url.search
+      },
+      get hash() {
+        return entries[at]!.url.hash
+      },
+    },
+    history: {
+      get state() {
+        return entries[at]!.state
+      },
+      pushState: (s: unknown, _unused: string, path?: string | URL | null) => go(String(path), s, true),
+      replaceState: (s: unknown, _unused: string, path?: string | URL | null) => go(String(path), s, false),
+      back: () => {
+        at = Math.max(0, at - 1)
+      },
+    },
+  }
+  const current = () => `${entries[at]!.url.pathname}${entries[at]!.url.search}${entries[at]!.url.hash}`
+  return { env, current, length: () => entries.length }
+}
+
+describe('the selected area in the URL', () => {
+  it('reads the area, and treats an empty one as none', () => {
+    expect(readArea(browser('/?glacier=1&area=chamonix').env)).toBe('chamonix')
+    expect(readArea(browser('/?area=').env)).toBeNull()
+    expect(readArea(browser('/').env)).toBeNull()
+  })
+
+  it('opening an area pushes an entry that Back closes', () => {
+    const b = browser('/?glacier=1#map=7/46/8')
+    openArea('chamonix', b.env)
+    expect(b.current()).toBe('/?glacier=1&area=chamonix#map=7/46/8')
+    expect(b.length()).toBe(2)
+
+    expect(closeArea(b.env)).toBe('back')
+    expect(b.current()).toBe('/?glacier=1#map=7/46/8')
+  })
+
+  it('moving from one open area to another replaces the entry', () => {
+    const b = browser('/')
+    openArea('chamonix', b.env)
+    openArea('arlberg-west', b.env)
+    expect(b.current()).toBe('/?area=arlberg-west')
+    expect(b.length()).toBe(2)
+    expect(closeArea(b.env)).toBe('back')
+    expect(b.current()).toBe('/')
+  })
+
+  it('closing a deep-linked area removes it in place', () => {
+    const b = browser('/?sort=name&area=chamonix#map=9/45.9/6.9', { other: 1 })
+    expect(closeArea(b.env)).toBe('replaced')
+    expect(b.current()).toBe('/?sort=name#map=9/45.9/6.9')
+    expect(b.length()).toBe(1)
+    expect(b.env.history.state).toEqual({ other: 1 })
+  })
+
+  it('an entry pushed before a reload is closed in place', () => {
+    const b = browser('/')
+    openArea('chamonix', b.env)
+    const pushedEarlier = { ...(b.env.history.state as object), areaOpenedBy: 'an earlier page' }
+    b.env.history.replaceState(pushedEarlier, '', '/?area=chamonix')
+    expect(closeArea(b.env)).toBe('replaced')
+    expect(b.current()).toBe('/')
+  })
+
+  it('writing filters keeps the open area last', () => {
+    const b = browser('/?area=chamonix#map=7/46/8')
+    const filters = emptyFilters()
+    filters.glacier = true
+    writeQuery({ filters, sort: 'name' }, b.env)
+    expect(b.current()).toBe('/?glacier=1&sort=name&area=chamonix#map=7/46/8')
   })
 })
