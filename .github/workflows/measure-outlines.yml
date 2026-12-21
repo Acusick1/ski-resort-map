@@ -14,10 +14,6 @@ jobs:
       matrix:
         include:
           - { buffer: 200, simplify: 50 }
-          - { buffer: 150, simplify: 50 }
-          - { buffer: 300, simplify: 50 }
-          - { buffer: 200, simplify: 25 }
-          - { buffer: 200, simplify: 100 }
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.2
@@ -37,9 +33,8 @@ jobs:
         run: |
           sed -i -e 's/^min_glacier_outlines = .*/min_glacier_outlines = 0/' \
             -e 's/^outline_buffer_m = .*/outline_buffer_m = ${{ matrix.buffer }}/' \
-            -e 's/^outline_simplify_m = .*/outline_simplify_m = ${{ matrix.simplify }}/' \
-            -e 's/^max_outlines_mb = .*/max_outlines_mb = 1000/' config.toml
-          /usr/bin/time -v uv run ski-pipeline build --input ../data/openskimap --output ../out/linked-areas.geojson 2>&1 | grep -E "linked|Maximum resident|Elapsed"
+            -e 's/^outline_simplify_m = .*/outline_simplify_m = ${{ matrix.simplify }}/' config.toml
+          /usr/bin/time -v uv run ski-pipeline build --input ../data/openskimap --output ../out/linked-areas.geojson 2>&1 | grep -E "error|linked|Maximum resident|Elapsed"
       - name: Measure
         working-directory: pipeline
         run: uv run python ../.github/measure/measure_outlines.py ../out

@@ -23,7 +23,7 @@ min_glacier_outlines = 1000
 # outlines.geojson. The build fails when that file is over max_outlines_mb (10^6 bytes).
 outline_buffer_m = 200
 outline_simplify_m = 50
-max_outlines_mb = 6
+max_outlines_mb = 0.8
 
 # Snow reliability 1-5: banded latitude-adjusted mean elevation, (summit + base) / 2 plus
 # latitude_m_per_degree for each degree north of reference_latitude. An elevation reaching the

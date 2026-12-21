@@ -52,6 +52,9 @@ CHECKS = {
         "Breuil-Cervinia": (7.6300, 45.9330),
         "Valtournenche": (7.6250, 45.8780),
         "Täsch": (7.7780, 46.0690),
+        "Sunnegga": (7.7720, 46.0130),
+        "Gornergrat": (7.7847, 45.9837),
+        "Klein Matterhorn": (7.7146, 45.9383),
     },
 }
 
@@ -70,10 +73,14 @@ for key, points in CHECKS.items():
         print(
             f"\n{area_id} ({names[area_id]}): parts={parts} area_km2={area_km2(g):.1f} "
             f"convex_hull_km2={area_km2(g.convex_hull):.1f} "
-            f"vertices={len(shapely.get_coordinates(g))} bounds={[round(b, 3) for b in g.bounds]}"
+            f"vertices={len(shapely.get_coordinates(g))} "
         )
+        print(f"  bounds={[round(b, 3) for b in g.bounds]}")
+        metres = shapely.transform(g, project)
+        hull = shapely.transform(g.convex_hull, project)
         for place, lonlat in points.items():
+            p = shapely.transform(Point(lonlat), project)
             print(
-                f"  {place}: {'inside' if g.contains(Point(lonlat)) else 'outside'}"
-                f" outline, {'inside' if g.convex_hull.contains(Point(lonlat)) else 'outside'} hull"
+                f"  {place}: {p.distance(metres):.0f} m from outline, "
+                f"{p.distance(hull):.0f} m from its convex hull"
             )
