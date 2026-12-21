@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  boundFromHandle,
   activeFilterCount,
+  boundFromHandle,
   emptyFilters,
   formatSelection,
   fromSearchParams,

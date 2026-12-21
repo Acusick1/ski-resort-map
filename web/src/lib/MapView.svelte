@@ -34,9 +34,9 @@
   const EMPTY: AreaCollection = { type: 'FeatureCollection', features: [] }
   const NONE: maplibregl.ExpressionSpecification = ['boolean', false]
 
-  // `match` looks ids up in a table, so large id sets stay cheap to filter on.
+  // `match` looks ids up in a table, so large id sets stay cheap to filter on. Its labels must be unique.
   const idIn = (ids: Iterable<string>): maplibregl.ExpressionSpecification => {
-    const list = [...ids]
+    const list = [...new Set(ids)]
     return list.length === 0 ? NONE : ['match', ['get', 'id'], list, true, false]
   }
   const not = (f: maplibregl.ExpressionSpecification): maplibregl.ExpressionSpecification => ['!', f]
@@ -72,16 +72,7 @@
     const m = map
     const { clientWidth: width, clientHeight: height } = container
     const rect = { left: obscured.left, top: 0, right: width, bottom: height - obscured.bottom }
-    onview((features) =>
-      scopeToView(
-        features,
-        (c) => {
-          const { x, y } = m.project(c)
-          return { x, y }
-        },
-        rect,
-      ),
-    )
+    onview((features) => scopeToView(features, (c) => m.project(c), rect))
   }
 
   onMount(() => {
@@ -216,11 +207,11 @@
     map.getSource<maplibregl.GeoJSONSource>(SOURCE)?.setData(areas ?? EMPTY)
   })
 
-  // Keep the map's centre in the part the panel doesn't cover; the padding change moves the map.
+  // Keep the map's centre in the part the panel doesn't cover. The padding change is a move,
+  // so its moveend updates the view.
   $effect(() => {
     if (!map || !ready) return
     map.setPadding({ left: obscured.left, bottom: obscured.bottom, top: 0, right: 0 })
-    emitView()
   })
 
   $effect(() => {
@@ -235,7 +226,9 @@
 
   $effect(() => {
     if (!map || !ready) return
-    map.setFilter(ACTIVE, idIn([selectedId, hoverId].filter((id): id is string => id !== null)))
+    // Non-matching areas never highlight, even when selected before a filter excluded them.
+    const active = [selectedId, hoverId].filter((id): id is string => id !== null && matchIds.has(id))
+    map.setFilter(ACTIVE, idIn(active))
   })
 </script>
 

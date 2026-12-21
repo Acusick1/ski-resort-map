@@ -198,6 +198,22 @@ test('non-matching areas stay as grey dots that ignore hover and click', async (
   await expect(page.getByRole('complementary', { name: 'Area details' })).toBeHidden()
 })
 
+test('a selected area that stops matching drops back to a grey dot', async ({ page }, testInfo) => {
+  // On narrow screens the card covers the stopgap panel; #24 owns that layout and re-enables this.
+  test.skip(testInfo.project.name === 'phone', 'Card covers the panel until the mobile layout (#24)')
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  await row(page, /^Arlberg East/).click()
+  await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
+
+  await page.getByRole('button', { name: /^All filters/ }).click()
+  await page.getByLabel('Expert').check()
+  await expect.poll(() => activeIds(page)).toEqual([])
+  await expect.poll(() => rendered(page, [CONTEXT])).toBe(1)
+  await expect.poll(() => rendered(page, [PINS, DOTS])).toBe(1)
+})
+
 test('rows select an area by mouse or keyboard', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)

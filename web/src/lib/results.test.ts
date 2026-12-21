@@ -76,6 +76,11 @@ describe('sortAreas', () => {
     expect(ids(sortAreas(features, 'name'))).toEqual(['a', 'b', 'c', 'u'])
   })
 
+  it('orders unnamed areas by id', () => {
+    const unnamed = [area('z', { name: null }), area('m', { name: null }), area('k', { name: 'Kappa' })]
+    expect(ids(sortAreas(unnamed, 'name'))).toEqual(['k', 'm', 'z'])
+  })
+
   it('does not reorder its input', () => {
     sortAreas(features, 'name')
     expect(ids(features)).toEqual(['b', 'a', 'c', 'u'])

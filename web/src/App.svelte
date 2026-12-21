@@ -37,7 +37,9 @@
   const matches = $derived(matchingAreas(areas?.features ?? [], filters))
   const matchIds = $derived(new Set(matches.map((f) => f.properties.id)))
   const inView = $derived(scope ? scope(matches) : [])
-  const labelIds = $derived(labelTier(inView, sort, selectedId))
+  const labelIds = $derived(
+    labelTier(inView, sort, selectedId !== null && matchIds.has(selectedId) ? selectedId : null),
+  )
 
   const countryCodes = $derived([...new Set(areas?.features.flatMap((f) => f.properties.countries))])
   const extents = $derived(rangeExtents(areas?.features ?? []))

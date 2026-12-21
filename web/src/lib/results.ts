@@ -64,8 +64,8 @@ const byNumber =
 const byName = (a: AreaFeature, b: AreaFeature): number => {
   const na = a.properties.name
   const nb = b.properties.name
-  if (na === null || nb === null) return na === nb ? 0 : na === null ? 1 : -1
-  return na.localeCompare(nb, 'en') || a.properties.id.localeCompare(b.properties.id)
+  if (na !== nb && (na === null || nb === null)) return na === null ? 1 : -1
+  return (na ?? '').localeCompare(nb ?? '', 'en') || a.properties.id.localeCompare(b.properties.id)
 }
 
 export const sortAreas = (features: AreaFeature[], sort: SortKey): AreaFeature[] =>
