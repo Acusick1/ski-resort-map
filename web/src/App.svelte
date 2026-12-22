@@ -149,7 +149,8 @@
   const showInList = (id: string): void => {
     if (id === selectedId) results.showOpen()
     if (!heldIds?.has(id)) {
-      holdAtRest = mapView.isMoving()
+      // A row clicked mid-move stays; otherwise the list to hold is the one the map settles on.
+      holdAtRest = mapView.isMoving() && !liveIds?.has(id)
       heldIds = holdAtRest ? null : liveIds
     }
     selectedId = id
@@ -217,13 +218,19 @@
     else if (target instanceof HTMLElement && target.isConnected) target.focus()
   }
 
+  // Until the Back that closes an area arrives, closing again would go back a second time.
+  let goingBack = false
+
   // Back, Escape, × and the open row or ← Back to results all close; an area this page opened closes
   // through history.
   const close = (): void => {
-    if (closeArea() === 'replaced') void finishClose(!phone.current)
+    if (goingBack) return
+    if (closeArea() === 'back') goingBack = true
+    else void finishClose(!phone.current)
   }
 
   const onPopState = (): void => {
+    goingBack = false
     // Before the data loads, the load step reads the area from the URL itself.
     if (!areas) return
     const id = readArea()

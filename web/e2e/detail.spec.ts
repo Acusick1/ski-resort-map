@@ -358,18 +358,51 @@ test('searching for the open area brings back its row and the focus', async ({ p
   await expect.poll(() => rowOffset(page, 'area-40')).toBe(0)
 })
 
-test('an area opened while the map settles holds the list it settles on', async ({ page }) => {
+test('an area opened while the map moves holds its list, or the one the map settles on if it has no row', async ({
+  page,
+}) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
   // Ends on a view with all four areas.
-  await page.evaluate(() => window.__map.easeTo({ center: [5.6, 45], zoom: 4, duration: 1500 }))
+  const zoomOut = () =>
+    page.evaluate(() => void window.__map.easeTo({ center: [5.6, 45], zoom: 4, duration: 1500 }))
+  await zoomOut()
   await row(page, /^Arlberg East/).click()
+  await settled(page)
+  expect(await rowIds(page)).toEqual(['arlberg-west', 'arlberg-east'])
+  await page.keyboard.press('Escape')
   await expect.poll(() => rowIds(page)).toHaveLength(4)
-  // Then holds it, as a search far away shows.
+
+  await jumpTo(page, [10.25, 47.1], 9)
+  await expect.poll(() => rowIds(page)).toHaveLength(2)
+  await search(page).fill('argentiere')
+  await zoomOut()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => rowIds(page)).toHaveLength(4)
+  // Then holds it.
   await settled(page)
   await jumpTo(page, [10.25, 47.1], 9)
   expect(await rowIds(page)).toHaveLength(4)
+})
+
+test('closing twice in quick succession goes back only once', async ({ page }) => {
+  await page.goto('/?sort=name')
+  await waitForMapIdle(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  await page.evaluate(() => history.pushState(null, '', '/?sort=vertical' + location.hash))
+  await row(page, /^Arlberg East/).click()
+  await expect(card(page)).toBeVisible()
+  const entries = await page.evaluate(() => {
+    let pops = 0
+    window.addEventListener('popstate', () => pops++)
+    const open = document.querySelector<HTMLElement>('.row.open')!
+    open.click()
+    open.click()
+    return new Promise<number>((resolve) => setTimeout(() => resolve(pops), 800))
+  })
+  expect(entries).toBe(1)
+  await expect(card(page)).toHaveCount(0)
 })
 
 test('Zoom to area pressed during a pan returns to where the pan was going', async ({ page }) => {
