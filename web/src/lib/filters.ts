@@ -1,4 +1,5 @@
 import { countryName, LEVEL_LABELS, num, withUnit } from './format'
+import { rangeLabel } from './stops'
 import { LEVELS, type AreaFeature, type AreaProperties, type Level } from './types'
 
 export type Range = { min: number | null; max: number | null }
@@ -29,9 +30,9 @@ type RangeDef = {
   unit: string
   param: string
   value: (p: AreaProperties) => number | null
-  // Its applied-filter chip: a short name, the group it belongs to and text after the values,
+  // Its applied-filter label: a short name, the group it belongs to and text after the values,
   // which defaults to the unit.
-  chip: { name: string; group: FilterGroup; suffix?: string }
+  applied: { name: string; group: FilterGroup; suffix?: string }
 }
 type SetDef = {
   key: SetKey
@@ -49,7 +50,7 @@ export const RANGE_DEFS: Record<RangeKey, RangeDef> = {
     unit: 'km',
     param: 'piste_km',
     value: (p) => p.piste_km,
-    chip: { name: 'Pistes', group: 'size' },
+    applied: { name: 'Pistes', group: 'size' },
   },
   vertical: {
     key: 'vertical',
@@ -57,7 +58,7 @@ export const RANGE_DEFS: Record<RangeKey, RangeDef> = {
     unit: 'm',
     param: 'vertical',
     value: (p) => p.vertical_m,
-    chip: { name: 'Vertical', group: 'size' },
+    applied: { name: 'Vertical', group: 'size' },
   },
   snow: {
     key: 'snow',
@@ -65,7 +66,7 @@ export const RANGE_DEFS: Record<RangeKey, RangeDef> = {
     unit: '',
     param: 'snow',
     value: (p) => p.snow?.value ?? null,
-    chip: { name: 'Snow', group: 'snow', suffix: '/5' },
+    applied: { name: 'Snow', group: 'snow', suffix: '/5' },
   },
 }
 const RANGES = Object.values(RANGE_DEFS)
@@ -213,13 +214,13 @@ export const appliedFilters = (state: FilterState): AppliedFilter[] => {
       remove: (s) => (s.kmAbove = null),
     })
   }
-  for (const { key, chip, unit } of RANGES) {
+  for (const { key, applied: label, unit } of RANGES) {
     const range = state[key]
     if (range.min === null && range.max === null) continue
     applied.push({
       key,
-      group: chip.group,
-      label: `${chip.name} ${chip.suffix === undefined ? withUnit(rangeText(range), unit) : rangeText(range) + chip.suffix}`,
+      group: label.group,
+      label: `${label.name} ${label.suffix === undefined ? withUnit(rangeText(range), unit) : rangeText(range) + label.suffix}`,
       remove: (s) => (s[key] = { min: null, max: null }),
     })
   }
@@ -245,7 +246,26 @@ export const appliedFilters = (state: FilterState): AppliedFilter[] => {
   return applied
 }
 
-export const activeFilterCount = (state: FilterState): number => appliedFilters(state).length
+export const clearGroup = (state: FilterState, group: FilterGroup): void => {
+  for (const f of appliedFilters(state)) if (f.group === group) f.remove(state)
+}
 
-export const activeGroups = (state: FilterState): Set<FilterGroup> =>
-  new Set(appliedFilters(state).map((f) => f.group))
+// A group's value in words: what is set, or what having nothing set means.
+export const groupSummary = (
+  state: FilterState,
+  group: Exclude<FilterGroup, 'level'>,
+  features: AreaFeature[],
+): string => {
+  const set = appliedFilters(state).filter((f) => f.group === group)
+  if (set.length > 0) return set.map((f) => f.label).join(', ')
+  if (group === 'altitude') return `Any km above ${num(state.altitude)} m`
+  if (group === 'snow') return 'Any reliability'
+  if (group === 'country') return 'All countries'
+  if (features.length === 0) return 'Any size'
+  const { value, unit } = RANGE_DEFS.pisteKm
+  return rangeLabel(
+    { min: null, max: null },
+    features.map((f) => value(f.properties)),
+    unit,
+  )
+}

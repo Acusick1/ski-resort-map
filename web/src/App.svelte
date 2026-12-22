@@ -3,17 +3,14 @@
   import { MediaQuery } from 'svelte/reactivity'
   import AreaDetail from './lib/AreaDetail.svelte'
   import MapView, { type View } from './lib/MapView.svelte'
-  import AppliedFilters from './lib/AppliedFilters.svelte'
-  import FilterGroups from './lib/FilterGroups.svelte'
+  import FiltersSection from './lib/FiltersSection.svelte'
   import MatchCount from './lib/MatchCount.svelte'
-  import QuickFilters from './lib/QuickFilters.svelte'
   import ResultsList from './lib/ResultsList.svelte'
   import SearchBox from './lib/SearchBox.svelte'
   import SheetHeader from './lib/SheetHeader.svelte'
   import { createSearch } from './lib/search'
   import { DATA_URL } from './lib/data'
-  import { countryOptions, emptyFilters, matchingAreas } from './lib/filters'
-  import { count } from './lib/format'
+  import { countryOptions, matchingAreas } from './lib/filters'
   import { labelTier, type Obscured, type Scope } from './lib/results'
   import { loadOutlines, outlineBounds, type OutlineCollection } from './lib/outlines'
   import { snapHeights, type Snap } from './lib/sheet'
@@ -30,14 +27,11 @@
   let hoverId = $state<string | null>(null)
   let scope = $state<Scope | null>(null)
   let panelRight = $state(0)
-  let allFiltersOpen = $state(false)
   let mapView: MapView
   let main: HTMLElement
   let mainHeight = $state(window.innerHeight)
   let panel: HTMLElement
   let list: HTMLElement
-  let allFiltersButton = $state<HTMLButtonElement>()
-  let allFiltersHeading = $state<HTMLHeadingElement>()
   let detail = $state<AreaDetail>()
   let outlines = $state.raw<OutlineCollection | null>(null)
   // The map view and the focused control from before the card opened, to restore on close.
@@ -46,6 +40,8 @@
 
   // On a narrow screen the panel is a bottom sheet. Matches the media query in the styles.
   const phone = new MediaQuery('max-width: 640px')
+  // The phone sheet has room for only the filters' heading until they are opened.
+  let filtersOpen = $state(!phone.current)
   let snap = $state<Snap>('half')
   // Where the sheet rests, or last rested before going full.
   let restingSnap = $state<Exclude<Snap, 'full'>>('half')
@@ -91,8 +87,8 @@
   const onHeaderSnap = (to: Snap): void => {
     const focused = document.activeElement
     if (to !== 'full' && focused instanceof HTMLInputElement) focused.blur()
-    // Peek shows the search box and the quick filters, which All filters would cover.
-    if (to === 'peek') allFiltersOpen = false
+    // Peek has room for only the filters' heading.
+    if (to === 'peek') filtersOpen = false
     moveSheet(to)
   }
 
@@ -133,7 +129,6 @@
 
   const show = async (id: string, animate: boolean): Promise<void> => {
     selectedId = id
-    allFiltersOpen = false
     moveSheet('half')
     void frame(id, animate)
     await tick()
@@ -193,18 +188,9 @@
     else writeQuery({ filters, sort })
   }
 
-  const openAllFilters = async (): Promise<void> => {
-    allFiltersOpen = true
-    moveSheet('full')
-    await tick()
-    allFiltersHeading?.focus()
-  }
-
-  const closeAllFilters = async (): Promise<void> => {
-    allFiltersOpen = false
-    moveSheet('half')
-    await tick()
-    allFiltersButton?.focus()
+  const toggleFilters = (): void => {
+    filtersOpen = !filtersOpen
+    moveSheet(filtersOpen ? 'full' : 'half')
   }
 
   const measurePanel = (): void => {
@@ -220,8 +206,10 @@
     else if (liveIds && !mapView.isMoving()) heldIds ??= liveIds
   })
 
-  // Leaving the phone layout resets the sheet for the next time it shows.
+  // Changing layout starts the filters as that layout does. Leaving the phone layout also resets
+  // the sheet for the next time it shows.
   $effect(() => {
+    filtersOpen = !phone.current
     if (phone.current) return
     snap = restingSnap = 'half'
     dragHeight = null
@@ -256,10 +244,7 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key !== 'Escape') return
-    if (allFiltersOpen) void closeAllFilters()
-    // A quick-filter popover closes first.
-    else if (selected && !panel.querySelector('[role="dialog"]')) close()
+    if (e.key === 'Escape' && selected) close()
   }}
   onpopstate={onPopState}
 />
@@ -304,29 +289,19 @@
     <div class="content">
       <!-- On a phone an open area hides these but keeps their space, so the list keeps its scroll. -->
       <div class={['controls', { covered: selected }]}>
-        <!-- Placed twice so the tab order follows the layout: the chips come first on a phone. -->
-        {#if phone.current}<AppliedFilters bind:filters />{/if}
         <SearchBox
           {search}
           onselect={(result) => open(result.areaId)}
           onengage={() => moveSheet('full')}
           showResults={!phone.current || snap === 'full'}
         />
-        <QuickFilters
+        <FiltersSection
           bind:filters
-          bind:allFiltersButton
           features={areas?.features ?? []}
           {countryCodes}
-          inView={inView.length}
-          matching={matches.length}
-          {allFiltersOpen}
-          atPeek={snap === 'peek'}
-          onopen={() => {
-            if (snap === 'peek') moveSheet('half')
-          }}
-          onallfilters={openAllFilters}
+          open={filtersOpen}
+          ontoggle={toggleFilters}
         />
-        {#if !phone.current}<AppliedFilters bind:filters />{/if}
       </div>
 
       <!-- The card covers the list, which stays mounted so it keeps its scroll position. -->
@@ -352,24 +327,6 @@
           <AreaDetail bind:this={detail} area={selected} altitude={filters.altitude} onclose={close} />
         {/if}
       </div>
-
-      {#if allFiltersOpen}
-        <div id="all-filters" class="all-filters" role="dialog" aria-labelledby="all-filters-heading">
-          <header>
-            <h2 id="all-filters-heading" tabindex="-1" bind:this={allFiltersHeading}>All filters</h2>
-            <button type="button" class="close" aria-label="Close filters" onclick={closeAllFilters}>×</button>
-          </header>
-          <div class="scroll">
-            <FilterGroups bind:filters features={areas?.features ?? []} {countryCodes} />
-          </div>
-          <footer>
-            <button type="button" class="clear" onclick={() => (filters = emptyFilters())}>Clear all</button>
-            <button type="button" class="show" onclick={closeAllFilters}>
-              Show {count(matches.length)} {matches.length === 1 ? 'area' : 'areas'}
-            </button>
-          </footer>
-        </div>
-      {/if}
     </div>
   </section>
 
@@ -418,10 +375,12 @@
     display: contents;
   }
 
+  /* Keeps 200px while the filters, which shrink a thousand times faster, still have height to give;
+    the extra pixel covers the sliver it gives up meanwhile. */
   .body {
     position: relative;
     display: flex;
-    flex: 1;
+    flex: 1 1 201px;
     flex-direction: column;
     min-height: 0;
   }
@@ -431,79 +390,6 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-  }
-
-  .all-filters {
-    position: absolute;
-    inset: 0;
-    z-index: 5;
-    display: flex;
-    flex-direction: column;
-    background: #fff;
-  }
-
-  .all-filters header,
-  .all-filters footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 16px;
-  }
-
-  .all-filters header {
-    border-bottom: 1px solid #e6e9ed;
-  }
-
-  .all-filters footer {
-    border-top: 1px solid #e6e9ed;
-  }
-
-  .all-filters h2 {
-    margin: 0;
-    font-size: 1.1rem;
-  }
-
-  .close {
-    width: 44px;
-    height: 44px;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    font-size: 1.75rem;
-    line-height: 1;
-    cursor: pointer;
-  }
-
-  .close:hover {
-    background: #eef1f5;
-  }
-
-  .scroll {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  .clear {
-    min-height: 44px;
-    border: 0;
-    background: none;
-    font: inherit;
-    text-decoration: underline;
-    cursor: pointer;
-  }
-
-  .show {
-    flex: 1;
-    min-height: 44px;
-    border: 0;
-    border-radius: 8px;
-    background: #1d5fd1;
-    color: #fff;
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
   }
 
   .status {
