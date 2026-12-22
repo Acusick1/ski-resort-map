@@ -11,7 +11,7 @@ A free, map-first web app for choosing a ski resort in Europe, live at <https://
 
 ## Development
 
-The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) that turns OpenSkiMap data into `linked-areas.geojson`, and the Svelte app in [`web/`](web/) that displays it. The [Deploy workflow](.github/workflows/deploy.yml) runs both on every push to `main`, on the first of every month to pick up fresh OpenSkiMap data, and on manual dispatch, and publishes the site to GitHub Pages. If the OpenSkiMap or glacier download or the build fails, the workflow fails and the published site stays as it was. The [Test workflow](.github/workflows/test.yml) runs `ty check`, `pytest`, `npm run check`, `npm test` and `npm run test:e2e` on every push to a branch other than `main`.
+The repo has two parts: an offline Python pipeline in [`pipeline/`](pipeline/) that turns OpenSkiMap data into `linked-areas.geojson`, and the Svelte app in [`web/`](web/) that displays it. The [Deploy workflow](.github/workflows/deploy.yml) runs both on every push to `main`, on the first of every month to pick up fresh OpenSkiMap data and glacier outlines, and on manual dispatch, and publishes the site to GitHub Pages. If the OpenSkiMap download or the build fails, or no [glacier outlines](#glacier-outlines-in-deploys) can be had, the workflow fails and the published site stays as it was. The [Test workflow](.github/workflows/test.yml) runs `ty check`, `pytest`, `npm run check`, `npm test` and `npm run test:e2e` on every push to a branch other than `main`.
 
 ### Pipeline
 
@@ -45,6 +45,15 @@ Piste km are split by OSM difficulty into green (novice), blue (easy), red (inte
 `piste_km_by_band` splits the same piste km by elevation. Each segment of a downhill run counts towards the band of its mean elevation, keyed by the band floor in metres (`"1750"` is 1,750 to 2,000 m). Bands are `altitude_band_m` wide, which must divide 500 so that any multiple of 500 m falls on a band edge and km above it can be read from whole bands. Bands at zero are omitted, and segments without elevation are left out, so the bands can sum to less than `piste_km`. A linked area's base elevation is its lowest run, so the bands say how much of an area is high up where base and summit cannot.
 
 `build` also writes `outlines.geojson` beside the `--output` file: one feature per linked area, keyed by its `id` in `properties.id`, whose (Multi)Polygon geometry is the footprint of its skiable terrain. The footprint is the area's downhill runs and lifts, buffered by `outline_buffer_m`, unioned, with holes filled and simplified by `outline_simplify_m`; freeride runs, ski routes and connections do not extend it. Coordinates are rounded to 4 decimals, about 10 m. An area made of separate pieces, joined by an override, keeps one part per piece. The file is separate so the main dataset stays small and the app can load outlines after first paint. It is derived from OpenStreetMap data and published under the same ODbL terms as `linked-areas.geojson`. `build` fails when a linked area has no outline or the file is over `max_outlines_mb` (millions of bytes).
+
+#### Glacier outlines in deploys
+
+The public Overpass server is often overloaded and asks automated users to go easy on it, so the Deploy workflow keeps its own copy of the outlines. Each deploy publishes the outlines it used at <https://acusick1.github.io/ski-resort-map/data/glaciers.geojson.gz> (about 12 MB, OpenStreetMap data under the ODbL), after `build` has passed on them. [`download-glaciers.sh`](.github/scripts/download-glaciers.sh) chooses the source:
+
+- **On a push to `main`**, it uses the published copy, and contacts Overpass only when there is no usable copy.
+- **On the monthly run and on manual dispatch**, it downloads from Overpass. If that fails, or the answer is invalid or carries a `remark`, it uses the published copy and raises a workflow warning with the date of the copy's OSM data.
+
+With neither source, the workflow fails. After changing the Overpass query, run the workflow manually to replace the published copy.
 
 ### Web app
 

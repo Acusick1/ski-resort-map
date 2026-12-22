@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    # Monthly rebuild with fresh OpenSkiMap data.
+    # Monthly rebuild with fresh OpenSkiMap data and glacier outlines.
     - cron: "17 4 1 * *"
   workflow_dispatch:
 
@@ -47,16 +47,12 @@ jobs:
           cache-dependency-path: web/package-lock.json
 
       - name: Download OpenStreetMap glacier outlines
+        env:
+          # A push reuses the published outlines; the schedule and manual runs refresh them.
+          REFRESH: ${{ github.event_name != 'push' }}
         run: |
-          # curl retries Overpass's transient 429/5xx responses; --fail stops the rebuild on any other.
-          curl --fail --silent --show-error --retry 5 --retry-delay 30 --retry-connrefused --max-time 600 \
-            --user-agent "ski-resort-map-pipeline (+https://github.com/Acusick1/ski-resort-map)" \
-            --data-urlencode 'data=[out:json][timeout:300][bbox:34,-25,72,45];(way["natural"="glacier"];relation["natural"="glacier"];);out geom;' \
-            --output data/glaciers.json \
-            "https://overpass-api.de/api/interpreter"
-          # Overpass answers HTTP 200 with a remark when it times out or runs out of memory.
-          jq -e 'has("remark") | not' data/glaciers.json > /dev/null
-          npx --yes osmtogeojson@3.0.0-beta.5 data/glaciers.json > data/openskimap/glaciers.geojson
+          export PUBLISHED_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/glaciers.geojson.gz"
+          .github/scripts/download-glaciers.sh
 
       - name: Download the published dataset
         id: previous
@@ -77,6 +73,10 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      # Runs after the pipeline build, so only outlines that passed its checks are published.
+      - name: Publish the glacier outlines for later deploys
+        run: cp data/glaciers.geojson.gz web/dist/data/
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5.0.1
