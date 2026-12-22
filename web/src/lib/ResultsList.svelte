@@ -32,6 +32,7 @@
     DIFFICULTIES.some((d) => p.piste_km_by_difficulty[d.key] > 0)
 </script>
 
+<!-- MatchCount carries the heading's id, wherever it shows. -->
 <section class="results" aria-labelledby="results-heading">
   <div class="head">
     {#if showCount}<MatchCount inView={inView.length} {matching} />{/if}

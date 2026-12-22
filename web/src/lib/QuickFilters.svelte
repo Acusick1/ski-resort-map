@@ -13,6 +13,7 @@
     inView,
     matching,
     allFiltersOpen,
+    atPeek,
     allFiltersButton = $bindable(),
     onopen,
     onallfilters,
@@ -23,6 +24,8 @@
     inView: number
     matching: number
     allFiltersOpen: boolean
+    // The phone sheet at peek has no room for the popover.
+    atPeek: boolean
     allFiltersButton?: HTMLButtonElement
     onopen: () => void
     onallfilters: () => void
@@ -41,6 +44,10 @@
   const active = $derived(activeFilterCount(filters))
   const groups = $derived(activeGroups(filters))
   const openLabel = $derived(QUICK.find((q) => q.group === open)?.label)
+
+  $effect(() => {
+    if (atPeek) open = null
+  })
 
   const toggle = async (group: FilterGroup): Promise<void> => {
     open = open === group ? null : group

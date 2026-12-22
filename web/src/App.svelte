@@ -48,7 +48,7 @@
   const phone = new MediaQuery('max-width: 640px')
   let snap = $state<Snap>('half')
   // Where the sheet rests, or last rested before going full.
-  let rest = $state<Exclude<Snap, 'full'>>('half')
+  let restingSnap = $state<Exclude<Snap, 'full'>>('half')
   let dragHeight = $state<number | null>(null)
   let sheetHeader = $state<SheetHeader>()
   const heights = $derived(snapHeights(mainHeight))
@@ -57,7 +57,7 @@
   // The map treats whatever the panel covers as outside the view. A full sheet leaves almost no
   // map, so the map keeps the padding it had before; a drag counts once it snaps.
   const obscured = $derived<Obscured>(
-    phone.current ? { left: 0, bottom: heights[rest] } : { left: panelRight, bottom: 0 },
+    phone.current ? { left: 0, bottom: heights[restingSnap] } : { left: panelRight, bottom: 0 },
   )
 
   const feature = (id: string | null) =>
@@ -82,19 +82,20 @@
 
   const moveSheet = (to: Snap): void => {
     if (!phone.current) return
-    if (to === 'full') heldIds ??= liveIds
-    else {
+    if (to !== 'full') {
       heldIds = null
-      rest = to
+      restingSnap = to
     }
     snap = to
   }
 
   // From the header. A box left focused would keep the keyboard over the sheet, and tapping it
   // again wouldn't expand the sheet.
-  const onSnap = (to: Snap): void => {
+  const onHeaderSnap = (to: Snap): void => {
     const focused = document.activeElement
     if (to !== 'full' && focused instanceof HTMLInputElement) focused.blur()
+    // Peek shows the search box and the quick filters, which All filters would cover.
+    if (to === 'peek') allFiltersOpen = false
     moveSheet(to)
   }
 
@@ -215,10 +216,15 @@
 
   $effect(() => writeQuery({ filters, sort }))
 
+  // Holds the scope from when the sheet goes full, or from the first one if the data is still loading.
+  $effect(() => {
+    if (snap === 'full') heldIds ??= liveIds
+  })
+
   // Leaving the phone layout resets the sheet for the next time it shows.
   $effect(() => {
     if (phone.current) return
-    snap = rest = 'half'
+    snap = restingSnap = 'half'
     dragHeight = heldIds = null
   })
 
@@ -291,7 +297,7 @@
     }}
   >
     {#if phone.current}
-      <SheetHeader bind:this={sheetHeader} {snap} {heights} bind:dragHeight onsnap={onSnap}>
+      <SheetHeader bind:this={sheetHeader} {snap} {heights} bind:dragHeight onsnap={onHeaderSnap}>
         {#if !selected}<MatchCount inView={inView.length} matching={matches.length} />{/if}
       </SheetHeader>
     {/if}
@@ -299,6 +305,7 @@
     <div class="content">
       <!-- On a phone an open area hides these but keeps their space, so the list keeps its scroll. -->
       <div class={['controls', { covered: selected }]}>
+        <!-- Placed twice so the tab order follows the layout: the chips come first on a phone. -->
         {#if phone.current}<AppliedFilters bind:filters />{/if}
         <SearchBox
           {search}
@@ -313,6 +320,7 @@
           inView={inView.length}
           matching={matches.length}
           {allFiltersOpen}
+          atPeek={snap === 'peek'}
           onopen={() => {
             if (snap === 'peek') moveSheet('half')
           }}
@@ -534,6 +542,10 @@
 
   /* The bottom sheet. The download link and the attribution share a row just above it. */
   @media (max-width: 640px) {
+    main {
+      --download-width: 92px;
+    }
+
     .panel {
       top: auto;
       right: 0;
@@ -544,6 +556,7 @@
       /* Unlike hidden, clip can't be scrolled by focusing something below the fold. */
       overflow: clip;
       border-radius: 14px 14px 0 0;
+      /* As long as the map's padding takes to ease, in MapView. */
       transition: height 0.2s ease;
     }
 
@@ -564,7 +577,7 @@
       right: auto;
       bottom: calc(var(--sheet-height) + 4px);
       left: 4px;
-      width: 92px;
+      width: var(--download-width);
       box-sizing: border-box;
       padding: 0 6px;
       font-size: 11px;
@@ -578,7 +591,7 @@
 
     /* Small enough to stay clear of the download link, and on screen above a full sheet. */
     main :global(.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib) {
-      max-width: calc(100vw - 104px);
+      max-width: calc(100vw - var(--download-width) - 12px);
       box-sizing: border-box;
       margin: 0 4px 4px 0;
       font-size: 10px;

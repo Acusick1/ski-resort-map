@@ -145,6 +145,59 @@ test('search and All filters expand to full; Show N areas and picking a result g
   await expectSnap(page, 'half')
 })
 
+test('dropping to peek closes All filters and a quick filter', async ({ page }) => {
+  await load(page)
+  await page.getByRole('button', { name: /^All filters/ }).tap()
+  await expectSnap(page, 'full')
+  await grabber(page).tap()
+  await expectSnap(page, 'peek')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(searchBox(page)).toBeInViewport({ ratio: 1 })
+
+  await page.getByRole('button', { name: 'Level' }).tap()
+  await expectSnap(page, 'half')
+  await dragTo(page, 176)
+  await expectSnap(page, 'peek')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('moving the sheet while the map flies to an area still frames it', async ({ page }) => {
+  await load(page)
+  await jumpTo(page, [20, 60], 6)
+  await searchBox(page).fill('argentiere')
+  await page.keyboard.press('Enter')
+  await expect(card(page)).toBeVisible()
+  await page.waitForFunction(() => window.__map.isMoving())
+  await grabber(page).focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expectSnap(page, 'peek')
+  await settled(page)
+  const pin = await page.evaluate(() => window.__map.project([6.87, 45.92]))
+  expect(pin.x).toBeGreaterThan(0)
+  expect(pin.x).toBeLessThan(375)
+  expect(pin.y).toBeGreaterThan(0)
+  expect(pin.y).toBeLessThan(812 - HEIGHTS.peek)
+  expect((await view(page)).zoom).toBeGreaterThan(8)
+})
+
+test('a sheet already full when the data loads holds the first scope', async ({ page }) => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/data/linked-areas.geojson', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/#map=9/47.1/10.25')
+  await searchBox(page).tap()
+  await expectSnap(page, 'full')
+  release()
+  await waitForMapIdle(page)
+  await expect(heading(page)).toHaveText('2 in map view of 4 matching')
+  await jumpTo(page, [6.87, 45.92], 9)
+  await expect(heading(page)).toHaveText('2 in map view of 4 matching')
+})
+
 test('an open area gets the whole sheet at half; × and Back close it', async ({ page }) => {
   await load(page, '/?good_for=expert')
   await jumpTo(page, [6.87, 45.92], 8)

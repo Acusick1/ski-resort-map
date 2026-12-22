@@ -96,6 +96,8 @@
   let ready = $state(false)
   // A frame asked for before the style loads, such as a deep link's, waits for it.
   let pendingFrame: (() => void) | null = null
+  // The frame whose flight is under way, to redo if the padding changes before it lands.
+  let flyingFrame: (() => void) | null = null
 
   const emitView = (): void => {
     if (!map) return
@@ -229,7 +231,10 @@
       instance.on('mouseout', () => setHover(null))
       instance.on('click', (e) => onselect(hitId(e.point)))
       // A resize changes the view without a move.
-      instance.on('moveend', emitView)
+      instance.on('moveend', () => {
+        flyingFrame = null
+        emitView()
+      })
       instance.on('resize', emitView)
 
       // The first padding applies at once; later changes ease.
@@ -264,6 +269,7 @@
       map.setPadding(padding())
       if (bounds) map.fitBounds(bounds, { padding: 40, maxZoom: 13, duration })
       else map.flyTo({ center, zoom: Math.max(map.getZoom(), 10), duration })
+      if (map.isMoving()) flyingFrame = run
     }
     if (ready) run()
     else pendingFrame = run
@@ -282,7 +288,8 @@
     const now = map.getPadding()
     // `frame` may already have set it, and easing then would cut its flight short.
     if (now.left === next.left && now.bottom === next.bottom) return
-    map.easeTo({ padding: next, duration: 200 })
+    if (flyingFrame) flyingFrame()
+    else map.easeTo({ padding: next, duration: 200 })
   })
 
   $effect(() => {
