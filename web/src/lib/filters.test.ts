@@ -286,35 +286,31 @@ describe('appliedFilters', () => {
     ])
     expect(appliedFilters(emptyFilters())).toEqual([])
   })
+})
 
-  it('removes only its own filter', () => {
-    for (const f of appliedFilters(state)) {
-      const next = structuredClone(state)
-      appliedFilters(next).find((g) => g.key === f.key)!.remove(next)
-      expect(appliedFilters(next).map((g) => g.key)).toEqual(
-        appliedFilters(state).map((g) => g.key).filter((k) => k !== f.key),
-      )
-    }
+describe('clearGroup', () => {
+  const all = withState({
+    altitude: 2500,
+    kmAbove: 20,
+    pisteKm: { min: 10, max: 515 },
+    vertical: { min: 1000, max: null },
+    snow: { min: 3, max: null },
+    glacier: true,
+    goodFor: ['expert'],
+    countries: ['CH', 'FR'],
   })
+  const none = { min: null, max: null }
 
-  it('keeps the chosen altitude when the km minimum is removed', () => {
-    const next = structuredClone(state)
-    appliedFilters(next)[0].remove(next)
-    expect(next.kmAbove).toBeNull()
-    expect(next.altitude).toBe(2500)
-  })
-
-  it('clears every filter in one group and no other', () => {
-    const next = structuredClone(state)
-    clearGroup(next, 'size')
-    expect(appliedFilters(next).map((f) => f.key)).toEqual([
-      'kmAbove',
-      'snow',
-      'goodFor:expert',
-      'glacier',
-      'country:CH',
-      'country:FR',
-    ])
+  it.each([
+    ['altitude', { kmAbove: null }],
+    ['size', { pisteKm: none, vertical: none }],
+    ['level', { goodFor: [] }],
+    ['snow', { snow: none, glacier: false }],
+    ['country', { countries: [] }],
+  ] as const)('clears %s and nothing else, keeping the chosen altitude', (group, cleared) => {
+    const state = structuredClone(all)
+    clearGroup(state, group)
+    expect(state).toEqual({ ...all, ...cleared })
   })
 })
 

@@ -61,7 +61,7 @@
 
   // The clear buttons go once nothing is set, so focus moves to the button beside them first.
   const clearRow = (group: FilterGroup, clear: HTMLElement): void => {
-    ;(clear.previousElementSibling as HTMLElement).focus()
+    clear.closest('.row')!.querySelector<HTMLElement>('.expand')!.focus()
     clearGroup(filters, group)
   }
 

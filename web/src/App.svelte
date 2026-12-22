@@ -40,9 +40,10 @@
 
   // On a narrow screen the panel is a bottom sheet. Matches the media query in the styles.
   const phone = new MediaQuery('max-width: 640px')
-  // The phone sheet has room for only the filters' heading until they are opened.
-  let filtersOpen = $state(!phone.current)
   let snap = $state<Snap>('half')
+  // Whether the user has the filters open. Below full, the phone sheet has room for only their heading.
+  let filtersOpen = $state(!phone.current)
+  const filtersShown = $derived(filtersOpen && (!phone.current || snap === 'full'))
   // Where the sheet rests, or last rested before going full.
   let restingSnap = $state<Exclude<Snap, 'full'>>('half')
   let dragHeight = $state<number | null>(null)
@@ -87,8 +88,6 @@
   const onHeaderSnap = (to: Snap): void => {
     const focused = document.activeElement
     if (to !== 'full' && focused instanceof HTMLInputElement) focused.blur()
-    // Peek has room for only the filters' heading.
-    if (to === 'peek') filtersOpen = false
     moveSheet(to)
   }
 
@@ -189,7 +188,7 @@
   }
 
   const toggleFilters = (): void => {
-    filtersOpen = !filtersOpen
+    filtersOpen = !filtersShown
     moveSheet(filtersOpen ? 'full' : 'half')
   }
 
@@ -299,7 +298,7 @@
           bind:filters
           features={areas?.features ?? []}
           {countryCodes}
-          open={filtersOpen}
+          open={filtersShown}
           ontoggle={toggleFilters}
         />
       </div>
