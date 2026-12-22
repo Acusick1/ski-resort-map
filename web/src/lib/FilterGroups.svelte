@@ -2,7 +2,7 @@
   // The filter groups; `only` shows one of them, for a quick-filter popover.
   import CountrySelect from './CountrySelect.svelte'
   import RangeFilter from './RangeFilter.svelte'
-  import { ALTITUDES, kmAbove, RANGE_DEFS, type FilterGroup, type FilterState } from './filters'
+  import { ALTITUDES, kmAbove, normaliseKmAbove, RANGE_DEFS, type FilterGroup, type FilterState } from './filters'
   import { LEVEL_LABELS } from './format'
   import { niceStops } from './stops'
   import { LEVELS, type AreaFeature } from './types'
@@ -23,7 +23,8 @@
 
   const SNOW_STOPS = [1, 2, 3, 4, 5, 6]
   const areaProps = $derived(features.map((f) => f.properties))
-  const above = $derived(areaProps.map((p) => kmAbove(p, filters.altitude)))
+  // Areas with nothing above the altitude would swamp the first bar.
+  const above = $derived(areaProps.map((p) => kmAbove(p, filters.altitude)).filter((km) => km > 0))
   const piste = $derived(areaProps.map(RANGE_DEFS.pisteKm.value))
   const vertical = $derived(areaProps.map(RANGE_DEFS.vertical.value))
   const snow = $derived(areaProps.map(RANGE_DEFS.snow.value))
@@ -54,8 +55,10 @@
         unit="km"
         stops={aboveStops}
         values={above}
-        bind:min={filters.kmAbove}
+        bind:min={() => filters.kmAbove, (min) => (filters.kmAbove = normaliseKmAbove(min))}
         single
+        unset="Any"
+        showHead={false}
       />
     </section>
   {/if}

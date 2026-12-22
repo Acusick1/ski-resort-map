@@ -20,6 +20,8 @@
     min = $bindable(),
     max = $bindable(null),
     single = false,
+    unset,
+    showHead = true,
   }: {
     label: string
     unit: string
@@ -29,6 +31,10 @@
     max?: number | null
     // A minimum only.
     single?: boolean
+    // What an unset minimum reads as, in the box and to screen readers.
+    unset?: string
+    // Off when a control beside this one already names the filter.
+    showHead?: boolean
   } = $props()
 
   const last = $derived(stops.length - 1)
@@ -50,10 +56,12 @@
 </script>
 
 <div class="range-filter" role="group" aria-label={label}>
-  <div class="head">
-    <span>{label}</span>
-    <strong class="selection">{summary}</strong>
-  </div>
+  {#if showHead}
+    <div class="head">
+      <span>{label}</span>
+      <strong class="selection">{summary}</strong>
+    </div>
+  {/if}
   <div class="bars" aria-hidden="true">
     {#each bins as n, i (i)}
       <div
@@ -70,7 +78,7 @@
       step="1"
       value={lo}
       aria-label="Minimum {label}"
-      aria-valuetext={min === null ? 'No minimum' : withUnit(num(min), unit)}
+      aria-valuetext={min === null ? (unset ?? 'No minimum') : withUnit(num(min), unit)}
       oninput={(e) => setMin(+e.currentTarget.value)}
     />
     {#if !single}
@@ -93,8 +101,13 @@
         type="number"
         inputmode="decimal"
         value={min ?? ''}
-        placeholder={String(extent.min)}
-        onchange={(e) => (min = boundFromBox(e.currentTarget.value))}
+        aria-label={showHead ? undefined : `${single ? 'At least' : 'Min'}, ${label}`}
+        placeholder={unset ?? String(extent.min)}
+        onchange={(e) => {
+          min = boundFromBox(e.currentTarget.value)
+          // `min` may already have been null, and an unchanged value doesn't re-render the box.
+          if (min === null) e.currentTarget.value = ''
+        }}
       />
       {#if unit}<span>{unit}</span>{/if}
     </label>

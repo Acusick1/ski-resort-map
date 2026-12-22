@@ -374,7 +374,8 @@ test('the altitude filter counts km of piste above the chosen altitude', async (
   const popover = page.getByRole('dialog', { name: 'Altitude filter' })
   await expect(popover.getByLabel('Km of piste above')).toHaveValue('2000')
   const group = rangeGroup(page, 'Km above 2,000 m')
-  await expect(group.locator('.selection')).toHaveText('0–107 km')
+  // The dropdown names the altitude, so nothing else in the popover repeats it.
+  await expect(group).not.toContainText('2,000')
 
   await group.getByRole('spinbutton', { name: /^At least/ }).fill('50')
   await group.getByRole('spinbutton', { name: /^At least/ }).press('Enter')
@@ -389,6 +390,52 @@ test('the altitude filter counts km of piste above the chosen altitude', async (
   await rangeGroup(page, 'Km above 2,500 m').getByRole('spinbutton', { name: /^At least/ }).press('Enter')
   await expect(page.getByTestId('quick-count')).toContainText('2 matching')
   await expect(page.getByRole('button', { name: 'Altitude' })).toHaveClass(/active/)
+})
+
+test('the km-above filter starts at Any and leaves areas with nothing above out of its histogram', async ({
+  page,
+}) => {
+  await page.goto('/?km_above_min=0')
+  await waitForMapIdle(page)
+  await page.getByRole('button', { name: 'Altitude' }).click()
+  const group = rangeGroup(page, 'Km above 2,000 m')
+  const min = slider(page, 'Minimum Km above 2,000 m')
+  const box = group.getByRole('spinbutton', { name: 'At least, Km above 2,000 m', exact: true })
+  const quickCount = page.getByTestId('quick-count')
+  const applied = page.getByRole('group', { name: 'Applied filters' })
+
+  await expect(quickCount).toContainText('4 matching')
+  await expect(applied).toBeHidden()
+  await expect(box).toHaveAttribute('placeholder', 'Any')
+  await expect(min).toHaveAttribute('aria-valuetext', 'Any')
+  // Areas have 44.5, 77.8 and 106.3 km above 2,000 m, in the bars for 0–50, 75–100 and 100–150 km.
+  // The fourth area has none; counted, it would make the first bar taller than the others.
+  const heights = await group
+    .locator('.bar')
+    .evaluateAll((bars) => bars.map((bar) => (bar as HTMLElement).style.height))
+  expect(heights).toEqual(['100%', '6%', '100%', '100%'])
+
+  await min.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(box).toHaveValue('50')
+  await expect(quickCount).toContainText('2 matching')
+  await page.keyboard.press('ArrowLeft')
+  await expect(box).toHaveValue('')
+  await expect(quickCount).toContainText('4 matching')
+
+  // Any minimum above 0 hides the area with nothing above.
+  await box.fill('1')
+  await box.press('Enter')
+  await expect(quickCount).toContainText('3 matching')
+  // Twice, as the second 0 leaves the minimum unchanged.
+  for (let i = 0; i < 2; i++) {
+    await box.fill('0')
+    await box.press('Enter')
+    await expect(box).toHaveValue('')
+    await expect(quickCount).toContainText('4 matching')
+  }
+  await expect(applied).toBeHidden()
+  await expect.poll(() => new URL(page.url()).searchParams.has('km_above_min')).toBe(false)
 })
 
 test('a quick filter opens a popover with a live count; Escape and Done close it', async ({ page }) => {
