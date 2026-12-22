@@ -4,7 +4,16 @@
   let {
     search,
     onselect,
-  }: { search: (query: string) => SearchResult[]; onselect: (result: SearchResult) => void } = $props()
+    onengage,
+    showResults,
+  }: {
+    search: (query: string) => SearchResult[]
+    onselect: (result: SearchResult) => void
+    // On focus, and on a click or typing in case the box was already focused, as after a rotation.
+    onengage: () => void
+    // Off when the phone sheet isn't full, where the results would cover the quick filters.
+    showResults: boolean
+  } = $props()
 
   let query = $state('')
   const results = $derived(search(query))
@@ -22,12 +31,15 @@
     placeholder="Search areas and villages"
     autocomplete="off"
     bind:value={query}
+    onfocus={onengage}
+    onclick={onengage}
+    oninput={onengage}
     onkeydown={(e) => {
       const [first] = results
       if (e.key === 'Enter' && first) choose(first)
     }}
   />
-  {#if results.length > 0}
+  {#if showResults && results.length > 0}
     <ul>
       {#each results as result (`${result.areaId}:${result.label}`)}
         <li>
@@ -98,5 +110,11 @@
   .area {
     color: #5b6675;
     font-size: 0.85rem;
+  }
+
+  @media (max-width: 640px) {
+    .search {
+      padding-top: 4px;
+    }
   }
 </style>

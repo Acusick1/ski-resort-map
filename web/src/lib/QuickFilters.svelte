@@ -13,7 +13,9 @@
     inView,
     matching,
     allFiltersOpen,
+    atPeek,
     allFiltersButton = $bindable(),
+    onopen,
     onallfilters,
   }: {
     filters: FilterState
@@ -22,7 +24,10 @@
     inView: number
     matching: number
     allFiltersOpen: boolean
+    // The phone sheet at peek has no room for the popover.
+    atPeek: boolean
     allFiltersButton?: HTMLButtonElement
+    onopen: () => void
     onallfilters: () => void
   } = $props()
 
@@ -40,8 +45,13 @@
   const groups = $derived(activeGroups(filters))
   const openLabel = $derived(QUICK.find((q) => q.group === open)?.label)
 
+  $effect(() => {
+    if (atPeek) open = null
+  })
+
   const toggle = async (group: FilterGroup): Promise<void> => {
     open = open === group ? null : group
+    if (open) onopen()
     await tick()
     popover?.focus()
   }
@@ -206,8 +216,20 @@
     font-size: 0.85rem;
   }
 
-  /* The phone panel is short, so the popover takes the list's place and scrolls within it. */
+  /* The phone sheet is short, so the popover takes the list's place and scrolls within it. */
   @media (max-width: 640px) {
+    .quick {
+      gap: 4px;
+      padding-block: 6px;
+    }
+
+    /* All four fit across a 375px screen, with room for a wider system font. */
+    .chip {
+      gap: 4px;
+      padding: 0 8px;
+      font-size: 0.85rem;
+    }
+
     .anchor {
       display: contents;
     }
