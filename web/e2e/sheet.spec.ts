@@ -337,3 +337,15 @@ test('the desktop panel takes over on a wider screen, and the sheet returns at h
   await page.setViewportSize({ width: 375, height: 812 })
   await expectSnap(page, 'half')
 })
+
+test('typing in a search box still focused after a rotation expands the sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 812, height: 375 })
+  await load(page)
+  await searchBox(page).tap()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expectSnap(page, 'half')
+  await expect(searchBox(page)).toBeFocused()
+  await page.keyboard.type('argentiere')
+  await expectSnap(page, 'full')
+  await expect(page.getByRole('button', { name: /Argentière.*Chamonix Valley/ })).toBeVisible()
+})

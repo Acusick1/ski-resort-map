@@ -214,7 +214,7 @@
   $effect(() => writeQuery({ filters, sort }))
 
   // Holds the scope when the sheet goes full. While the data loads or the map is still moving, it
-  // waits for the view that results.
+  // waits for the view that results: a move's end updates `scope`, which re-runs this.
   $effect(() => {
     if (snap !== 'full') heldIds = null
     else if (liveIds && !mapView.isMoving()) heldIds ??= liveIds
@@ -309,7 +309,7 @@
         <SearchBox
           {search}
           onselect={(result) => open(result.areaId)}
-          onfocus={() => moveSheet('full')}
+          onengage={() => moveSheet('full')}
           showResults={!phone.current || snap === 'full'}
         />
         <QuickFilters

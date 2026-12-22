@@ -4,12 +4,13 @@
   let {
     search,
     onselect,
-    onfocus,
+    onengage,
     showResults,
   }: {
     search: (query: string) => SearchResult[]
     onselect: (result: SearchResult) => void
-    onfocus: () => void
+    // On focus, and on a click or typing in case the box was already focused, as after a rotation.
+    onengage: () => void
     // Off when the phone sheet isn't full, where the results would cover the quick filters.
     showResults: boolean
   } = $props()
@@ -30,7 +31,9 @@
     placeholder="Search areas and villages"
     autocomplete="off"
     bind:value={query}
-    {onfocus}
+    onfocus={onengage}
+    onclick={onengage}
+    oninput={onengage}
     onkeydown={(e) => {
       const [first] = results
       if (e.key === 'Enter' && first) choose(first)
