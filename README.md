@@ -48,7 +48,7 @@ Piste km are split by OSM difficulty into green (novice), blue (easy), red (inte
 
 #### Glacier outlines in deploys
 
-The public Overpass server is often overloaded and asks automated users to go easy on it, so the Deploy workflow keeps its own copy of the outlines. Each deploy publishes the outlines it used at <https://acusick1.github.io/ski-resort-map/data/glaciers.geojson.gz> (about 12 MB, OpenStreetMap data under the ODbL), after `build` has passed on them. [`download-glaciers.sh`](.github/scripts/download-glaciers.sh) chooses the source:
+The public Overpass server is often overloaded and asks automated users to go easy on it, so the Deploy workflow keeps its own copy of the outlines. Each deploy publishes the outlines it used at <https://acusick1.github.io/ski-resort-map/data/glaciers.geojson.gz> (about 11 MB, OpenStreetMap data under the ODbL), after `build` has passed on them. [`download-glaciers.sh`](.github/scripts/download-glaciers.sh) chooses the source:
 
 - **On a push to `main`**, it uses the published copy, and contacts Overpass only when there is no usable copy.
 - **On the monthly run and on manual dispatch**, it downloads from Overpass. If that fails, or the answer is invalid or carries a `remark`, it uses the published copy and raises a workflow warning with the date of the copy's OSM data.
