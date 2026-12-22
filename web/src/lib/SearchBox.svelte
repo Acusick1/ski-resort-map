@@ -5,10 +5,13 @@
     search,
     onselect,
     onfocus,
+    showResults,
   }: {
     search: (query: string) => SearchResult[]
     onselect: (result: SearchResult) => void
     onfocus: () => void
+    // Off when the phone sheet isn't full, where the results would cover the quick filters.
+    showResults: boolean
   } = $props()
 
   let query = $state('')
@@ -33,7 +36,7 @@
       if (e.key === 'Enter' && first) choose(first)
     }}
   />
-  {#if results.length > 0}
+  {#if showResults && results.length > 0}
     <ul>
       {#each results as result (`${result.areaId}:${result.label}`)}
         <li>

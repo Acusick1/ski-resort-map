@@ -252,6 +252,10 @@
     return () => instance.remove()
   })
 
+  export function isMoving(): boolean {
+    return map?.isMoving() ?? false
+  }
+
   export function getView(): View | null {
     return map ? { center: map.getCenter(), zoom: map.getZoom() } : null
   }

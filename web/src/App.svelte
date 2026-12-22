@@ -70,7 +70,7 @@
   const liveIds = $derived(
     scope && areas ? new Set(scope(areas.features).map((f) => f.properties.id)) : null,
   )
-  // The scope from before the sheet went full, kept until it leaves full.
+  // While the sheet is full, the scope it went full with.
   let heldIds = $state.raw<Set<string> | null>(null)
   const inViewIds = $derived(heldIds ?? liveIds)
   const inView = $derived(matches.filter((f) => inViewIds?.has(f.properties.id)))
@@ -82,10 +82,7 @@
 
   const moveSheet = (to: Snap): void => {
     if (!phone.current) return
-    if (to !== 'full') {
-      heldIds = null
-      restingSnap = to
-    }
+    if (to !== 'full') restingSnap = to
     snap = to
   }
 
@@ -216,16 +213,18 @@
 
   $effect(() => writeQuery({ filters, sort }))
 
-  // Holds the scope from when the sheet goes full, or from the first one if the data is still loading.
+  // Holds the scope when the sheet goes full. While the data loads or the map is still moving, it
+  // waits for the view that results.
   $effect(() => {
-    if (snap === 'full') heldIds ??= liveIds
+    if (snap !== 'full') heldIds = null
+    else if (liveIds && !mapView.isMoving()) heldIds ??= liveIds
   })
 
   // Leaving the phone layout resets the sheet for the next time it shows.
   $effect(() => {
     if (phone.current) return
     snap = restingSnap = 'half'
-    dragHeight = heldIds = null
+    dragHeight = null
   })
 
   onMount(() => {
@@ -311,6 +310,7 @@
           {search}
           onselect={(result) => open(result.areaId)}
           onfocus={() => moveSheet('full')}
+          showResults={!phone.current || snap === 'full'}
         />
         <QuickFilters
           bind:filters

@@ -161,6 +161,31 @@ test('dropping to peek closes All filters and a quick filter', async ({ page }) 
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
+test('search results hide when the sheet leaves full, and come back with it', async ({ page }) => {
+  await load(page)
+  await searchBox(page).tap()
+  await searchBox(page).fill('argentiere')
+  const result = page.getByRole('button', { name: /Argentière.*Chamonix Valley/ })
+  await expect(result).toBeVisible()
+  await grabber(page).tap()
+  await expectSnap(page, 'peek')
+  await expect(result).toBeHidden()
+  await searchBox(page).tap()
+  await expect(result).toBeVisible()
+})
+
+test('going full while the map moves holds the view it ends on', async ({ page }) => {
+  await load(page)
+  await jumpTo(page, [6.87, 45.92], 9)
+  await expect(heading(page)).toHaveText('1 in map view of 4 matching')
+  await page.evaluate(() => void window.__map.easeTo({ center: [10.25, 47.1], duration: 1500 }))
+  await searchBox(page).tap()
+  await expectSnap(page, 'full')
+  await expect(heading(page)).toHaveText('2 in map view of 4 matching')
+  await jumpTo(page, [6.87, 45.92], 9)
+  await expect(heading(page)).toHaveText('2 in map view of 4 matching')
+})
+
 test('moving the sheet while the map flies to an area still frames it', async ({ page }) => {
   await load(page)
   await jumpTo(page, [20, 60], 6)
