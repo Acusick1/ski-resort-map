@@ -223,8 +223,11 @@
       padding-block: 6px;
     }
 
+    /* All four fit across a 375px screen, with room for a wider system font. */
     .chip {
-      padding: 0 10px;
+      gap: 4px;
+      padding: 0 8px;
+      font-size: 0.85rem;
     }
 
     .anchor {
