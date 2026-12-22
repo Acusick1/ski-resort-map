@@ -8,7 +8,11 @@ const MANTISSAS = [1, 1.5, 2, 3, 5, 7.5]
 const niceAtOrAbove = (x: number): number => {
   let p = 10 ** Math.floor(Math.log10(x))
   for (;;) {
-    for (const m of MANTISSAS) if (m * p >= x - 1e-9) return m * p
+    for (const m of MANTISSAS) {
+      // Rounds away floating-point noise, such as 3 × 0.1 = 0.30000000000000004.
+      const stop = Number((m * p).toPrecision(2))
+      if (stop >= x - 1e-9) return stop
+    }
     p *= 10
   }
 }

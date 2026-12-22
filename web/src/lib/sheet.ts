@@ -5,8 +5,8 @@ export type SnapHeights = Record<Snap, number>
 
 const SNAPS: Snap[] = ['peek', 'half', 'full']
 
-// Fits the sheet's header, one row of applied chips, the search box and the quick filters.
-const PEEK_PX = 176
+// Fits the sheet's header, the search box and the collapsed filters.
+const PEEK_PX = 144
 
 // Snap heights in pixels; on a very short screen they never fall below the one before.
 export const snapHeights = (viewport: number): SnapHeights => {

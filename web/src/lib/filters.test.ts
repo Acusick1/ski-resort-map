@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activeFilterCount,
   appliedFilters,
   countryOptions,
   emptyFilters,
   fromSearchParams,
-  activeGroups,
+  clearGroup,
+  groupSummary,
   kmAbove,
   normaliseKmAbove,
   matchingAreas,
@@ -273,7 +273,7 @@ describe('appliedFilters', () => {
     countries: ['CH', 'FR'],
   })
 
-  it('lists one labelled chip per active filter', () => {
+  it('lists one label per active filter', () => {
     expect(appliedFilters(state).map((f) => f.label)).toEqual([
       '≥ 20 km above 2,500 m',
       'Pistes 10–515 km',
@@ -284,31 +284,60 @@ describe('appliedFilters', () => {
       'Switzerland',
       'France',
     ])
-    expect(activeFilterCount(state)).toBe(8)
-    expect(activeFilterCount(emptyFilters())).toBe(0)
+    expect(appliedFilters(emptyFilters())).toEqual([])
+  })
+})
+
+describe('clearGroup', () => {
+  const all = withState({
+    altitude: 2500,
+    kmAbove: 20,
+    pisteKm: { min: 10, max: 515 },
+    vertical: { min: 1000, max: null },
+    snow: { min: 3, max: null },
+    glacier: true,
+    goodFor: ['expert'],
+    countries: ['CH', 'FR'],
+  })
+  const none = { min: null, max: null }
+
+  it.each([
+    ['altitude', { kmAbove: null }],
+    ['size', { pisteKm: none, vertical: none }],
+    ['level', { goodFor: [] }],
+    ['snow', { snow: none, glacier: false }],
+    ['country', { countries: [] }],
+  ] as const)('clears %s and nothing else, keeping the chosen altitude', (group, cleared) => {
+    const state = structuredClone(all)
+    clearGroup(state, group)
+    expect(state).toEqual({ ...all, ...cleared })
+  })
+})
+
+describe('groupSummary', () => {
+  const areas = [area('small', { piste_km: 9.6 }), area('large', { piste_km: 514.5 })]
+
+  it('says what having nothing set means', () => {
+    const none = withState({ altitude: 2500 })
+    expect(groupSummary(none, 'altitude', areas)).toBe('Any km above 2,500 m')
+    expect(groupSummary(none, 'size', areas)).toBe('9–515 km')
+    expect(groupSummary(none, 'size', [])).toBe('Any size')
+    expect(groupSummary(none, 'snow', areas)).toBe('Any reliability')
+    expect(groupSummary(none, 'country', areas)).toBe('All countries')
   })
 
-  it('removes only its own filter', () => {
-    for (const f of appliedFilters(state)) {
-      const next = structuredClone(state)
-      appliedFilters(next).find((g) => g.key === f.key)!.remove(next)
-      expect(appliedFilters(next).map((g) => g.key)).toEqual(
-        appliedFilters(state).map((g) => g.key).filter((k) => k !== f.key),
-      )
-    }
-  })
-
-  it('keeps the chosen altitude when the km minimum is removed', () => {
-    const next = structuredClone(state)
-    appliedFilters(next)[0].remove(next)
-    expect(next.kmAbove).toBeNull()
-    expect(next.altitude).toBe(2500)
-  })
-
-  it('marks the groups with an active filter', () => {
-    const s = withState({ vertical: { min: null, max: 900 } })
-    expect([...activeGroups(s)]).toEqual(['size'])
-    expect([...activeGroups(state)]).toEqual(['altitude', 'size', 'snow', 'level', 'country'])
-    expect(activeGroups(withState({ altitude: 3000 })).size).toBe(0)
+  it('lists what is set', () => {
+    const some = withState({
+      kmAbove: 7.5,
+      pisteKm: { min: 50, max: null },
+      vertical: { min: null, max: 900 },
+      snow: { min: 3, max: null },
+      glacier: true,
+      countries: ['CH', 'FR'],
+    })
+    expect(groupSummary(some, 'altitude', areas)).toBe('≥ 7.5 km above 2,000 m')
+    expect(groupSummary(some, 'size', areas)).toBe('Pistes ≥ 50 km, Vertical ≤ 900 m')
+    expect(groupSummary(some, 'snow', areas)).toBe('Snow ≥ 3/5, Glacier')
+    expect(groupSummary(some, 'country', areas)).toBe('Switzerland, France')
   })
 })

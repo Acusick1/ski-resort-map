@@ -3,11 +3,11 @@ import { nearestSnap, nextSnap, snapHeights } from './sheet'
 
 describe('snapHeights', () => {
   it('gives a fixed peek, half the screen, and 92% of it', () => {
-    expect(snapHeights(812)).toEqual({ peek: 176, half: 406, full: 747 })
+    expect(snapHeights(812)).toEqual({ peek: 144, half: 406, full: 747 })
   })
 
   it('keeps the heights in order on a very short screen', () => {
-    expect(snapHeights(300)).toEqual({ peek: 176, half: 176, full: 276 })
+    expect(snapHeights(260)).toEqual({ peek: 144, half: 144, full: 239 })
   })
 })
 
@@ -16,8 +16,8 @@ describe('nearestSnap', () => {
 
   it.each([
     [0, 'peek'],
-    [290, 'peek'],
-    [292, 'half'],
+    [274, 'peek'],
+    [276, 'half'],
     [576, 'half'],
     [577, 'full'],
     [812, 'full'],

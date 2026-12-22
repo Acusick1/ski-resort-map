@@ -20,6 +20,10 @@ describe('niceStops', () => {
     expect(niceStops([20, 80, 112])).toEqual([0, 20, 30, 50, 75, 100, 150])
   })
 
+  it('has no floating-point noise in small stops', () => {
+    expect(niceStops([0.1, 0.5])).toEqual([0, 0.1, 0.15, 0.2, 0.3, 0.5])
+  })
+
   it('ends exactly on a nice largest value', () => {
     expect(niceStops([10, 100]).at(-1)).toBe(100)
   })

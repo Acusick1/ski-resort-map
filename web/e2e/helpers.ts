@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { SOURCE } from '../src/lib/layers'
 
@@ -62,3 +62,21 @@ export const view = (page: Page) =>
     const c = window.__map.getCenter()
     return { lng: c.lng, lat: c.lat, zoom: window.__map.getZoom() }
   })
+
+export const filtersHeading = (page: Page) => filtersSection(page).getByRole('button', { name: /^Filters/ })
+export const filtersSection = (page: Page) => page.getByRole('region', { name: 'Filters', exact: true })
+export const filterRow = (page: Page, label: string) =>
+  filtersSection(page).getByRole('button', { name: new RegExp(`^${label}`) })
+
+const setExpanded = async (button: Locator, expanded: boolean) => {
+  if ((await button.getAttribute('aria-expanded')) !== String(expanded)) await button.click()
+}
+
+export const openFilters = (page: Page) => setExpanded(filtersHeading(page), true)
+export const collapseFilters = (page: Page) => setExpanded(filtersHeading(page), false)
+
+// Shows a filter's controls, opening the section first on a phone.
+export const expandFilter = async (page: Page, label: string) => {
+  await openFilters(page)
+  await setExpanded(filterRow(page, label), true)
+}

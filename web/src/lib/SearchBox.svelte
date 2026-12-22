@@ -11,7 +11,7 @@
     onselect: (result: SearchResult) => void
     // On focus, and on a click or typing in case the box was already focused, as after a rotation.
     onengage: () => void
-    // Off when the phone sheet isn't full, where the results would cover the quick filters.
+    // Off when the phone sheet isn't full, where the results would cover the filters.
     showResults: boolean
   } = $props()
 

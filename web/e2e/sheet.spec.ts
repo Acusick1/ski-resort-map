@@ -1,11 +1,24 @@
 import { expect, test, type Page } from '@playwright/test'
-import { card, heading, jumpTo, row, settled, stubTiles, view, waitForMapIdle } from './helpers'
+import {
+  card,
+  expandFilter,
+  filterRow,
+  filtersHeading,
+  filtersSection,
+  heading,
+  jumpTo,
+  row,
+  settled,
+  stubTiles,
+  view,
+  waitForMapIdle,
+} from './helpers'
 
 test.skip(({ isMobile }) => !isMobile, 'The bottom sheet is the phone layout.')
 test.use({ viewport: { width: 375, height: 812 } })
 test.beforeEach(({ page }) => stubTiles(page))
 
-const HEIGHTS = { peek: 176, half: 406, full: 747 }
+const HEIGHTS = { peek: 144, half: 406, full: 747 }
 
 const sheet = (page: Page) => page.getByRole('region', { name: 'Ski areas' })
 const grabber = (page: Page) => page.getByRole('button', { name: /^Panel height/ })
@@ -85,31 +98,63 @@ test('dragging the list or the map leaves the sheet where it is', async ({ page 
   expect((await view(page)).lat).toBeLessThan(before.lat)
 })
 
-test('peek shows the count, applied chips, search and quick filters', async ({ page }) => {
+test('peek shows the count, search and the collapsed filters', async ({ page }) => {
   await load(page, '/?good_for=expert')
-  await dragTo(page, 176)
+  await expect(filtersHeading(page)).toHaveAttribute('aria-expanded', 'false')
+  await dragTo(page, HEIGHTS.peek)
   await expectSnap(page, 'peek')
   await expect(heading(page)).toBeInViewport({ ratio: 1 })
-  await expect(page.getByRole('button', { name: 'Remove filter Expert' })).toBeInViewport({ ratio: 1 })
   await expect(searchBox(page)).toBeInViewport({ ratio: 1 })
-  for (const name of ['Altitude', 'Size', 'Level', /^All filters/]) {
-    await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
-  }
+  await expect(filtersHeading(page)).toBeInViewport({ ratio: 1 })
+  await expect(filtersHeading(page)).toHaveText(/Expert/)
+  await page.getByRole('button', { name: 'Clear all' }).tap()
+  await expect(filtersHeading(page)).toHaveText(/None set/)
+  await expectSnap(page, 'peek')
 })
 
-test('a quick filter opened at peek raises the sheet to half', async ({ page }) => {
+test('opening the filters raises the sheet to full, and collapsing them goes to half', async ({ page }) => {
   await load(page)
-  await dragTo(page, 176)
-  await page.getByRole('button', { name: 'Level' }).tap()
+  await dragTo(page, HEIGHTS.peek)
+  await expectSnap(page, 'peek')
+  await filtersHeading(page).tap()
+  await expectSnap(page, 'full')
+  await expect(filterRow(page, 'Country')).toBeInViewport({ ratio: 1 })
+  await filtersHeading(page).tap()
   await expectSnap(page, 'half')
-  await expect(page.getByRole('dialog', { name: 'Level filter' })).toBeInViewport({ ratio: 1 })
+  await expect(filterRow(page, 'Country')).toBeHidden()
+})
+
+test('open filters show only at full, and come back with their row expanded', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await load(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  await expandFilter(page, 'Size')
+  const size = filterRow(page, 'Size')
+  await expect(grabber(page)).toHaveAccessibleName('Panel height: full')
+  await expect(size).toBeInViewport({ ratio: 1 })
+  const list = page.getByRole('region', { name: /in map view/ })
+  await expect.poll(async () => (await list.boundingBox())!.height).toBeGreaterThanOrEqual(200)
+
+  // Opening an area goes to half, which has no room for the rows.
+  await row(page, /^Arlberg East/).tap()
+  await expect(card(page)).toBeVisible()
+  await card(page).getByRole('button', { name: 'Close' }).tap()
+  await expect(grabber(page)).toHaveAccessibleName('Panel height: half')
+  await expect(filtersHeading(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(filtersHeading(page)).toHaveText(/None set/)
+  await expect(size).toBeHidden()
+
+  await filtersHeading(page).tap()
+  await expect(grabber(page)).toHaveAccessibleName('Panel height: full')
+  await expect(size).toHaveAttribute('aria-expanded', 'true')
+  await expect(size).toBeInViewport({ ratio: 1 })
 })
 
 test('tabbing into the list at peek raises the sheet to half', async ({ page }) => {
   await load(page)
   await jumpTo(page, [5.6, 45], 4)
-  await dragTo(page, 176)
-  await page.getByRole('button', { name: /^All filters/ }).focus()
+  await dragTo(page, HEIGHTS.peek)
+  await filtersHeading(page).focus()
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await expectSnap(page, 'half')
@@ -117,13 +162,8 @@ test('tabbing into the list at peek raises the sheet to half', async ({ page }) 
   await expect(row(page, /^Arlberg West/)).toBeInViewport({ ratio: 1 })
 })
 
-test('search and All filters expand to full; Show N areas and picking a result go to half', async ({ page }) => {
+test('search expands to full, and picking a result goes to half', async ({ page }) => {
   await load(page)
-  await page.getByRole('button', { name: /^All filters/ }).tap()
-  await expectSnap(page, 'full')
-  await page.getByRole('button', { name: 'Show 4 areas' }).tap()
-  await expectSnap(page, 'half')
-
   await searchBox(page).tap()
   await expectSnap(page, 'full')
   // Leaving full by the header drops the keyboard, so tapping the box expands again.
@@ -145,20 +185,15 @@ test('search and All filters expand to full; Show N areas and picking a result g
   await expectSnap(page, 'half')
 })
 
-test('dropping to peek closes All filters and a quick filter', async ({ page }) => {
+test('dropping to peek collapses the filters', async ({ page }) => {
   await load(page)
-  await page.getByRole('button', { name: /^All filters/ }).tap()
+  await expandFilter(page, 'Size')
   await expectSnap(page, 'full')
   await grabber(page).tap()
   await expectSnap(page, 'peek')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(filtersHeading(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(filtersHeading(page)).toBeInViewport({ ratio: 1 })
   await expect(searchBox(page)).toBeInViewport({ ratio: 1 })
-
-  await page.getByRole('button', { name: 'Level' }).tap()
-  await expectSnap(page, 'half')
-  await dragTo(page, 176)
-  await expectSnap(page, 'peek')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test('search results hide when the sheet leaves full, and come back with it', async ({ page }) => {
@@ -229,8 +264,7 @@ test('an open area gets the whole sheet at half; × and Back close it', async ({
   const controls = [
     heading(page),
     searchBox(page),
-    page.getByRole('group', { name: 'Applied filters' }),
-    page.getByRole('toolbar', { name: 'Filters' }),
+    filtersSection(page),
   ]
   const close = {
     x: () => card(page).getByRole('button', { name: 'Close' }).tap(),
@@ -263,10 +297,10 @@ test('the in-view count leaves out what the sheet covers at peek and half', asyn
   })
   await expect(heading(page)).toHaveText('0 in map view of 4 matching')
   const y = () => page.evaluate(() => window.__map.project([6.87, 45.92]).y)
-  await dragTo(page, 176)
+  await dragTo(page, HEIGHTS.peek)
   await expectSnap(page, 'peek')
   // The map's centre moves down with the sheet, so the pin does too; it stays above the peek sheet.
-  await expect.poll(async () => Math.round(await y())).toBe(615)
+  await expect.poll(async () => Math.round(await y())).toBe(631)
   await expect(heading(page)).toHaveText('1 in map view of 4 matching')
 })
 
@@ -285,7 +319,7 @@ test('at full the list keeps its scope, while filters still apply', async ({ pag
   await jumpTo(page, [6.87, 45.92], 9)
   await expect(heading(page)).toHaveText('2 in map view of 4 matching')
 
-  await page.getByRole('button', { name: 'Level' }).tap()
+  await filtersHeading(page).tap()
   await page.getByRole('button', { name: 'Expert', exact: true }).tap()
   await expect(heading(page)).toHaveText('1 in map view of 2 matching')
 
@@ -334,8 +368,10 @@ test('the desktop panel takes over on a wider screen, and the sheet returns at h
   await page.setViewportSize({ width: 812, height: 375 })
   await expect(grabber(page)).toHaveCount(0)
   await expect(heading(page)).toBeVisible()
+  await expect(filtersHeading(page)).toHaveAttribute('aria-expanded', 'true')
   await page.setViewportSize({ width: 375, height: 812 })
   await expectSnap(page, 'half')
+  await expect(filtersHeading(page)).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('typing in a search box still focused after a rotation expands the sheet', async ({ page }) => {
