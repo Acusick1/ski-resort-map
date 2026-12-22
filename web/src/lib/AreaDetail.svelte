@@ -1,5 +1,6 @@
 <script lang="ts">
-  // An area's detail, shown inside the panel over the results list.
+  // An area's detail. On a phone it covers the sheet; on desktop it opens under the area's row in the
+  // results list, or above the list when the area has no row.
   import { kmAbove } from './filters'
   import { count, countryName, DIFFICULTIES, km, LEVEL_LABELS } from './format'
   import { altitudeProfile } from './profile'
@@ -8,13 +9,23 @@
   let {
     area,
     altitude,
+    place,
     onclose,
-  }: { area: AreaProperties; altitude: number; onclose: () => void } = $props()
+    onzoom,
+  }: {
+    area: AreaProperties
+    altitude: number
+    place: 'sheet' | 'row' | 'above'
+    onclose: () => void
+    // Shows a button that zooms to the area.
+    onzoom?: () => void
+  } = $props()
 
-  let heading: HTMLHeadingElement
+  // The row names the area itself, so there the detail has no heading.
+  let heading = $state<HTMLHeadingElement>()
 
   export function focusHeading(): void {
-    heading.focus()
+    heading?.focus()
   }
 
   const metres = (value: number | null): string => (value === null ? 'Unknown' : `${count(value)} m`)
@@ -36,14 +47,27 @@
   )
 </script>
 
-<aside class="detail" aria-label="Area details">
-  <div class="top">
-    <button type="button" class="back" onclick={onclose}>← Back to results</button>
-    <button type="button" class="close" aria-label="Close" onclick={onclose}>×</button>
-  </div>
-
+{#snippet name()}
   <h2 tabindex="-1" bind:this={heading}>{area.name ?? UNNAMED}</h2>
-  <p class="countries">{area.countries.map(countryName).join(', ')}</p>
+{/snippet}
+
+<aside class={['detail', place]} aria-label="Area details">
+  {#if place !== 'row'}
+    <div class="top">
+      {#if place === 'sheet'}
+        <button type="button" class="back" onclick={onclose}>← Back to results</button>
+      {:else}
+        {@render name()}
+      {/if}
+      <button type="button" class="close" aria-label="Close" onclick={onclose}>×</button>
+    </div>
+    {#if place === 'sheet'}{@render name()}{/if}
+    <p class="countries">{area.countries.map(countryName).join(', ')}</p>
+  {/if}
+
+  {#if onzoom}
+    <button type="button" class="zoom" onclick={onzoom}>Zoom to area</button>
+  {/if}
 
   {#if area.glacier || area.good_for.length > 0}
     <ul class="badges" aria-label="Badges">
@@ -109,13 +133,30 @@
 
 <style>
   .detail {
-    position: absolute;
-    inset: 0;
-    z-index: 3;
     box-sizing: border-box;
-    overflow-y: auto;
     padding: 0 16px 16px;
     background: #fff;
+  }
+
+  .sheet {
+    position: absolute;
+    /* Up into the space the count leaves in the sheet's header. */
+    inset: -16px 0 0;
+    z-index: 3;
+    overflow-y: auto;
+  }
+
+  .row {
+    padding: 8px 8px 16px;
+  }
+
+  /* Scrolls on its own, so the list below keeps its place. */
+  .above {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: max(60%, 200px);
+    overflow-y: auto;
+    border-bottom: 1px solid #c5cdd8;
   }
 
   .top {
@@ -153,6 +194,24 @@
 
   .close:hover {
     background: #eef1f5;
+  }
+
+  .zoom {
+    width: 100%;
+    min-height: 36px;
+    margin-bottom: 8px;
+    border: 1px solid #1d5fd1;
+    border-radius: 8px;
+    background: #fff;
+    color: #1d5fd1;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .zoom:hover {
+    background: #eef3fc;
   }
 
   h2 {
@@ -251,7 +310,7 @@
 
   .profile li {
     display: grid;
-    grid-template-columns: 56px 1fr 56px;
+    grid-template-columns: 56px 1fr 64px;
     align-items: center;
     gap: 6px;
   }
@@ -259,6 +318,7 @@
   .alt,
   .km {
     color: #5b6675;
+    white-space: nowrap;
   }
 
   .alt {
@@ -333,12 +393,5 @@
     color: #fff;
     font-weight: 600;
     text-decoration: none;
-  }
-
-  /* On a phone the card fills the sheet, up into the space the count leaves in the header. */
-  @media (max-width: 640px) {
-    .detail {
-      top: -16px;
-    }
   }
 </style>

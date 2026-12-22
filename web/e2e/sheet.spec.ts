@@ -258,6 +258,21 @@ test('a sheet already full when the data loads holds the first scope', async ({ 
   await expect(heading(page)).toHaveText('2 in map view of 4 matching')
 })
 
+test('a link to an area brings a sheet raised during the load back to half', async ({ page }) => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/data/linked-areas.geojson', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/?area=chamonix')
+  await searchBox(page).tap()
+  await expectSnap(page, 'full')
+  release()
+  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
+  await expectSnap(page, 'half')
+})
+
 test('an open area gets the whole sheet at half; × and Back close it', async ({ page }) => {
   await load(page, '/?good_for=expert')
   await jumpTo(page, [6.87, 45.92], 8)

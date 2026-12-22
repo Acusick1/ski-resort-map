@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tick } from 'svelte'
+  import AreaDetail from './AreaDetail.svelte'
   import { count, countryName, DIFFICULTIES, km } from './format'
   import MatchCount from './MatchCount.svelte'
   import { ROW_LIMIT, SORTS, sortAreas, sortValueLabel, type SortKey } from './results'
@@ -11,8 +13,12 @@
     altitude,
     sort = $bindable(),
     hoverId,
+    inline,
+    open,
     onhover,
     onselect,
+    onclose,
+    onzoom,
   }: {
     inView: AreaFeature[]
     matching: number
@@ -21,12 +27,74 @@
     altitude: number
     sort: SortKey
     hoverId: string | null
+    // Whether areas open here in the list, rather than over it as in the phone sheet.
+    inline: boolean
+    // The area open in the list.
+    open: AreaProperties | null
     onhover: (id: string | null) => void
     onselect: (id: string) => void
+    onclose: () => void
+    onzoom: () => void
   } = $props()
+
+  let scroller: HTMLElement
+  let detail = $state<AreaDetail>()
 
   const sorted = $derived(sortAreas(inView, sort, altitude))
   const rows = $derived(sorted.slice(0, ROW_LIMIT))
+  const openId = $derived(open?.id ?? null)
+  const listed = $derived(rows.some((f) => f.properties.id === openId))
+
+  const rowOf = (id: string): HTMLElement | null =>
+    scroller.querySelector<HTMLElement>(`[data-area-id="${CSS.escape(id)}"]`)
+
+  // How far an element sits below the top of the visible list.
+  const offset = (el: Element): number => el.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+
+  // An area that opens, or gains a row while open, goes to the top of the list. Otherwise the open
+  // area stays where it was as rows come and go above it, and so does its row when it closes.
+  let shown: { id: string; listed: boolean } | null = null
+  $effect.pre(() => {
+    void rows
+    const last = shown
+    const next = openId === null ? null : { id: openId, listed }
+    shown = next
+    if (!last && !next) return
+
+    const kept = next ?? last!
+    const measured = (): Element | null => {
+      const row = rowOf(kept.id)
+      return next && row ? row.closest('li') : row
+    }
+    const before = last?.id === kept.id && last.listed ? measured() : null
+    const from = before && offset(before)
+
+    void tick().then(() => {
+      if (shown !== next) return
+      const el = measured()
+      if (el) scroller.scrollTop += offset(el) - (from ?? 0)
+      // On opening, or when the focus went with a detail that moved between the list and above it.
+      if (next && (last?.id !== next.id || document.activeElement === document.body)) focusOpen()
+    })
+  })
+
+  const focusOpen = (): void => {
+    if (openId !== null && !focusRow(openId)) detail?.focusHeading()
+  }
+
+  // For an open area picked again: back to the top of the list, with the focus.
+  export function showOpen(): void {
+    const item = openId === null ? null : rowOf(openId)?.closest('li')
+    if (item) scroller.scrollTop += offset(item)
+    focusOpen()
+  }
+
+  // Focuses the area's row, if it has one.
+  export function focusRow(id: string): boolean {
+    const row = rowOf(id)
+    row?.focus({ preventScroll: true })
+    return row !== null
+  }
 
   const hasDifficulty = (p: AreaProperties): boolean =>
     DIFFICULTIES.some((d) => p.piste_km_by_difficulty[d.key] > 0)
@@ -46,7 +114,11 @@
     </label>
   </div>
 
-  <div class="scroll">
+  {#if open && !listed}
+    <AreaDetail bind:this={detail} area={open} {altitude} place="above" {onclose} {onzoom} />
+  {/if}
+
+  <div class="scroll" bind:this={scroller}>
     {#if inView.length === 0}
       <p class="note">No matching areas in this part of the map. Zoom out or loosen a filter.</p>
     {:else}
@@ -55,7 +127,8 @@
           <li>
             <button
               type="button"
-              class={['row', { hover: hoverId === p.id }]}
+              class={['row', { hover: hoverId === p.id, open: openId === p.id }]}
+              aria-expanded={inline ? openId === p.id : undefined}
               data-area-id={p.id}
               onmouseenter={() => onhover(p.id)}
               onmouseleave={() => onhover(null)}
@@ -78,6 +151,9 @@
                 </span>
               {/if}
             </button>
+            {#if open && openId === p.id}
+              <AreaDetail area={open} {altitude} place="row" {onclose} {onzoom} />
+            {/if}
           </li>
         {/each}
       </ol>
@@ -126,6 +202,8 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    /* The script keeps the open area in place. */
+    overflow-anchor: none;
   }
 
   ol {
@@ -151,6 +229,15 @@
   .row:hover,
   .row.hover {
     background: #eef3fc;
+  }
+
+  /* Stays in reach while its detail scrolls. */
+  .row.open {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    border-radius: 0;
+    background: #dfe9fb;
   }
 
   .name {

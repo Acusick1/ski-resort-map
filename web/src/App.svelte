@@ -33,8 +33,10 @@
   let panel: HTMLElement
   let list: HTMLElement
   let detail = $state<AreaDetail>()
+  let results: ResultsList
   let outlines = $state.raw<OutlineCollection | null>(null)
-  // The map view and the focused control from before the card opened, to restore on close.
+  // To restore on close: the map view from before the area opened on a phone, or from before Zoom to
+  // area on desktop, and the control focused before it opened.
   let returnView: View | null = null
   let opener: Element | null = null
 
@@ -67,12 +69,19 @@
   const liveIds = $derived(
     scope && areas ? new Set(scope(areas.features).map((f) => f.properties.id)) : null,
   )
-  // While the sheet is full, the scope it went full with.
+  // While the sheet is full, the scope it went full with. On desktop, while an area is open, the
+  // scope it opened with, until the user moves the map or presses Zoom to area.
   let heldIds = $state.raw<Set<string> | null>(null)
+  // On desktop, whether to hold the scope once the map comes to rest.
+  let holdAtRest = false
   const inViewIds = $derived(heldIds ?? liveIds)
   const inView = $derived(matches.filter((f) => inViewIds?.has(f.properties.id)))
+  // Labels follow the desktop map even while the list is held, as the map may have panned to a pin.
+  const labelled = $derived(
+    phone.current ? inView : matches.filter((f) => liveIds?.has(f.properties.id)),
+  )
   // An open area keeps its pin and label even when it stops matching.
-  const labelIds = $derived(labelTier(inView, sort, selectedId, filters.altitude))
+  const labelIds = $derived(labelTier(labelled, sort, selectedId, filters.altitude))
 
   const countryCodes = $derived(countryOptions(areas?.features ?? []))
   const search = $derived(createSearch(areas?.features ?? []))
@@ -126,7 +135,8 @@
     )
   }
 
-  const show = async (id: string, animate: boolean): Promise<void> => {
+  // Over the phone sheet, with the map framing the area.
+  const showInSheet = async (id: string, animate: boolean): Promise<void> => {
     selectedId = id
     moveSheet('half')
     void frame(id, animate)
@@ -134,47 +144,107 @@
     detail?.focusHeading()
   }
 
-  // Opening from a row, pin or search result. The first open remembers where to return to.
-  const open = (id: string): void => {
-    if (selectedId === null) {
-      returnView = mapView.getView()
-      opener = document.activeElement
+  // In the desktop list, which takes the focus. The list and the map stay put: an area opened from
+  // the held list keeps that list, even after the map has panned elsewhere.
+  const showInList = (id: string): void => {
+    if (id === selectedId) results.showOpen()
+    if (!heldIds?.has(id)) {
+      // A row clicked mid-move stays; otherwise the list to hold is the one the map settles on.
+      holdAtRest = mapView.isMoving() && !liveIds?.has(id)
+      heldIds = holdAtRest ? null : liveIds
     }
+    selectedId = id
+    void requestOutlines()
+    const point = feature(id)
+    if (point) mapView.reveal(point.geometry.coordinates as [number, number])
+  }
+
+  const show = (id: string): void => {
+    if (!phone.current) return showInList(id)
+    if (selectedId === null) returnView = mapView.getView()
+    void showInSheet(id, true)
+  }
+
+  // Opening from a row, pin or search result. The first open remembers the focus to return to.
+  const open = (id: string): void => {
+    if (selectedId === null) opener = document.activeElement
     openArea(id)
-    void show(id, true)
+    show(id)
+  }
+
+  // The desktop list follows the map.
+  const releaseList = (): void => {
+    holdAtRest = false
+    heldIds = null
+  }
+
+  const zoomToOpen = async (): Promise<void> => {
+    const id = selectedId
+    // The view to return to is the one the flight leaves, which starts once the outlines load.
+    await requestOutlines()
+    if (id === null || selectedId !== id) return
+    returnView ??= mapView.getView()
+    releaseList()
+    void frame(id, true)
+  }
+
+  // On desktop, closing then leaves the map where the user put it.
+  const onUserMove = (): void => {
+    if (phone.current) return
+    releaseList()
+    returnView = null
   }
 
   const finishClose = async (restoreView: boolean): Promise<void> => {
+    const closed = selectedId
     selectedId = null
     if (restoreView && returnView) mapView.setView(returnView)
     returnView = null
+    if (!phone.current) releaseList()
     // Closed at full: the list goes with the restored view, not the open area's.
-    if (heldIds) heldIds = liveIds
+    else if (heldIds) heldIds = liveIds
     // Back lands on the entry from before the open, which may predate filter changes made since.
     writeQuery({ filters, sort })
     const target = opener
     opener = null
     await tick()
+    if (!phone.current) {
+      // Only when the focus went with the detail.
+      if (document.activeElement !== document.body) return
+      if (closed !== null && results.focusRow(closed)) return
+    }
     // Refocusing the search box on a phone would expand the sheet and raise the keyboard.
     if (phone.current && target instanceof HTMLInputElement) sheetHeader?.focusGrabber()
     else if (target instanceof HTMLElement && target.isConnected) target.focus()
   }
 
-  // Back, × and ← Back to results all close; a card this page opened closes through history.
+  // Until the Back that closes an area arrives, closing again would go back a second time.
+  let goingBack = false
+
+  // Back, Escape, × and the open row or ← Back to results all close; an area this page opened closes
+  // through history.
   const close = (): void => {
-    if (closeArea() === 'replaced') void finishClose(false)
+    if (goingBack) return
+    if (closeArea() === 'back') goingBack = true
+    else void finishClose(!phone.current)
   }
 
   const onPopState = (): void => {
+    goingBack = false
     // Before the data loads, the load step reads the area from the URL itself.
     if (!areas) return
     const id = readArea()
     if (id === selectedId) return
+    applyArea(id)
+    // Opening and closing decide the desktop map's view, not the history entry.
+    if (!phone.current) mapView.keepView()
+  }
+
+  const applyArea = (id: string | null): void => {
     if (id !== null && feature(id)) {
       // Forward to an open area. Its entry may predate filter changes made since.
-      if (selectedId === null) returnView = mapView.getView()
       writeQuery({ filters, sort })
-      void show(id, true)
+      show(id)
       return
     }
     if (id === null) {
@@ -198,18 +268,27 @@
 
   $effect(() => writeQuery({ filters, sort }))
 
+  const holdDesktopList = (ids: Set<string> | null): void => {
+    if (!holdAtRest || !ids || mapView.isMoving()) return
+    holdAtRest = false
+    heldIds = ids
+  }
+
   // Holds the scope when the sheet goes full. While the data loads or the map is still moving, it
   // waits for the view that results: a move's end updates `scope`, which re-runs this.
   $effect(() => {
+    if (!phone.current) return holdDesktopList(liveIds)
     if (snap !== 'full') heldIds = null
     else if (liveIds && !mapView.isMoving()) heldIds ??= liveIds
   })
 
-  // Changing layout starts the filters as that layout does. Leaving the phone layout also resets
-  // the sheet for the next time it shows.
+  // Changing layout starts the filters as that layout does, with the list following the map. Leaving
+  // the phone layout also resets the sheet for the next time it shows.
   $effect(() => {
     filtersOpen = !phone.current
+    releaseList()
     if (phone.current) return
+    returnView = null
     snap = restingSnap = 'half'
     dragHeight = null
   })
@@ -229,8 +308,12 @@
         // A deep link frames its area over the link's map view; a stale id is dropped silently.
         const linked = readArea()
         if (linked !== null) {
-          if (feature(linked)) void show(linked, false)
-          else dropArea()
+          if (!feature(linked)) dropArea()
+          else if (phone.current) void showInSheet(linked, false)
+          else {
+            selectedId = linked
+            void frame(linked, false)
+          }
         }
       } catch (e) {
         error = e instanceof Error ? e.message : String(e)
@@ -269,6 +352,7 @@
     }}
     onhover={onHover}
     onview={(s) => (scope = s)}
+    onusermove={onUserMove}
   />
 
   <section
@@ -303,27 +387,38 @@
         />
       </div>
 
-      <!-- The card covers the list, which stays mounted so it keeps its scroll position. -->
+      <!-- On a phone the card covers the list, which stays mounted so it keeps its scroll position. -->
       <div class="body">
         <div
           class="list"
           bind:this={list}
-          inert={selected !== null}
+          inert={phone.current && selected !== null}
           onfocusin={(e) => raiseForFocus(e.target as Element)}
         >
           <ResultsList
+            bind:this={results}
             {inView}
             matching={matches.length}
             showCount={!phone.current}
             altitude={filters.altitude}
             bind:sort
             {hoverId}
+            inline={!phone.current}
+            open={phone.current ? null : selected}
             onhover={onHover}
-            onselect={open}
+            onselect={(id) => (id === selectedId ? close() : open(id))}
+            onclose={close}
+            onzoom={zoomToOpen}
           />
         </div>
-        {#if selected}
-          <AreaDetail bind:this={detail} area={selected} altitude={filters.altitude} onclose={close} />
+        {#if selected && phone.current}
+          <AreaDetail
+            bind:this={detail}
+            area={selected}
+            altitude={filters.altitude}
+            place="sheet"
+            onclose={close}
+          />
         {/if}
       </div>
     </div>
@@ -377,7 +472,6 @@
   /* Keeps 200px while the filters, which shrink a thousand times faster, still have height to give;
     the extra pixel covers the sliver it gives up meanwhile. */
   .body {
-    position: relative;
     display: flex;
     flex: 1 1 201px;
     flex-direction: column;
@@ -447,11 +541,6 @@
 
     .controls.covered {
       visibility: hidden;
-    }
-
-    /* The card then fills .content rather than .body. */
-    .body {
-      position: static;
     }
 
     .status {

@@ -1,6 +1,6 @@
-import type { Locator, Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import { SOURCE } from '../src/lib/layers'
+import { OUTLINE_LINE, SOURCE } from '../src/lib/layers'
 
 declare global {
   interface Window {
@@ -79,4 +79,53 @@ export const collapseFilters = (page: Page) => setExpanded(filtersHeading(page),
 export const expandFilter = async (page: Page, label: string) => {
   await openFilters(page)
   await setExpanded(filterRow(page, label), true)
+}
+
+export const clickLngLat = async (page: Page, lngLat: [number, number]) => {
+  const point = await page.evaluate((c) => window.__map.project(c), lngLat)
+  const box = await page.locator('.map').boundingBox()
+  if (!box) throw new Error('map not visible')
+  await page.mouse.click(box.x + point.x, box.y + point.y)
+}
+
+export const outlineIds = (page: Page) =>
+  page.evaluate(
+    (layer) => [...new Set(window.__map.queryRenderedFeatures(undefined, { layers: [layer] }).map((f) => f.properties['id']))],
+    OUTLINE_LINE,
+  )
+
+export const expectView = async (page: Page, expected: { lng: number; lat: number; zoom: number }) => {
+  await expect
+    .poll(async () => {
+      const v = await view(page)
+      return Math.max(Math.abs(v.lng - expected.lng), Math.abs(v.lat - expected.lat), Math.abs(v.zoom - expected.zoom))
+    })
+    .toBeLessThan(0.01)
+}
+
+// The outline's corners on screen lie in the part of the map the panel doesn't cover.
+export const expectFramedBesidePanel = async (page: Page, bounds: [[number, number], [number, number]]) => {
+  await settled(page)
+  const corners = await page.evaluate((b) => b.map((c) => window.__map.project(c as [number, number])), bounds)
+  const map = await page.locator('.map').boundingBox()
+  const panel = await page.getByRole('region', { name: 'Ski areas' }).boundingBox()
+  if (!map || !panel) throw new Error('map or panel not visible')
+  const [sw, ne] = corners as unknown as [{ x: number; y: number }, { x: number; y: number }]
+  const coversLeft = panel.width < map.width / 2
+  if (coversLeft) expect(sw.x).toBeGreaterThanOrEqual(panel.x + panel.width - map.x)
+  else expect(sw.y).toBeLessThanOrEqual(panel.y - map.y)
+  expect(ne.x).toBeLessThanOrEqual(map.width)
+  expect(ne.y).toBeGreaterThanOrEqual(0)
+}
+
+export const chamonixBounds = async (page: Page) => {
+  type Outlines = { features: { properties: { id: string }; geometry: { coordinates: number[][][] } }[] }
+  const outlines = (await page.request.get('/data/outlines.geojson').then((r) => r.json())) as Outlines
+  const ring = outlines.features.find((f) => f.properties.id === 'chamonix')!.geometry.coordinates[0]!
+  const xs = ring.map((c) => c[0]!)
+  const ys = ring.map((c) => c[1]!)
+  return [
+    [Math.min(...xs), Math.min(...ys)],
+    [Math.max(...xs), Math.max(...ys)],
+  ] as [[number, number], [number, number]]
 }

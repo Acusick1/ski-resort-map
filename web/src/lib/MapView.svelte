@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import * as maplibregl from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
   import {
@@ -21,7 +21,7 @@
     SOURCE,
   } from './layers'
   import type { Bounds, OutlineCollection } from './outlines'
-  import { scopeToView, type Obscured, type Scope } from './results'
+  import { scopeToView, type Obscured, type Scope, type ScreenRect } from './results'
   import { UNNAMED, type AreaCollection } from './types'
 
   let {
@@ -35,6 +35,7 @@
     onselect,
     onhover,
     onview,
+    onusermove,
   }: {
     areas: AreaCollection | null
     outlines: OutlineCollection | null
@@ -47,6 +48,8 @@
     onhover: (id: string | null) => void
     // Called once per map move with a function that keeps the areas in the unobscured view.
     onview: (scope: Scope) => void
+    // Called when the user starts to move the map, as opposed to the app.
+    onusermove: () => void
   } = $props()
 
   maplibregl.setWorkerUrl(new URL(workerUrl, document.baseURI).href)
@@ -94,20 +97,37 @@
   let container: HTMLDivElement
   let map: maplibregl.Map | undefined = $state()
   let ready = $state(false)
-  // A frame asked for before the style loads, such as a deep link's, waits for it.
-  let pendingFrame: (() => void) | null = null
+  // A move asked for before the style loads, such as a deep link's frame, waits for it.
+  let pendingMove: (() => void) | null = null
   // The frame whose flight is under way, to redo if the padding changes before it lands.
   let flyingFrame: (() => void) | null = null
+  // A point to bring into view once the move under way ends.
+  let pendingReveal: [number, number] | null = null
+  // Where a reveal's pan under way ends.
+  let revealing: [number, number] | null = null
+  // The hash `keepView` wrote, for a hash change that is still to come.
+  let keptHash: string | null = null
+
+  const visibleRect = (): ScreenRect => {
+    const { clientWidth: width, clientHeight: height } = container
+    return { left: obscured.left, top: 0, right: width, bottom: height - obscured.bottom }
+  }
 
   const emitView = (): void => {
     if (!map) return
     const m = map
-    const { clientWidth: width, clientHeight: height } = container
-    const rect = { left: obscured.left, top: 0, right: width, bottom: height - obscured.bottom }
+    const rect = visibleRect()
     onview((features) => scopeToView(features, (c) => m.project(c), rect))
   }
 
+  // Added before the map adds its own listener, so it can stop that one from moving the map.
+  const onHashChange = (e: HashChangeEvent): void => {
+    if (location.hash === keptHash) e.stopImmediatePropagation()
+    keptHash = null
+  }
+
   onMount(() => {
+    window.addEventListener('hashchange', onHashChange)
     const instance = new maplibregl.Map({
       container,
       style: 'https://tiles.openfreemap.org/styles/liberty',
@@ -233,15 +253,36 @@
       // A resize changes the view without a move.
       instance.on('moveend', () => {
         flyingFrame = null
+        revealing = null
         emitView()
+        const point = pendingReveal
+        // After a tick, so the app sees the map at rest first.
+        if (point) {
+          void tick().then(() => {
+            if (pendingReveal !== point) return
+            pendingReveal = null
+            reveal(point)
+          })
+        }
       })
+      const userMoved = (): void => {
+        pendingReveal = null
+        revealing = null
+        onusermove()
+      }
+      // Only a move the user makes carries the DOM event behind it. A lone notch of the wheel
+      // doesn't, so the wheel is listened for as well.
+      instance.on('movestart', (e) => {
+        if (e.originalEvent) userMoved()
+      })
+      instance.on('wheel', userMoved)
       instance.on('resize', emitView)
 
       // The first padding applies at once; later changes ease.
       instance.setPadding(padding())
       ready = true
-      pendingFrame?.()
-      pendingFrame = null
+      pendingMove?.()
+      pendingMove = null
       emitView()
     })
 
@@ -249,24 +290,59 @@
       ;(window as unknown as { __map: maplibregl.Map }).__map = instance
     }
     map = instance
-    return () => instance.remove()
+    return () => {
+      window.removeEventListener('hashchange', onHashChange)
+      instance.remove()
+    }
   })
 
   export function isMoving(): boolean {
     return map?.isMoving() ?? false
   }
 
+  // During a reveal's pan, the view it ends on.
   export function getView(): View | null {
-    return map ? { center: map.getCenter(), zoom: map.getZoom() } : null
+    return map ? { center: revealing ?? map.getCenter(), zoom: map.getZoom() } : null
+  }
+
+  // Back and Forward bring back the hash their entry was left with, which would move the map there.
+  // This gives the entry the current view instead.
+  export function keepView(): void {
+    if (!map) return
+    const { lng, lat } = map.getCenter()
+    const params = new URLSearchParams(location.hash.slice(1))
+    params.set('map', [map.getZoom().toFixed(2), lat.toFixed(5), lng.toFixed(5)].join('/'))
+    keptHash = `#${decodeURIComponent(params.toString())}`
+    history.replaceState(history.state, '', `${location.pathname}${location.search}${keptHash}`)
+  }
+
+  // Pans to the point, only if it is off screen or under the panel.
+  export function reveal(point: [number, number]): void {
+    if (!map) return
+    if (!ready) {
+      pendingMove = () => reveal(point)
+      return
+    }
+    if (map.isMoving()) {
+      pendingReveal = point
+      return
+    }
+    const { x, y } = map.project(point)
+    const r = visibleRect()
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return
+    map.easeTo({ center: point })
+    if (map.isMoving()) revealing = point
   }
 
   export function setView(view: View): void {
+    pendingReveal = null
     map?.jumpTo({ ...view, padding: padding() })
   }
 
   // Fits the outline, or without one centres the point, in the part the panel doesn't cover:
   // `fitBounds` padding adds to the map's padding.
   export function frame(bounds: Bounds | null, center: [number, number], animate: boolean): void {
+    pendingReveal = null
     const run = (): void => {
       if (!map) return
       const duration = animate ? undefined : 0
@@ -276,7 +352,7 @@
       if (map.isMoving()) flyingFrame = run
     }
     if (ready) run()
-    else pendingFrame = run
+    else pendingMove = run
   }
 
   $effect(() => {
