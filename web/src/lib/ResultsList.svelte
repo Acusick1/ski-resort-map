@@ -1,11 +1,13 @@
 <script lang="ts">
   import { count, countryName, DIFFICULTIES, km } from './format'
+  import MatchCount from './MatchCount.svelte'
   import { ROW_LIMIT, SORTS, sortAreas, sortValueLabel, type SortKey } from './results'
   import { UNNAMED, type AreaFeature, type AreaProperties } from './types'
 
   let {
     inView,
     matching,
+    showCount,
     altitude,
     sort = $bindable(),
     hoverId,
@@ -14,6 +16,8 @@
   }: {
     inView: AreaFeature[]
     matching: number
+    // Off when the count shows elsewhere, as in the phone sheet's header.
+    showCount: boolean
     altitude: number
     sort: SortKey
     hoverId: string | null
@@ -30,9 +34,7 @@
 
 <section class="results" aria-labelledby="results-heading">
   <div class="head">
-    <h2 id="results-heading" aria-live="polite" aria-atomic="true" data-testid="match-count">
-      {count(inView.length)} in map view <span class="of">of {count(matching)} matching</span>
-    </h2>
+    {#if showCount}<MatchCount inView={inView.length} {matching} />{/if}
     <label>
       Sort
       <select bind:value={sort}>
@@ -102,17 +104,8 @@
     border-bottom: 1px solid #e6e9ed;
   }
 
-  h2 {
-    margin: 0;
-    font-size: 0.95rem;
-  }
-
-  .of {
-    font-weight: 400;
-    color: #5b6675;
-  }
-
   label {
+    margin-left: auto;
     display: flex;
     align-items: center;
     gap: 4px;

@@ -334,4 +334,11 @@
     font-weight: 600;
     text-decoration: none;
   }
+
+  /* On a phone the card fills the sheet, up into the space the count leaves in the header. */
+  @media (max-width: 640px) {
+    .detail {
+      top: -16px;
+    }
+  }
 </style>

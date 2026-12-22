@@ -232,6 +232,8 @@
       instance.on('moveend', emitView)
       instance.on('resize', emitView)
 
+      // The first padding applies at once; later changes ease.
+      instance.setPadding(padding())
       ready = true
       pendingFrame?.()
       pendingFrame = null
@@ -250,7 +252,7 @@
   }
 
   export function setView(view: View): void {
-    map?.jumpTo(view)
+    map?.jumpTo({ ...view, padding: padding() })
   }
 
   // Fits the outline, or without one centres the point, in the part the panel doesn't cover:
@@ -276,7 +278,11 @@
   // so its moveend updates the view.
   $effect(() => {
     if (!map || !ready) return
-    map.setPadding(padding())
+    const next = padding()
+    const now = map.getPadding()
+    // `frame` may already have set it, and easing then would cut its flight short.
+    if (now.left === next.left && now.bottom === next.bottom) return
+    map.easeTo({ padding: next, duration: 200 })
   })
 
   $effect(() => {

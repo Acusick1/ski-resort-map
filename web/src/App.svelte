@@ -1,18 +1,22 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
+  import { MediaQuery } from 'svelte/reactivity'
   import AreaDetail from './lib/AreaDetail.svelte'
   import MapView, { type View } from './lib/MapView.svelte'
   import AppliedFilters from './lib/AppliedFilters.svelte'
   import FilterGroups from './lib/FilterGroups.svelte'
+  import MatchCount from './lib/MatchCount.svelte'
   import QuickFilters from './lib/QuickFilters.svelte'
   import ResultsList from './lib/ResultsList.svelte'
   import SearchBox from './lib/SearchBox.svelte'
+  import SheetHeader from './lib/SheetHeader.svelte'
   import { createSearch } from './lib/search'
   import { DATA_URL } from './lib/data'
   import { countryOptions, emptyFilters, matchingAreas } from './lib/filters'
   import { count } from './lib/format'
   import { labelTier, type Obscured, type Scope } from './lib/results'
   import { loadOutlines, outlineBounds, type OutlineCollection } from './lib/outlines'
+  import { snapHeights, type Snap } from './lib/sheet'
   import { closeArea, dropArea, openArea, readArea, readQuery, writeQuery } from './lib/url'
   import type { AreaCollection } from './lib/types'
 
@@ -25,11 +29,13 @@
   let selectedId = $state<string | null>(null)
   let hoverId = $state<string | null>(null)
   let scope = $state<Scope | null>(null)
-  let obscured = $state<Obscured>({ left: 0, bottom: 0 })
+  let panelRight = $state(0)
   let allFiltersOpen = $state(false)
   let mapView: MapView
   let main: HTMLElement
+  let mainHeight = $state(window.innerHeight)
   let panel: HTMLElement
+  let list: HTMLElement
   let allFiltersButton = $state<HTMLButtonElement>()
   let allFiltersHeading = $state<HTMLHeadingElement>()
   let detail = $state<AreaDetail>()
@@ -38,18 +44,69 @@
   let returnView: View | null = null
   let opener: Element | null = null
 
+  // On a narrow screen the panel is a bottom sheet. Matches the media query in the styles.
+  const phone = new MediaQuery('max-width: 640px')
+  let snap = $state<Snap>('half')
+  // Where the sheet rests, or last rested before going full.
+  let rest = $state<Exclude<Snap, 'full'>>('half')
+  let dragHeight = $state<number | null>(null)
+  let sheetHeader = $state<SheetHeader>()
+  const heights = $derived(snapHeights(mainHeight))
+  const sheetHeight = $derived(dragHeight ?? heights[snap])
+
+  // The map treats whatever the panel covers as outside the view. A full sheet leaves almost no
+  // map, so the map keeps the padding it had before; a drag counts once it snaps.
+  const obscured = $derived<Obscured>(
+    phone.current ? { left: 0, bottom: heights[rest] } : { left: panelRight, bottom: 0 },
+  )
+
   const feature = (id: string | null) =>
     id === null ? undefined : areas?.features.find((f) => f.properties.id === id)
   const selected = $derived(feature(selectedId)?.properties ?? null)
 
   const matches = $derived(matchingAreas(areas?.features ?? [], filters))
   const matchIds = $derived(new Set(matches.map((f) => f.properties.id)))
-  const inView = $derived(scope ? scope(matches) : [])
+  // Every area in view, matching or not, so filters still apply while the scope is held.
+  const liveIds = $derived(
+    scope && areas ? new Set(scope(areas.features).map((f) => f.properties.id)) : null,
+  )
+  // The scope from before the sheet went full, kept until it leaves full.
+  let heldIds = $state.raw<Set<string> | null>(null)
+  const inViewIds = $derived(heldIds ?? liveIds)
+  const inView = $derived(matches.filter((f) => inViewIds?.has(f.properties.id)))
   // An open area keeps its pin and label even when it stops matching.
   const labelIds = $derived(labelTier(inView, sort, selectedId, filters.altitude))
 
   const countryCodes = $derived(countryOptions(areas?.features ?? []))
   const search = $derived(createSearch(areas?.features ?? []))
+
+  const moveSheet = (to: Snap): void => {
+    if (!phone.current) return
+    if (to === 'full') heldIds ??= liveIds
+    else {
+      heldIds = null
+      rest = to
+    }
+    snap = to
+  }
+
+  // From the header. A box left focused would keep the keyboard over the sheet, and tapping it
+  // again wouldn't expand the sheet.
+  const onSnap = (to: Snap): void => {
+    const focused = document.activeElement
+    if (to !== 'full' && focused instanceof HTMLInputElement) focused.blur()
+    moveSheet(to)
+  }
+
+  // Tabbing into the list at peek raises the sheet, so the focused control is visible.
+  const raiseForFocus = (target: Element): void => {
+    if (snap === 'peek' && target.matches(':focus-visible')) moveSheet('half')
+  }
+
+  // A row focused while the sheet was rising was scrolled into a shorter list.
+  const revealFocus = (): void => {
+    if (snap !== 'peek') list.querySelector(':focus')?.scrollIntoView({ block: 'nearest' })
+  }
 
   // loadOutlines fetches once; this hands the result to the map once, so it isn't re-sent per hover.
   const requestOutlines = async (): Promise<OutlineCollection | null> => {
@@ -79,6 +136,7 @@
   const show = async (id: string, animate: boolean): Promise<void> => {
     selectedId = id
     allFiltersOpen = false
+    moveSheet('half')
     void frame(id, animate)
     await tick()
     detail?.focusHeading()
@@ -98,12 +156,16 @@
     selectedId = null
     if (restoreView && returnView) mapView.setView(returnView)
     returnView = null
+    // Closed at full: the list goes with the restored view, not the open area's.
+    if (heldIds) heldIds = liveIds
     // Back lands on the entry from before the open, which may predate filter changes made since.
     writeQuery({ filters, sort })
     const target = opener
     opener = null
     await tick()
-    if (target instanceof HTMLElement && target.isConnected) target.focus()
+    // Refocusing the search box on a phone would expand the sheet and raise the keyboard.
+    if (phone.current && target instanceof HTMLInputElement) sheetHeader?.focusGrabber()
+    else if (target instanceof HTMLElement && target.isConnected) target.focus()
   }
 
   // Back, × and ← Back to results all close; a card this page opened closes through history.
@@ -135,27 +197,30 @@
 
   const openAllFilters = async (): Promise<void> => {
     allFiltersOpen = true
+    moveSheet('full')
     await tick()
     allFiltersHeading?.focus()
   }
 
   const closeAllFilters = async (): Promise<void> => {
     allFiltersOpen = false
+    moveSheet('half')
     await tick()
     allFiltersButton?.focus()
   }
 
-  // The map treats whatever the panel covers as outside the view.
   const measurePanel = (): void => {
-    const m = main.getBoundingClientRect()
-    const p = panel.getBoundingClientRect()
-    obscured =
-      p.width < m.width / 2
-        ? { left: Math.round(p.right - m.left), bottom: 0 }
-        : { left: 0, bottom: Math.round(m.bottom - p.top) }
+    panelRight = Math.round(panel.getBoundingClientRect().right - main.getBoundingClientRect().left)
   }
 
   $effect(() => writeQuery({ filters, sort }))
+
+  // Leaving the phone layout resets the sheet for the next time it shows.
+  $effect(() => {
+    if (phone.current) return
+    snap = rest = 'half'
+    dragHeight = heldIds = null
+  })
 
   onMount(() => {
     measurePanel()
@@ -194,7 +259,12 @@
   onpopstate={onPopState}
 />
 
-<main bind:this={main}>
+<main
+  bind:this={main}
+  bind:clientHeight={mainHeight}
+  class={{ full: snap === 'full', dragging: dragHeight !== null }}
+  style:--sheet-height="{sheetHeight}px"
+>
   <MapView
     bind:this={mapView}
     {areas}
@@ -212,56 +282,87 @@
     onview={(s) => (scope = s)}
   />
 
-  <section class="panel" bind:this={panel} aria-label="Ski areas">
-    <SearchBox {search} onselect={(result) => open(result.areaId)} />
+  <section
+    class="panel"
+    bind:this={panel}
+    aria-label="Ski areas"
+    ontransitionend={(e) => {
+      if (e.target === panel) revealFocus()
+    }}
+  >
+    {#if phone.current}
+      <SheetHeader bind:this={sheetHeader} {snap} {heights} bind:dragHeight onsnap={onSnap}>
+        {#if !selected}<MatchCount inView={inView.length} matching={matches.length} />{/if}
+      </SheetHeader>
+    {/if}
 
-    <QuickFilters
-      bind:filters
-      bind:allFiltersButton
-      features={areas?.features ?? []}
-      {countryCodes}
-      inView={inView.length}
-      matching={matches.length}
-      {allFiltersOpen}
-      onallfilters={openAllFilters}
-    />
-    <AppliedFilters bind:filters />
-
-    <!-- The card covers the list, which stays mounted so it keeps its scroll position. -->
-    <div class="body">
-      <div class="list" inert={selected !== null}>
-        <ResultsList
-          {inView}
-          matching={matches.length}
-          altitude={filters.altitude}
-          bind:sort
-          {hoverId}
-          onhover={onHover}
-          onselect={open}
+    <div class="content">
+      <!-- On a phone an open area hides these but keeps their space, so the list keeps its scroll. -->
+      <div class={['controls', { covered: selected }]}>
+        {#if phone.current}<AppliedFilters bind:filters />{/if}
+        <SearchBox
+          {search}
+          onselect={(result) => open(result.areaId)}
+          onfocus={() => moveSheet('full')}
         />
+        <QuickFilters
+          bind:filters
+          bind:allFiltersButton
+          features={areas?.features ?? []}
+          {countryCodes}
+          inView={inView.length}
+          matching={matches.length}
+          {allFiltersOpen}
+          onopen={() => {
+            if (snap === 'peek') moveSheet('half')
+          }}
+          onallfilters={openAllFilters}
+        />
+        {#if !phone.current}<AppliedFilters bind:filters />{/if}
       </div>
-      {#if selected}
-        <AreaDetail bind:this={detail} area={selected} altitude={filters.altitude} onclose={close} />
+
+      <!-- The card covers the list, which stays mounted so it keeps its scroll position. -->
+      <div class="body">
+        <div
+          class="list"
+          bind:this={list}
+          inert={selected !== null}
+          onfocusin={(e) => raiseForFocus(e.target as Element)}
+        >
+          <ResultsList
+            {inView}
+            matching={matches.length}
+            showCount={!phone.current}
+            altitude={filters.altitude}
+            bind:sort
+            {hoverId}
+            onhover={onHover}
+            onselect={open}
+          />
+        </div>
+        {#if selected}
+          <AreaDetail bind:this={detail} area={selected} altitude={filters.altitude} onclose={close} />
+        {/if}
+      </div>
+
+      {#if allFiltersOpen}
+        <div id="all-filters" class="all-filters" role="dialog" aria-labelledby="all-filters-heading">
+          <header>
+            <h2 id="all-filters-heading" tabindex="-1" bind:this={allFiltersHeading}>All filters</h2>
+            <button type="button" class="close" aria-label="Close filters" onclick={closeAllFilters}>×</button>
+          </header>
+          <div class="scroll">
+            <FilterGroups bind:filters features={areas?.features ?? []} {countryCodes} />
+          </div>
+          <footer>
+            <button type="button" class="clear" onclick={() => (filters = emptyFilters())}>Clear all</button>
+            <button type="button" class="show" onclick={closeAllFilters}>
+              Show {count(matches.length)} {matches.length === 1 ? 'area' : 'areas'}
+            </button>
+          </footer>
+        </div>
       {/if}
     </div>
-
-    {#if allFiltersOpen}
-      <div id="all-filters" class="all-filters" role="dialog" aria-labelledby="all-filters-heading">
-        <header>
-          <h2 id="all-filters-heading" tabindex="-1" bind:this={allFiltersHeading}>All filters</h2>
-          <button type="button" class="close" aria-label="Close filters" onclick={closeAllFilters}>×</button>
-        </header>
-        <div class="scroll">
-          <FilterGroups bind:filters features={areas?.features ?? []} {countryCodes} />
-        </div>
-        <footer>
-          <button type="button" class="clear" onclick={() => (filters = emptyFilters())}>Clear all</button>
-          <button type="button" class="show" onclick={closeAllFilters}>
-            Show {count(matches.length)} {matches.length === 1 ? 'area' : 'areas'}
-          </button>
-        </footer>
-      </div>
-    {/if}
   </section>
 
   {#if error}
@@ -277,7 +378,6 @@
 
 <style>
   main {
-    --panel-sheet: 45%;
     position: relative;
     height: 100%;
     overflow: hidden;
@@ -296,6 +396,18 @@
     background: #fff;
     border-radius: 12px;
     box-shadow: 0 4px 20px rgb(0 0 0 / 0.25);
+  }
+
+  .content {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .controls {
+    display: contents;
   }
 
   .body {
@@ -420,7 +532,7 @@
     text-decoration: none;
   }
 
-  /* A stopgap bottom panel until the mobile layout (#24); the download link and attribution sit above it. */
+  /* The bottom sheet. The download link and the attribution share a row just above it. */
   @media (max-width: 640px) {
     .panel {
       top: auto;
@@ -428,16 +540,73 @@
       bottom: 0;
       left: 0;
       width: auto;
-      height: var(--panel-sheet);
-      border-radius: 12px 12px 0 0;
+      height: var(--sheet-height);
+      /* Unlike hidden, clip can't be scrolled by focusing something below the fold. */
+      overflow: clip;
+      border-radius: 14px 14px 0 0;
+      transition: height 0.2s ease;
+    }
+
+    .controls.covered {
+      visibility: hidden;
+    }
+
+    /* The card then fills .content rather than .body. */
+    .body {
+      position: static;
+    }
+
+    .status {
+      z-index: 1;
     }
 
     .download {
-      bottom: calc(var(--panel-sheet) + 34px);
+      right: auto;
+      bottom: calc(var(--sheet-height) + 4px);
+      left: 4px;
+      width: 92px;
+      box-sizing: border-box;
+      padding: 0 6px;
+      font-size: 11px;
+      transition: bottom 0.2s ease;
     }
 
     main :global(.maplibregl-ctrl-bottom-right) {
-      bottom: var(--panel-sheet);
+      bottom: var(--sheet-height);
+      transition: bottom 0.2s ease;
+    }
+
+    /* Small enough to stay clear of the download link, and on screen above a full sheet. */
+    main :global(.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib) {
+      max-width: calc(100vw - 104px);
+      box-sizing: border-box;
+      margin: 0 4px 4px 0;
+      font-size: 10px;
+      line-height: 14px;
+    }
+
+    .full :global(.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib) {
+      max-height: calc(100vh - var(--sheet-height) - 8px);
+      overflow-y: auto;
+    }
+
+    .full :global(.maplibregl-ctrl-top-right) {
+      visibility: hidden;
+    }
+
+    .dragging .panel,
+    .dragging .download,
+    .dragging :global(.maplibregl-ctrl-bottom-right) {
+      transition: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .panel,
+    .download,
+    main :global(.maplibregl-ctrl-bottom-right) {
+      /* Not none, so transitionend still fires. */
+      transition-duration: 1ms;
     }
   }
 </style>

@@ -14,6 +14,7 @@
     matching,
     allFiltersOpen,
     allFiltersButton = $bindable(),
+    onopen,
     onallfilters,
   }: {
     filters: FilterState
@@ -23,6 +24,7 @@
     matching: number
     allFiltersOpen: boolean
     allFiltersButton?: HTMLButtonElement
+    onopen: () => void
     onallfilters: () => void
   } = $props()
 
@@ -42,6 +44,7 @@
 
   const toggle = async (group: FilterGroup): Promise<void> => {
     open = open === group ? null : group
+    if (open) onopen()
     await tick()
     popover?.focus()
   }
@@ -206,8 +209,17 @@
     font-size: 0.85rem;
   }
 
-  /* The phone panel is short, so the popover takes the list's place and scrolls within it. */
+  /* The phone sheet is short, so the popover takes the list's place and scrolls within it. */
   @media (max-width: 640px) {
+    .quick {
+      gap: 4px;
+      padding-block: 6px;
+    }
+
+    .chip {
+      padding: 0 10px;
+    }
+
     .anchor {
       display: contents;
     }

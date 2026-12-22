@@ -4,7 +4,12 @@
   let {
     search,
     onselect,
-  }: { search: (query: string) => SearchResult[]; onselect: (result: SearchResult) => void } = $props()
+    onfocus,
+  }: {
+    search: (query: string) => SearchResult[]
+    onselect: (result: SearchResult) => void
+    onfocus: () => void
+  } = $props()
 
   let query = $state('')
   const results = $derived(search(query))
@@ -22,6 +27,7 @@
     placeholder="Search areas and villages"
     autocomplete="off"
     bind:value={query}
+    {onfocus}
     onkeydown={(e) => {
       const [first] = results
       if (e.key === 'Enter' && first) choose(first)
@@ -98,5 +104,11 @@
   .area {
     color: #5b6675;
     font-size: 0.85rem;
+  }
+
+  @media (max-width: 640px) {
+    .search {
+      padding-top: 4px;
+    }
   }
 </style>

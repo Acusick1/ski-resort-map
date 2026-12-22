@@ -1,37 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { Map as MapLibreMap } from 'maplibre-gl'
-import { ACTIVE, CONTEXT, DOTS, OUTLINE_LINE, PINS, SOURCE } from '../src/lib/layers'
+import { ACTIVE, CONTEXT, DOTS, OUTLINE_LINE, PINS } from '../src/lib/layers'
+import { card, heading, jumpTo, row, settled, stubTiles, view, waitForMapIdle } from './helpers'
 
-declare global {
-  interface Window {
-    __map: MapLibreMap
-  }
-}
-
-const STUB_STYLE = {
-  version: 8,
-  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-  sources: {},
-  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#dde6ee' } }],
-}
-
-test.beforeEach(async ({ page }) => {
-  await page.route('**/*', (route) => {
-    const url = new URL(route.request().url())
-    if (url.origin === 'http://localhost:4173') return route.continue()
-    if (url.origin === 'https://tiles.openfreemap.org') {
-      if (url.pathname.startsWith('/styles/')) return route.fulfill({ json: STUB_STYLE })
-      return route.fulfill({ status: 200, body: '' })
-    }
-    return route.abort()
-  })
-})
-
-const waitForMapIdle = (page: Page) =>
-  page.waitForFunction((source) => {
-    const map = window.__map
-    return map?.getSource(source) !== undefined && map.loaded()
-  }, SOURCE)
+test.beforeEach(({ page }) => stubTiles(page))
 
 const rendered = (page: Page, layers: string[]) =>
   page.evaluate((ids) => window.__map.queryRenderedFeatures(undefined, { layers: ids }).length, layers)
@@ -89,18 +60,7 @@ test('unnamed area and unknown elevations show fallbacks', async ({ page }) => {
   await expect(card).not.toContainText('Glacier terrain')
 })
 
-const heading = (page: Page) => page.getByTestId('match-count')
-const card = (page: Page) => page.getByRole('complementary', { name: 'Area details' })
 const rows = (page: Page) => page.getByRole('region', { name: /in map view/ }).getByRole('listitem')
-const row = (page: Page, name: RegExp) => page.getByRole('button', { name })
-
-const jumpTo = async (page: Page, center: [number, number], zoom: number) => {
-  await page.evaluate(([c, z]) => window.__map.jumpTo({ center: c as [number, number], zoom: z as number }), [
-    center,
-    zoom,
-  ] as const)
-  await page.waitForFunction(() => window.__map.loaded())
-}
 
 test('the list shows the fixture areas in view, sorted by piste km', async ({ page }) => {
   await page.goto('/')
@@ -202,7 +162,8 @@ test('non-matching areas stay as grey dots that ignore hover and click', async (
   await expect(page.getByRole('complementary', { name: 'Area details' })).toBeHidden()
 })
 
-test('an open area that stops matching stays open with its selected pin', async ({ page }) => {
+test('an open area that stops matching stays open with its selected pin', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'A phone hides the filters while an area is open; the next test covers it by link.')
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
@@ -220,6 +181,13 @@ test('an open area that stops matching stays open with its selected pin', async 
   await expect(card(page)).toBeHidden()
   await expect.poll(() => new URL(page.url()).searchParams.get('good_for')).toBe('expert')
   expect(new URL(page.url()).searchParams.get('area')).toBeNull()
+})
+
+test('a link to an area its filters exclude opens it with its selected pin', async ({ page }) => {
+  await page.goto('/?good_for=expert&area=arlberg-east')
+  await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
+  await waitForMapIdle(page)
+  await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
 })
 
 test('rows open an area by mouse or keyboard; focus moves to the card and back', async ({ page }) => {
@@ -578,14 +546,6 @@ const outlineIds = (page: Page) =>
     OUTLINE_LINE,
   )
 
-const settled = (page: Page) => page.waitForFunction(() => window.__map.loaded() && !window.__map.isMoving())
-
-const view = (page: Page) =>
-  page.evaluate(() => {
-    const c = window.__map.getCenter()
-    return { lng: c.lng, lat: c.lat, zoom: window.__map.getZoom() }
-  })
-
 const expectView = async (page: Page, expected: { lng: number; lat: number; zoom: number }) => {
   await expect
     .poll(async () => {
@@ -705,8 +665,9 @@ test('moving from one open area to another replaces its history entry', async ({
   await jumpTo(page, [10.25, 47.1], 9)
   await row(page, /^Arlberg West/).click()
   await expect(card(page).getByRole('heading', { name: 'Arlberg West' })).toBeVisible()
-  await page.getByRole('searchbox', { name: 'Search areas and villages' }).fill('arlberg east')
-  await page.locator('.search').getByRole('button', { name: /^Arlberg East/ }).click()
+  await settled(page)
+  await jumpTo(page, [10.3, 47.1], 9)
+  await clickLngLat(page, [10.3, 47.1])
   await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
   expect(new URL(page.url()).searchParams.get('area')).toBe('arlberg-east')
 
