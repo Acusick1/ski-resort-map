@@ -96,6 +96,10 @@ export const kmAbove = (p: AreaProperties, altitude: number): number =>
     0,
   )
 
+// No area has less than 0 km, so a minimum of 0 or below filters nothing and means no minimum.
+export const kmMinimum = (value: number | null): number | null =>
+  value !== null && value > 0 ? value : null
+
 export const emptyFilters = (): FilterState => ({
   altitude: DEFAULT_ALTITUDE,
   kmAbove: null,
@@ -164,7 +168,7 @@ const parseAltitude = (raw: string | null): Altitude =>
 export const fromSearchParams = (params: URLSearchParams): FilterState => {
   const state = emptyFilters()
   state.altitude = parseAltitude(params.get(ALTITUDE_PARAM))
-  state.kmAbove = parseNumber(params.get(KM_ABOVE_PARAM))
+  state.kmAbove = kmMinimum(parseNumber(params.get(KM_ABOVE_PARAM)))
   for (const d of RANGES) {
     state[d.key] = {
       min: parseNumber(params.get(`${d.param}_min`)),

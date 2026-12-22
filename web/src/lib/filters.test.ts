@@ -231,6 +231,12 @@ describe('URL encoding', () => {
     expect(toSearchParams(state).toString()).toBe('good_for=expert')
   })
 
+  it.each(['0', '-5'])('treats a km-above minimum of %s as no minimum', (min) => {
+    const state = fromSearchParams(new URLSearchParams({ km_above_min: min }))
+    expect(state).toEqual(emptyFilters())
+    expect(toSearchParams(state).toString()).toBe('')
+  })
+
   it('ignores invalid and unknown params', () => {
     const params = new URLSearchParams(
       'altitude=2250&km_above_min=lots&glacier=yes&snow_max=high&piste_km_max=Infinity&vertical_min=900&bogus=1&country=fr&country=FRA&country=AT&country=AT&good_for=pro&good_for=expert&good_for=expert',
