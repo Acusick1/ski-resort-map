@@ -70,8 +70,10 @@
     scope && areas ? new Set(scope(areas.features).map((f) => f.properties.id)) : null,
   )
   // While the sheet is full, the scope it went full with. On desktop, while an area is open, the
-  // scope it opened with, until the user moves the map.
+  // scope it opened with, until the user moves the map or presses Zoom to area.
   let heldIds = $state.raw<Set<string> | null>(null)
+  // On desktop, whether to hold the scope once the map comes to rest.
+  let holdAtRest = false
   const inViewIds = $derived(heldIds ?? liveIds)
   const inView = $derived(matches.filter((f) => inViewIds?.has(f.properties.id)))
   // Labels follow the desktop map even while the list is held, as the map may have panned to a pin.
@@ -134,11 +136,10 @@
   }
 
   // Over the phone sheet, with the map framing the area.
-  const showInSheet = async (id: string): Promise<void> => {
-    if (selectedId === null) returnView = mapView.getView()
+  const showInSheet = async (id: string, animate: boolean): Promise<void> => {
     selectedId = id
     moveSheet('half')
-    void frame(id, true)
+    void frame(id, animate)
     await tick()
     detail?.focusHeading()
   }
@@ -146,7 +147,11 @@
   // In the desktop list, which takes the focus. The list and the map stay put: an area opened from
   // the held list keeps that list, even after the map has panned elsewhere.
   const showInList = (id: string): void => {
-    if (!heldIds?.has(id)) heldIds = liveIds
+    if (id === selectedId) results.showOpen()
+    if (!heldIds?.has(id)) {
+      holdAtRest = mapView.isMoving()
+      heldIds = holdAtRest ? null : liveIds
+    }
     selectedId = id
     void requestOutlines()
     const point = feature(id)
@@ -154,28 +159,38 @@
   }
 
   const show = (id: string): void => {
-    if (phone.current) void showInSheet(id)
-    else showInList(id)
+    if (!phone.current) return showInList(id)
+    if (selectedId === null) returnView = mapView.getView()
+    void showInSheet(id, true)
   }
 
-  // Opening from a row, pin or search result. The first open remembers where to return to.
+  // Opening from a row, pin or search result. The first open remembers the focus to return to.
   const open = (id: string): void => {
     if (selectedId === null) opener = document.activeElement
     openArea(id)
     show(id)
   }
 
-  const zoomToOpen = (): void => {
-    if (selectedId === null) return
-    returnView ??= mapView.getView()
+  // The desktop list follows the map.
+  const releaseList = (): void => {
+    holdAtRest = false
     heldIds = null
-    void frame(selectedId, true)
   }
 
-  // On desktop, the list follows the map again and closing leaves the map where the user put it.
+  const zoomToOpen = async (): Promise<void> => {
+    const id = selectedId
+    // The view to return to is the one the flight leaves, which starts once the outlines load.
+    await requestOutlines()
+    if (id === null || selectedId !== id) return
+    returnView ??= mapView.getView()
+    releaseList()
+    void frame(id, true)
+  }
+
+  // On desktop, closing then leaves the map where the user put it.
   const onUserMove = (): void => {
     if (phone.current) return
-    heldIds = null
+    releaseList()
     returnView = null
   }
 
@@ -184,8 +199,9 @@
     selectedId = null
     if (restoreView && returnView) mapView.setView(returnView)
     returnView = null
+    if (!phone.current) releaseList()
     // Closed at full: the list goes with the restored view, not the open area's.
-    if (heldIds) heldIds = phone.current ? liveIds : null
+    else if (heldIds) heldIds = liveIds
     // Back lands on the entry from before the open, which may predate filter changes made since.
     writeQuery({ filters, sort })
     const target = opener
@@ -245,10 +261,16 @@
 
   $effect(() => writeQuery({ filters, sort }))
 
+  const holdDesktopList = (ids: Set<string> | null): void => {
+    if (!holdAtRest || !ids || mapView.isMoving()) return
+    holdAtRest = false
+    heldIds = ids
+  }
+
   // Holds the scope when the sheet goes full. While the data loads or the map is still moving, it
   // waits for the view that results: a move's end updates `scope`, which re-runs this.
   $effect(() => {
-    if (!phone.current) return
+    if (!phone.current) return holdDesktopList(liveIds)
     if (snap !== 'full') heldIds = null
     else if (liveIds && !mapView.isMoving()) heldIds ??= liveIds
   })
@@ -257,8 +279,9 @@
   // the phone layout also resets the sheet for the next time it shows.
   $effect(() => {
     filtersOpen = !phone.current
-    heldIds = null
+    releaseList()
     if (phone.current) return
+    returnView = null
     snap = restingSnap = 'half'
     dragHeight = null
   })
@@ -278,14 +301,12 @@
         // A deep link frames its area over the link's map view; a stale id is dropped silently.
         const linked = readArea()
         if (linked !== null) {
-          if (feature(linked)) {
+          if (!feature(linked)) dropArea()
+          else if (phone.current) void showInSheet(linked, false)
+          else {
             selectedId = linked
             void frame(linked, false)
-            if (phone.current) {
-              await tick()
-              detail?.focusHeading()
-            }
-          } else dropArea()
+          }
         }
       } catch (e) {
         error = e instanceof Error ? e.message : String(e)

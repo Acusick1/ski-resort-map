@@ -74,12 +74,20 @@
       const el = measured()
       if (el) scroller.scrollTop += offset(el) - (from ?? 0)
       // On opening, or when the focus went with a detail that moved between the list and above it.
-      if (next && (last?.id !== next.id || document.activeElement === document.body)) {
-        if (next.listed) rowOf(next.id)?.focus({ preventScroll: true })
-        else detail?.focusHeading()
-      }
+      if (next && (last?.id !== next.id || document.activeElement === document.body)) focusOpen()
     })
   })
+
+  const focusOpen = (): void => {
+    if (openId !== null && !focusRow(openId)) detail?.focusHeading()
+  }
+
+  // For an open area picked again: back to the top of the list, with the focus.
+  export function showOpen(): void {
+    const item = openId === null ? null : rowOf(openId)?.closest('li')
+    if (item) scroller.scrollTop += offset(item)
+    focusOpen()
+  }
 
   // Focuses the area's row, if it has one.
   export function focusRow(id: string): boolean {

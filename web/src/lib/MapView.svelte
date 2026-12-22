@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import * as maplibregl from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
   import {
@@ -97,12 +97,14 @@
   let container: HTMLDivElement
   let map: maplibregl.Map | undefined = $state()
   let ready = $state(false)
-  // A frame asked for before the style loads, such as a deep link's, waits for it.
-  let pendingFrame: (() => void) | null = null
+  // A move asked for before the style loads, such as a deep link's frame, waits for it.
+  let pendingMove: (() => void) | null = null
   // The frame whose flight is under way, to redo if the padding changes before it lands.
   let flyingFrame: (() => void) | null = null
   // A point to bring into view once the move under way ends.
   let pendingReveal: [number, number] | null = null
+  // Where a reveal's pan under way ends.
+  let revealing: [number, number] | null = null
   // The hash `keepView` wrote, for a hash change that is still to come.
   let keptHash: string | null = null
 
@@ -251,24 +253,36 @@
       // A resize changes the view without a move.
       instance.on('moveend', () => {
         flyingFrame = null
+        revealing = null
         emitView()
         const point = pendingReveal
-        pendingReveal = null
-        if (point) reveal(point)
+        // After a tick, so the app sees the map at rest first.
+        if (point) {
+          void tick().then(() => {
+            if (pendingReveal !== point) return
+            pendingReveal = null
+            reveal(point)
+          })
+        }
       })
-      // Only a move the user makes carries the DOM event behind it.
-      instance.on('movestart', (e) => {
-        if (!e.originalEvent) return
+      const userMoved = (): void => {
         pendingReveal = null
+        revealing = null
         onusermove()
+      }
+      // Only a move the user makes carries the DOM event behind it. A lone notch of the wheel
+      // doesn't, so the wheel is listened for as well.
+      instance.on('movestart', (e) => {
+        if (e.originalEvent) userMoved()
       })
+      instance.on('wheel', userMoved)
       instance.on('resize', emitView)
 
       // The first padding applies at once; later changes ease.
       instance.setPadding(padding())
       ready = true
-      pendingFrame?.()
-      pendingFrame = null
+      pendingMove?.()
+      pendingMove = null
       emitView()
     })
 
@@ -286,8 +300,9 @@
     return map?.isMoving() ?? false
   }
 
+  // During a reveal's pan, the view it ends on.
   export function getView(): View | null {
-    return map ? { center: map.getCenter(), zoom: map.getZoom() } : null
+    return map ? { center: revealing ?? map.getCenter(), zoom: map.getZoom() } : null
   }
 
   // Back and Forward bring back the hash their entry was left with, which would move the map there.
@@ -305,7 +320,7 @@
   export function reveal(point: [number, number]): void {
     if (!map) return
     if (!ready) {
-      pendingFrame = () => reveal(point)
+      pendingMove = () => reveal(point)
       return
     }
     if (map.isMoving()) {
@@ -314,7 +329,9 @@
     }
     const { x, y } = map.project(point)
     const r = visibleRect()
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) map.easeTo({ center: point })
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return
+    map.easeTo({ center: point })
+    if (map.isMoving()) revealing = point
   }
 
   export function setView(view: View): void {
@@ -335,7 +352,7 @@
       if (map.isMoving()) flyingFrame = run
     }
     if (ready) run()
-    else pendingFrame = run
+    else pendingMove = run
   }
 
   $effect(() => {
