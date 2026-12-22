@@ -2,7 +2,7 @@
   // The filter groups; `only` shows one of them, for a quick-filter popover.
   import CountrySelect from './CountrySelect.svelte'
   import RangeFilter from './RangeFilter.svelte'
-  import { ALTITUDES, kmAbove, kmMinimum, RANGE_DEFS, type FilterGroup, type FilterState } from './filters'
+  import { ALTITUDES, kmAbove, normaliseKmAbove, RANGE_DEFS, type FilterGroup, type FilterState } from './filters'
   import { LEVEL_LABELS } from './format'
   import { niceStops } from './stops'
   import { LEVELS, type AreaFeature } from './types'
@@ -55,7 +55,7 @@
         unit="km"
         stops={aboveStops}
         values={above}
-        bind:min={() => filters.kmAbove, (min) => (filters.kmAbove = kmMinimum(min))}
+        bind:min={() => filters.kmAbove, (min) => (filters.kmAbove = normaliseKmAbove(min))}
         single
         unset="Any"
         showHead={false}

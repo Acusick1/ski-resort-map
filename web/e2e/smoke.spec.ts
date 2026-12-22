@@ -400,7 +400,7 @@ test('the km-above filter starts at Any and leaves areas with nothing above out 
   await page.getByRole('button', { name: 'Altitude' }).click()
   const group = rangeGroup(page, 'Km above 2,000 m')
   const min = slider(page, 'Minimum Km above 2,000 m')
-  const box = group.getByRole('spinbutton', { name: /^At least/ })
+  const box = group.getByRole('spinbutton', { name: 'At least, Km above 2,000 m', exact: true })
   const quickCount = page.getByTestId('quick-count')
   const applied = page.getByRole('group', { name: 'Applied filters' })
 

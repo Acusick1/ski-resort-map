@@ -31,7 +31,7 @@
     max?: number | null
     // A minimum only.
     single?: boolean
-    // What an unset minimum reads as, in place of the data's own minimum.
+    // What an unset minimum reads as, in the box and to screen readers.
     unset?: string
     // Off when a control beside this one already names the filter.
     showHead?: boolean
@@ -101,11 +101,12 @@
         type="number"
         inputmode="decimal"
         value={min ?? ''}
+        aria-label={showHead ? undefined : `${single ? 'At least' : 'Min'}, ${label}`}
         placeholder={unset ?? String(extent.min)}
         onchange={(e) => {
           min = boundFromBox(e.currentTarget.value)
-          // A value that means no minimum may leave `min` unchanged, which wouldn't clear the box.
-          e.currentTarget.value = String(min ?? '')
+          // `min` may already have been null, and an unchanged value doesn't re-render the box.
+          if (min === null) e.currentTarget.value = ''
         }}
       />
       {#if unit}<span>{unit}</span>{/if}

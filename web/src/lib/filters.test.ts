@@ -7,6 +7,7 @@ import {
   fromSearchParams,
   activeGroups,
   kmAbove,
+  normaliseKmAbove,
   matchingAreas,
   toSearchParams,
   type FilterState,
@@ -74,6 +75,16 @@ const ids = (state: FilterState): string[] =>
   matchingAreas(features, state).map((f) => f.properties.id)
 
 const withState = (over: Partial<FilterState>): FilterState => ({ ...emptyFilters(), ...over })
+
+describe('normaliseKmAbove', () => {
+  it('means no minimum at 0 or below', () => {
+    expect([null, 0, -5].map(normaliseKmAbove)).toEqual([null, null, null])
+  })
+
+  it('keeps any minimum above 0', () => {
+    expect([0.1, 1, 50].map(normaliseKmAbove)).toEqual([0.1, 1, 50])
+  })
+})
 
 describe('kmAbove', () => {
   it('sums the bands whose floor is at or above the altitude', () => {
