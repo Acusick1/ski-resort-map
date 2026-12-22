@@ -318,9 +318,6 @@
   .alt,
   .km {
     color: #5b6675;
-  }
-
-  .km {
     white-space: nowrap;
   }
 
