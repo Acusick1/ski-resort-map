@@ -27,7 +27,8 @@ export const ROW_LIMIT = 100
 export type ScreenRect = { left: number; top: number; right: number; bottom: number }
 
 // Pixels of the map's left and bottom edges that the panel covers.
-export type Obscured = { left: number; bottom: number }
+// PROTOTYPE: right and top are for the prototype layouts.
+export type Obscured = { left: number; bottom: number; right?: number; top?: number }
 
 // Keeps the areas inside the unobscured map view.
 export type Scope = (features: AreaFeature[]) => AreaFeature[]

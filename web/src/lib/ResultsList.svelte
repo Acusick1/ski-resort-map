@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { count, countryName, DIFFICULTIES, km } from './format'
   import MatchCount from './MatchCount.svelte'
   import { ROW_LIMIT, SORTS, sortAreas, sortValueLabel, type SortKey } from './results'
@@ -13,6 +14,8 @@
     hoverId,
     onhover,
     onselect,
+    selectedId = null,
+    expanded,
   }: {
     inView: AreaFeature[]
     matching: number
@@ -23,6 +26,9 @@
     hoverId: string | null
     onhover: (id: string | null) => void
     onselect: (id: string) => void
+    // PROTOTYPE: marks the open row, and optionally shows its detail under it.
+    selectedId?: string | null
+    expanded?: Snippet<[AreaProperties]>
   } = $props()
 
   const sorted = $derived(sortAreas(inView, sort, altitude))
@@ -55,7 +61,7 @@
           <li>
             <button
               type="button"
-              class={['row', { hover: hoverId === p.id }]}
+              class={['row', { hover: hoverId === p.id, selected: selectedId === p.id }]}
               data-area-id={p.id}
               onmouseenter={() => onhover(p.id)}
               onmouseleave={() => onhover(null)}
@@ -78,6 +84,7 @@
                 </span>
               {/if}
             </button>
+            {#if expanded && selectedId === p.id}{@render expanded(p)}{/if}
           </li>
         {/each}
       </ol>
@@ -151,6 +158,11 @@
   .row:hover,
   .row.hover {
     background: #eef3fc;
+  }
+
+  .row.selected {
+    background: #e3ecfb;
+    box-shadow: inset 3px 0 0 #1d5fd1;
   }
 
   .name {

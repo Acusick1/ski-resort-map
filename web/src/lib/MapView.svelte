@@ -35,6 +35,8 @@
     onselect,
     onhover,
     onview,
+    onmove,
+    onusermove,
   }: {
     areas: AreaCollection | null
     outlines: OutlineCollection | null
@@ -47,6 +49,8 @@
     onhover: (id: string | null) => void
     // Called once per map move with a function that keeps the areas in the unobscured view.
     onview: (scope: Scope) => void
+    onmove?: () => void
+    onusermove?: () => void
   } = $props()
 
   maplibregl.setWorkerUrl(new URL(workerUrl, document.baseURI).href)
@@ -87,8 +91,8 @@
   const padding = (): maplibregl.PaddingOptions => ({
     left: obscured.left,
     bottom: obscured.bottom,
-    top: 0,
-    right: 0,
+    top: obscured.top ?? 0,
+    right: obscured.right ?? 0,
   })
 
   let container: HTMLDivElement
@@ -99,11 +103,18 @@
   // The frame whose flight is under way, to redo if the padding changes before it lands.
   let flyingFrame: (() => void) | null = null
 
+  const visibleRect = (width: number, height: number) => ({
+    left: obscured.left,
+    top: obscured.top ?? 0,
+    right: width - (obscured.right ?? 0),
+    bottom: height - obscured.bottom,
+  })
+
   const emitView = (): void => {
     if (!map) return
     const m = map
     const { clientWidth: width, clientHeight: height } = container
-    const rect = { left: obscured.left, top: 0, right: width, bottom: height - obscured.bottom }
+    const rect = visibleRect(width, height)
     onview((features) => scopeToView(features, (c) => m.project(c), rect))
   }
 
@@ -125,7 +136,8 @@
     )
     instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 
-    instance.on('load', () => {
+    // PROTOTYPE: style.load, not load, so pins don't wait for the basemap tiles (#33).
+    instance.once('style.load', () => {
       instance.addSource(OUTLINE_SOURCE, { type: 'geojson', data: NO_OUTLINES })
       instance.addLayer({
         id: OUTLINE_FILL,
@@ -236,6 +248,11 @@
         emitView()
       })
       instance.on('resize', emitView)
+      instance.on('move', () => onmove?.())
+      // Only moves made by the user carry the DOM event.
+      instance.on('movestart', (e) => {
+        if (e.originalEvent) onusermove?.()
+      })
 
       // The first padding applies at once; later changes ease.
       instance.setPadding(padding())
@@ -254,6 +271,22 @@
 
   export function isMoving(): boolean {
     return map?.isMoving() ?? false
+  }
+
+  export function project(point: [number, number]): { x: number; y: number } | null {
+    return map ? map.project(point) : null
+  }
+
+  // PROTOTYPE: once any padding change has eased, pans only if the point is hidden.
+  export function reveal(point: [number, number]): void {
+    setTimeout(() => {
+      if (!map) return
+      const { x, y } = map.project(point)
+      const r = visibleRect(container.clientWidth, container.clientHeight)
+      const m = 40
+      if (x > r.left + m && x < r.right - m && y > r.top + m && y < r.bottom - m) return
+      map.easeTo({ center: point })
+    }, 260)
   }
 
   export function getView(): View | null {
@@ -291,7 +324,13 @@
     const next = padding()
     const now = map.getPadding()
     // `frame` may already have set it, and easing then would cut its flight short.
-    if (now.left === next.left && now.bottom === next.bottom) return
+    if (
+      now.left === next.left &&
+      now.bottom === next.bottom &&
+      now.right === next.right &&
+      now.top === next.top
+    )
+      return
     if (flyingFrame) flyingFrame()
     else map.easeTo({ padding: next, duration: 200 })
   })

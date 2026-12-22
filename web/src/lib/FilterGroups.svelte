@@ -27,6 +27,8 @@
   const piste = $derived(areaProps.map(RANGE_DEFS.pisteKm.value))
   const vertical = $derived(areaProps.map(RANGE_DEFS.vertical.value))
   const snow = $derived(areaProps.map(RANGE_DEFS.snow.value))
+  // Areas with nothing above the altitude would swamp the first bar.
+  const abovePositive = $derived(above.filter((v) => v > 0))
   const aboveStops = $derived(niceStops(above))
   const pisteStops = $derived(niceStops(piste))
   const verticalStops = $derived(niceStops(vertical))
@@ -53,9 +55,11 @@
         label="Km above {filters.altitude.toLocaleString('en')} m"
         unit="km"
         stops={aboveStops}
-        values={above}
-        bind:min={filters.kmAbove}
+        values={abovePositive}
+        bind:min={() => filters.kmAbove, (v) => (filters.kmAbove = v !== null && v > 0 ? v : null)}
         single
+        unset="Any"
+        showHead={false}
       />
     </section>
   {/if}

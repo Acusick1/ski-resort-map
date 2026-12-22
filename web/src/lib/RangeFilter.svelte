@@ -20,6 +20,8 @@
     min = $bindable(),
     max = $bindable(null),
     single = false,
+    unset,
+    showHead = true,
   }: {
     label: string
     unit: string
@@ -29,6 +31,10 @@
     max?: number | null
     // A minimum only.
     single?: boolean
+    // What to show when no minimum is set, in place of the data's own extent.
+    unset?: string
+    // Off when the control above already names the filter.
+    showHead?: boolean
   } = $props()
 
   const last = $derived(stops.length - 1)
@@ -38,7 +44,9 @@
   const positions = $derived(handlePositions(range, stops))
   const lo = $derived(positions[0])
   const hi = $derived(single ? last : positions[1])
-  const summary = $derived(rangeLabel(range, values, unit))
+  const summary = $derived(
+    unset && min === null && range.max === null ? unset : rangeLabel(range, values, unit),
+  )
   const extent = $derived(dataExtent(values))
 
   const setMin = (i: number): void => {
@@ -50,10 +58,12 @@
 </script>
 
 <div class="range-filter" role="group" aria-label={label}>
-  <div class="head">
-    <span>{label}</span>
-    <strong class="selection">{summary}</strong>
-  </div>
+  {#if showHead}
+    <div class="head">
+      <span>{label}</span>
+      <strong class="selection">{summary}</strong>
+    </div>
+  {/if}
   <div class="bars" aria-hidden="true">
     {#each bins as n, i (i)}
       <div
@@ -93,7 +103,7 @@
         type="number"
         inputmode="decimal"
         value={min ?? ''}
-        placeholder={String(extent.min)}
+        placeholder={unset ?? String(extent.min)}
         onchange={(e) => (min = boundFromBox(e.currentTarget.value))}
       />
       {#if unit}<span>{unit}</span>{/if}
