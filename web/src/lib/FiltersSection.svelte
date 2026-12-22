@@ -42,13 +42,16 @@
   const applied = $derived(appliedFilters(filters))
   const isSet = (group: FilterGroup): boolean => applied.some((f) => f.group === group)
 
-  // Expanding a row low in a section that scrolls would otherwise show no change.
+  // In a section that scrolls, the row could otherwise expand out of sight, or move there when
+  // the row above it collapses.
   const toggleRow = async (group: FilterGroup, button: HTMLElement): Promise<void> => {
     expanded = expanded === group ? null : group
     await tick()
     const item = button.closest('.item')!.getBoundingClientRect()
     const box = rows.getBoundingClientRect()
-    if (item.bottom > box.bottom) rows.scrollTop += Math.min(item.bottom - box.bottom, item.top - box.top)
+    const above = item.top - box.top
+    if (above < 0) rows.scrollTop += above
+    else if (item.bottom > box.bottom) rows.scrollTop += Math.min(item.bottom - box.bottom, above)
   }
 
   const toggleLevel = (level: Level): void => {
@@ -230,8 +233,10 @@
   }
 
   .arrow {
+    flex: none;
     color: #5b6675;
-    font-size: 0.7rem;
+    font-size: 1rem;
+    line-height: 1;
   }
 
   .clear-all {

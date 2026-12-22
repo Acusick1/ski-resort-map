@@ -286,6 +286,18 @@ test('an expanded filter leaves the list 200px and scrolls into view', async ({ 
   await expect(page.getByRole('group', { name: 'Countries' })).toBeInViewport({ ratio: 1 })
 })
 
+test('a row expanded after a tall one above it stays in sight', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'The desktop panel.')
+  // Short enough that the rows still scroll once the tall one has collapsed.
+  await page.setViewportSize({ width: 950, height: 480 })
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await expandFilter(page, 'Size')
+  await filterRow(page, 'Snow').click()
+  await expect(filterRow(page, 'Snow')).toHaveAttribute('aria-expanded', 'true')
+  await expect(filterRow(page, 'Snow')).toBeInViewport({ ratio: 1 })
+})
+
 test('opening an area leaves the filters open', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A phone hides the filters while an area is open.')
   await page.goto('/')
