@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ACTIVE, DOTS, OUTLINE_LINE, PINS } from '../src/lib/layers'
+import { ACTIVE, OUTLINE_LINE, PINS } from '../src/lib/layers'
 import {
   card,
   chamonixBounds,
@@ -41,7 +41,7 @@ test('the list, count and pins appear while the tiles and label fonts hang', asy
   await hangBasemap(page, 'tiles')
   await page.goto(ALL_FOUR)
   await expect(heading(page)).toHaveText('4 in map view of 4 matching')
-  await expect.poll(() => rendered(page, [PINS, DOTS])).toBeGreaterThan(0)
+  await expect.poll(() => rendered(page, [PINS])).toBeGreaterThan(0)
   expect(await page.evaluate(() => window.__map.loaded())).toBe(false)
 })
 

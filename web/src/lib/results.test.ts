@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { labelTier, parseSort, scopeToView, sortAreas, sortValueLabel, type ScreenRect } from './results'
+import { parseSort, scopeToView, sortAreas, sortValueLabel, type ScreenRect } from './results'
 import type { AreaFeature } from './types'
 
 const area = (
@@ -96,38 +96,6 @@ describe('sortAreas', () => {
   it('does not reorder its input', () => {
     sortAreas(features, 'name')
     expect(ids(features)).toEqual(['b', 'a', 'c', 'u'])
-  })
-})
-
-describe('labelTier', () => {
-  const many = Array.from({ length: 25 }, (_, i) =>
-    area(`a${i}`, { name: String.fromCharCode(65 + i), piste_km: i, vertical_m: 1000 - i }),
-  )
-
-  it('labels the top 20 by piste km', () => {
-    const tier = labelTier(many, 'piste_km', null)
-    expect(tier.size).toBe(20)
-    expect(tier.has('a24')).toBe(true)
-    expect(tier.has('a5')).toBe(true)
-    expect(tier.has('a4')).toBe(false)
-  })
-
-  it('follows a numeric sort', () => {
-    const tier = labelTier(many, 'vertical', null)
-    expect(tier.has('a0')).toBe(true)
-    expect(tier.has('a24')).toBe(false)
-  })
-
-  it('falls back to piste km for the name sort', () => {
-    const tier = labelTier(many, 'name', null)
-    expect(tier.has('a24')).toBe(true)
-    expect(tier.has('a0')).toBe(false)
-  })
-
-  it('always includes the selected area', () => {
-    const tier = labelTier(many, 'piste_km', 'a0')
-    expect(tier.size).toBe(21)
-    expect(tier.has('a0')).toBe(true)
   })
 })
 

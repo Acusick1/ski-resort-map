@@ -3,10 +3,10 @@
   import DifficultyBar from './DifficultyBar.svelte'
   import { countryNames, km, verticalLabel } from './format'
   import type { ScreenRect } from './results'
-  import { placeTooltip, type Point } from './tooltip'
+  import { placeTooltip, type Circle } from './tooltip'
   import { UNNAMED, type AreaProperties } from './types'
 
-  let { area, pin, visible }: { area: AreaProperties; pin: Point; visible: ScreenRect } = $props()
+  let { area, pin, visible }: { area: AreaProperties; pin: Circle; visible: ScreenRect } = $props()
 
   let width = $state(0)
   let height = $state(0)
