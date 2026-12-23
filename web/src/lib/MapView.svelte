@@ -112,6 +112,12 @@
   const measure = (text: string): number => pen?.measureText(text).width ?? text.length * NAME_SIZE * 0.6
 
   const lngLat = (f: AreaFeature): [number, number] => f.geometry.coordinates as [number, number]
+  // Where an area is on screen, on the copy of the world nearest a longitude. Zoomed right out, the
+  // map repeats the world.
+  const projectNear = (m: maplibregl.Map, f: AreaFeature, near: number): maplibregl.Point => {
+    const [lng, lat] = lngLat(f)
+    return m.project([lng + 360 * Math.round((near - lng) / 360), lat])
+  }
   const pinArea = (f: AreaFeature): PinArea => ({
     id: f.properties.id,
     name: f.properties.name ?? UNNAMED,
@@ -139,6 +145,7 @@
   let revealing: [number, number] | null = null
   // The area whose pin the mouse is over, matching or not.
   let pointedId = $state<string | null>(null)
+  let pointedLng = $state(0)
   // Goes up as the map moves or resizes, so the tooltip is placed again.
   let viewVersion = $state(0)
   // Goes up once the map has come to rest or resized, so the pins are laid out again.
@@ -168,7 +175,7 @@
   const tooltip = $derived.by(() => {
     void viewVersion
     if (!map || !pointed) return null
-    const { x, y } = map.project(lngLat(pointed))
+    const { x, y } = projectNear(map, pointed, pointedLng)
     // Grey dots grow to 4 px.
     const radius = matchIds.has(pointed.properties.id)
       ? pinRadius(pointed.properties.piste_km, map.getZoom())
@@ -325,13 +332,11 @@
     const pinAt = (point: maplibregl.Point): string | null => {
       if (!styled || !layout) return null
       const zoom = instance.getZoom()
-      const { lng: pointed } = instance.unproject(point)
+      const { lng: near } = instance.unproject(point)
       const pins = [...layout.shown].flatMap((id) => {
         const f = featureById.get(id)
         if (!f) return []
-        const [lng, lat] = lngLat(f)
-        // On the copy of the world that is pointed at.
-        const { x, y } = instance.project([lng + 360 * Math.round((pointed - lng) / 360), lat])
+        const { x, y } = projectNear(instance, f, near)
         return [{ id, x, y, radius: pinRadius(f.properties.piste_km, zoom) }]
       })
       return pickPin(pins, point, byMouse ? MOUSE_REACH : TOUCH_REACH)
@@ -371,14 +376,16 @@
       const id = at && pinAt(at)
       setHover(id)
       // A tap also sends mouse events, but nothing then leaves the pin.
+      if (at) pointedLng = instance.unproject(at).lng
       pointedId = at && byMouse ? (id ?? greyDotAt(at)) : null
     }
     instance.on('mousemove', (e) => pointAt(e.point))
     instance.on('mouseout', () => pointAt(null))
-    instance.on('move', () => viewVersion++)
+    // An effect that moves the map can end an earlier move at once. Untracked, so what these read
+    // doesn't run that effect again, which would move the map for ever.
+    instance.on('move', () => untrack(() => viewVersion++))
     instance.on('click', (e) => onselect(pinAt(e.point)))
-    // A resize changes the view without a move.
-    instance.on('moveend', () => {
+    const onRest = (): void => {
       flyingFrame = null
       revealing = null
       restVersion++
@@ -393,7 +400,8 @@
           reveal(point)
         })
       }
-    })
+    }
+    instance.on('moveend', () => untrack(onRest))
     const userMoved = (): void => {
       pendingReveal = null
       revealing = null
@@ -405,11 +413,14 @@
       if (e.originalEvent) userMoved()
     })
     instance.on('wheel', userMoved)
-    instance.on('resize', () => {
-      viewVersion++
-      restVersion++
-      emitView()
-    })
+    // A resize changes the view without a move.
+    instance.on('resize', () =>
+      untrack(() => {
+        viewVersion++
+        restVersion++
+        emitView()
+      }),
+    )
 
     if (import.meta.env.VITE_E2E) {
       ;(window as unknown as { __map: maplibregl.Map }).__map = instance

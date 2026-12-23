@@ -143,9 +143,22 @@ test('the rim of a large pin opens it on a tilted map and on a repeated copy of 
     const at = await pagePoint(page, [lng, 47])
     expect(at.x).toBeGreaterThan(420)
     expect(at.x).toBeLessThan(1260)
+    await page.mouse.move(at.x, at.y)
+    const tooltip = await page.getByRole('tooltip').boundingBox()
+    expect(Math.abs(tooltip!.x + tooltip!.width / 2 - at.x)).toBeLessThan(150)
     await page.mouse.click(at.x, at.y)
     await expect(card(page)).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(card(page)).toHaveCount(0)
   }
+})
+
+test('the panel changing shape while the map moves lets the map come to rest', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Resizes from the phone layout to the desktop one.')
+  await page.setViewportSize({ width: 500, height: 800 })
+  await load(page)
+  await page.evaluate(() => window.__map.easeTo({ center: [12, 47], duration: 60_000 }))
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await expect.poll(() => page.evaluate(() => window.__map.getPadding().left)).toBeGreaterThan(300)
+  await page.waitForFunction(() => !window.__map.isMoving(), undefined, { timeout: 5000 })
 })

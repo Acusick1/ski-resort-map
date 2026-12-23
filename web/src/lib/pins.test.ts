@@ -179,14 +179,14 @@ describe('names', () => {
     const open = area('open', 900, at(500, 300))
     const around = [
       area('b', 400, at(500, 330)),
+      area('b2', 100, at(520, 330)),
       area('a', 400, at(500, 270)),
-      area('a2', 100, at(520, 270)),
       area('r', 400, at(530, 300)),
       area('r2', 100, at(548, 300)),
       area('l', 400, at(470, 300)),
       area('l2', 100, at(452, 300)),
     ]
-    expect(layout([open, ...around], { open }).names[0]).toMatchObject({ id: 'open', side: 'below' })
+    expect(layout([open, ...around], { open }).names[0]).toMatchObject({ id: 'open', side: 'above' })
   })
 
   it('go to the open area first', () => {
