@@ -126,6 +126,21 @@ export const doubleClickAt = async (page: Page, x: number, y: number) => {
   } else await page.mouse.dblclick(x, y)
 }
 
+// A double tap whose second tap waits for `between`. The browser is told they were 250 ms apart, so
+// a busy machine can't make them too slow to count as one.
+export const slowDoubleTapAt = async (page: Page, x: number, y: number, between: () => Promise<unknown>) => {
+  const client = await page.context().newCDPSession(page)
+  const start = Date.now() / 1000
+  const tap = async (timestamp: number) => {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp })
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp })
+  }
+  await tap(start)
+  await between()
+  await tap(start + 0.25)
+  await client.detach()
+}
+
 export const hoverLngLat = async (page: Page, lngLat: [number, number]) => {
   const { x, y } = await pagePoint(page, lngLat)
   await page.mouse.move(x, y)

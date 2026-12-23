@@ -393,12 +393,12 @@
     // closed an area can move the map too, and then the second selects nothing.
     type Click = { id: string | null; point: maplibregl.Point; lngLat: maplibregl.LngLat; time: number }
     let lastClick: Click | null = null
-    const isSoonAfter = (last: Click, point: maplibregl.Point, time: number): boolean =>
-      last.point.dist(point) < DOUBLE_CLICK_PX && time - last.time < DOUBLE_CLICK_MS
+    const isSoonAfter = (last: Click, time: number): boolean => time - last.time < DOUBLE_CLICK_MS
+    const isNear = (last: Click, point: maplibregl.Point): boolean => last.point.dist(point) < DOUBLE_CLICK_PX
     const mapMovedSince = (last: Click): boolean => instance.project(last.lngLat).dist(last.point) >= 1
     instance.on('click', ({ point, lngLat, originalEvent: { detail, timeStamp: time } }) => {
       const last = lastClick
-      const second = last !== null && (detail > 1 || isSoonAfter(last, point, time))
+      const second = last !== null && isNear(last, point) && (detail > 1 || isSoonAfter(last, time))
       const repeated = second && (last.id !== null || mapMovedSince(last))
       const id = repeated ? last.id : pinAt(point)
       lastClick = id === null && selectedId === null ? null : { id, point, lngLat, time }
@@ -412,15 +412,19 @@
       }
       onselect(id)
     })
-    // The second click when the sheet has risen under it.
+    // The second click when the sheet has risen under it. Any other click off the map ends the pair,
+    // so what comes next on the map has nothing to do with the last pin.
     const onPageClick = (e: MouseEvent): void => {
-      if (!lastClick?.id || lastClick.id !== selectedId || container.contains(e.target as Node)) return
+      if (instance.getCanvasContainer().contains(e.target as Node)) return
+      const last = lastClick
+      lastClick = null
+      if (!last?.id || last.id !== selectedId || container.contains(e.target as Node)) return
       const { left, top } = container.getBoundingClientRect()
       const point = new maplibregl.Point(e.clientX - left, e.clientY - top)
-      if (!isSoonAfter(lastClick, point, e.timeStamp)) return
+      if (!isNear(last, point) || !isSoonAfter(last, e.timeStamp)) return
       e.preventDefault()
       e.stopPropagation()
-      onselect(lastClick.id)
+      onselect(last.id)
     }
     window.addEventListener('click', onPageClick, { capture: true })
     const onRest = (): void => {

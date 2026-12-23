@@ -5,6 +5,7 @@ import {
   chamonixBounds,
   clickLngLat,
   doubleClickAt,
+  slowDoubleTapAt,
   credits,
   DATA,
   expandFilter,
@@ -359,9 +360,7 @@ test('a double tap on a pin at peek zooms to it, though the first tap moves the 
   await settled(page)
   await jumpTo(page, [5.6, 45], 4)
   const pin = await pagePoint(page, CHAMONIX)
-  await page.touchscreen.tap(pin.x, pin.y)
-  await page.waitForTimeout(250)
-  await page.touchscreen.tap(pin.x, pin.y)
+  await slowDoubleTapAt(page, pin.x, pin.y, () => page.waitForTimeout(250))
   await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
   await expectSnap(page, 'half')
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
@@ -384,10 +383,9 @@ for (const [what, y] of [
       [CHAMONIX, y] as const,
     )
     const pin = await pagePoint(page, CHAMONIX)
-    await page.touchscreen.tap(pin.x, pin.y)
-    // Until the sheet is up.
-    await expect.poll(async () => (await skiPanel(page).boundingBox())!.height, { intervals: [10] }).toBe(HEIGHTS.half)
-    await page.touchscreen.tap(pin.x, pin.y)
+    const sheetIsUp = () =>
+      expect.poll(async () => (await skiPanel(page).boundingBox())!.height, { intervals: [10] }).toBe(HEIGHTS.half)
+    await slowDoubleTapAt(page, pin.x, pin.y, sheetIsUp)
     await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
     await expectFramedBesidePanel(page, await chamonixBounds(page))
     await expectSnap(page, 'half')
@@ -412,6 +410,28 @@ test('a pin tapped a while ago has no say in a double tap on the sheet', async (
   await expect(grabber(page)).not.toHaveAccessibleName('Panel height: half')
   await page.waitForTimeout(400)
   expect((await view(page)).zoom).toBeCloseTo(before.zoom, 5)
+})
+
+test('a double tap on the grabber that ends on the map does not reopen a closed area', async ({ page }) => {
+  await load(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await clickLngLat(page, CHAMONIX)
+  await expect(card(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(card(page)).toBeHidden()
+  await grabber(page).tap()
+  await expectSnap(page, 'full')
+  // Nothing on the map for the second tap to hit.
+  await jumpTo(page, [20, 60], 6)
+  await page.waitForTimeout(700)
+  const box = (await grabber(page).boundingBox())!
+  const [x, y] = [box.x + box.width / 2, box.y + 10]
+  await page.touchscreen.tap(x, y)
+  await expect.poll(async () => (await skiPanel(page).boundingBox())!.y, { intervals: [10] }).toBeGreaterThan(y + 5)
+  await page.touchscreen.tap(x, y)
+  await expectSnap(page, 'peek')
+  await page.waitForTimeout(400)
+  await expect(card(page)).toBeHidden()
 })
 
 test('raising the sheet keeps the place in the detail after a tap on its text', async ({ page }) => {
