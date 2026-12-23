@@ -219,6 +219,20 @@ test('an open area moves above the list when it stops matching, and back', async
   await expect(expert).toBeFocused()
 })
 
+test('Enter on a search result already in the list opens it and leaves it open', async ({ page }) => {
+  await page.goto('/#map=4/45/5.6')
+  const chamonix = row(page, /^Chamonix Valley/)
+  await expect(chamonix).toBeVisible()
+  await search(page).fill('chamonix')
+  await page.keyboard.press('Enter')
+  await expect(chamonix).toBeFocused()
+  await expect(chamonix).toHaveAttribute('aria-expanded', 'true')
+  await expect(page).toHaveURL(/area=chamonix/)
+  // Enter on the focused row still closes it.
+  await page.keyboard.press('Enter')
+  await expect(chamonix).toHaveAttribute('aria-expanded', 'false')
+})
+
 test('a search result out of view pans to its pin, and the list waits for the user to move the map', async ({
   page,
 }) => {
