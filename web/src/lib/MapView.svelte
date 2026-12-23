@@ -99,6 +99,10 @@
   // The side of the invisible square that guards a pin of radius `GUARD / 2`.
   const GUARD = 20
 
+  // How close together two clicks or taps are one double click: as MapLibre has it for taps.
+  const DOUBLE_CLICK_MS = 500
+  const DOUBLE_CLICK_PX = 30
+
   const NAME_PLACES = {
     below: { anchor: 'top', offset: [0, 1] },
     above: { anchor: 'bottom', offset: [0, -1] },
@@ -384,7 +388,45 @@
     // An effect that moves the map can end an earlier move at once. Untracked, so what these read
     // doesn't run that effect again, which would move the map for ever.
     instance.on('move', () => untrack(() => viewVersion++))
-    instance.on('click', (e) => onselect(pinAt(e.point)))
+    // The first click of a double click on a pin can move the map, or raise the sheet, from under the
+    // second. So the second selects the first's pin again, wherever that is by now. A first click that
+    // closed an area can move the map too, and then the second selects nothing.
+    type Click = { id: string | null; point: maplibregl.Point; lngLat: maplibregl.LngLat; time: number }
+    let lastClick: Click | null = null
+    const isSoonAfter = (last: Click, time: number): boolean => time - last.time < DOUBLE_CLICK_MS
+    const isNear = (last: Click, point: maplibregl.Point): boolean => last.point.dist(point) < DOUBLE_CLICK_PX
+    const mapMovedSince = (last: Click): boolean => instance.project(last.lngLat).dist(last.point) >= 1
+    instance.on('click', ({ point, lngLat, originalEvent: { detail, timeStamp: time } }) => {
+      const last = lastClick
+      const second = last !== null && isNear(last, point) && (detail > 1 || isSoonAfter(last, time))
+      const repeated = second && (last.id !== null || mapMovedSince(last))
+      const id = repeated ? last.id : pinAt(point)
+      lastClick = id === null && selectedId === null ? null : { id, point, lngLat, time }
+      if (repeated && id === null) return
+      // Off until the dblclick that may follow this click has passed. It also makes the map forget
+      // this tap, so another soon after isn't a double tap that zooms it. Preventing the dblclick
+      // instead would stop the flight the click started.
+      if (id !== null) {
+        instance.doubleClickZoom.disable()
+        setTimeout(() => instance.doubleClickZoom.enable())
+      }
+      onselect(id)
+    })
+    // The second click when the sheet has risen under it. Any other click off the map ends the pair,
+    // so what comes next on the map has nothing to do with the last pin.
+    const onPageClick = (e: MouseEvent): void => {
+      if (instance.getCanvasContainer().contains(e.target as Node)) return
+      const last = lastClick
+      lastClick = null
+      if (!last?.id || last.id !== selectedId || container.contains(e.target as Node)) return
+      const { left, top } = container.getBoundingClientRect()
+      const point = new maplibregl.Point(e.clientX - left, e.clientY - top)
+      if (!isNear(last, point) || !isSoonAfter(last, e.timeStamp)) return
+      e.preventDefault()
+      e.stopPropagation()
+      onselect(last.id)
+    }
+    window.addEventListener('click', onPageClick, { capture: true })
     const onRest = (): void => {
       flyingFrame = null
       revealing = null
@@ -429,6 +471,7 @@
     emitView()
     return () => {
       window.removeEventListener('hashchange', onHashChange)
+      window.removeEventListener('click', onPageClick, { capture: true })
       instance.remove()
     }
   })
@@ -472,16 +515,29 @@
     map?.jumpTo({ ...view, padding: padding() })
   }
 
+  type Target = { center: maplibregl.LngLatLike; zoom: number; bearing: number }
+
+  const isAt = (m: maplibregl.Map, { center, zoom }: Target): boolean =>
+    m.project(center).dist(m.project(m.getCenter())) < 1 && Math.abs(zoom - m.getZoom()) < 0.01
+
   // Fits the outline, or without one centres the point, in the part the panel doesn't cover:
-  // `fitBounds` padding adds to the map's padding.
+  // `cameraForBounds` padding adds to the map's padding.
   export function frame(bounds: Bounds | null, center: [number, number], animate: boolean): void {
     pendingReveal = null
     const run = (): void => {
       if (!map) return
-      const duration = animate ? undefined : 0
+      const options = animate ? {} : { duration: 0 }
       map.setPadding(padding())
-      if (bounds) map.fitBounds(bounds, { padding: 40, maxZoom: 13, duration })
-      else map.flyTo({ center, zoom: Math.max(map.getZoom(), 10), duration })
+      const fitted = bounds && map.cameraForBounds(bounds, { padding: 40, maxZoom: 13 })
+      const target: Target = {
+        center: fitted?.center ?? center,
+        zoom: fitted?.zoom ?? Math.max(map.getZoom(), 10),
+        // The fit is for a map with north up.
+        bearing: fitted ? 0 : map.getBearing(),
+      }
+      // MapLibre throws on a flight to where the map already is, so there it only turns.
+      if (map.isMoving() || !isAt(map, target)) map.flyTo({ ...target, ...options })
+      else if (map.getBearing() !== target.bearing) map.rotateTo(target.bearing, options)
       if (map.isMoving()) flyingFrame = run
     }
     run()

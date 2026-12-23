@@ -105,9 +105,40 @@ export const pagePoint = async (page: Page, lngLat: [number, number]) => {
   return { x: box.x + point.x, y: box.y + point.y }
 }
 
+const isTouch = (page: Page) => page.evaluate(() => navigator.maxTouchPoints > 0)
+
+// Clicks a map point, or on a phone taps it.
 export const clickLngLat = async (page: Page, lngLat: [number, number]) => {
   const { x, y } = await pagePoint(page, lngLat)
-  await page.mouse.click(x, y)
+  await clickAt(page, x, y)
+}
+
+export const clickAt = async (page: Page, x: number, y: number) => {
+  if (await isTouch(page)) await page.touchscreen.tap(x, y)
+  else await page.mouse.click(x, y)
+}
+
+// Two clicks or taps on one spot, too close together for the map to have settled between them.
+export const doubleClickAt = async (page: Page, x: number, y: number) => {
+  if (await isTouch(page)) {
+    await page.touchscreen.tap(x, y)
+    await page.touchscreen.tap(x, y)
+  } else await page.mouse.dblclick(x, y)
+}
+
+// A double tap whose second tap waits for `between`. The browser is told they were 250 ms apart, so
+// a busy machine can't make them too slow to count as one.
+export const slowDoubleTapAt = async (page: Page, x: number, y: number, between: () => Promise<unknown>) => {
+  const client = await page.context().newCDPSession(page)
+  const start = Date.now() / 1000
+  const tap = async (timestamp: number) => {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp })
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp })
+  }
+  await tap(start)
+  await between()
+  await tap(start + 0.25)
+  await client.detach()
 }
 
 export const hoverLngLat = async (page: Page, lngLat: [number, number]) => {
@@ -149,6 +180,8 @@ export const expectBesidePanel = async (page: Page, bounds: [[number, number], [
   expect(ne.x).toBeLessThanOrEqual(map.width)
   expect(ne.y).toBeGreaterThanOrEqual(0)
 }
+
+export const CHAMONIX: [number, number] = [6.87, 45.92]
 
 export const chamonixBounds = async (page: Page) => {
   type Outlines = { features: { properties: { id: string }; geometry: { coordinates: number[][][] } }[] }

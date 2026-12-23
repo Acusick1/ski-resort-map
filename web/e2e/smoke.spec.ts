@@ -49,12 +49,9 @@ test('loads the page and renders pins, with no cluster layers', async ({ page })
   expect(layerIds.filter((id) => id.includes('cluster'))).toEqual([])
 })
 
-test('clicking a pin opens the card, close hides it', async ({ page, isMobile }) => {
+test('clicking a pin opens the card, clicking its row hides it', async ({ page }) => {
   const card = await openArea(page, [6.87, 45.92])
-  if (isMobile) {
-    await expect(card.getByRole('heading', { name: 'Chamonix Valley' })).toBeVisible()
-    await expect(card).toContainText('France, Switzerland')
-  }
+  await expect(card).toContainText('Les Houches')
   await expect(card).toContainText('3,842 m')
   await expect(card).toContainText('112.3 km')
   await expect(card).toContainText('Snow reliability (estimate)')
@@ -65,14 +62,13 @@ test('clicking a pin opens the card, close hides it', async ({ page, isMobile })
     'https://openskimap.org/?obj=chamonix',
   )
 
-  if (isMobile) await card.getByRole('button', { name: 'Close' }).click()
-  else await row(page, /^Chamonix Valley/).click()
+  await row(page, /^Chamonix Valley/).click()
   await expect(card).toBeHidden()
 })
 
-test('unnamed area and unknown elevations show fallbacks', async ({ page, isMobile }) => {
+test('unnamed area and unknown elevations show fallbacks', async ({ page }) => {
   const card = await openArea(page, [0.9, 42.7])
-  if (isMobile) await expect(card.getByRole('heading', { name: 'Unnamed ski area' })).toBeVisible()
+  await expect(row(page, /^Unnamed ski area/)).toHaveAttribute('aria-expanded', 'true')
   await expect(card).toContainText(/Vertical\s*Unknown/)
   await expect(card).toContainText(/Snow reliability \(estimate\)\s*Unknown/)
   await expect(card).toContainText('No piste altitude data')
@@ -199,27 +195,6 @@ test('a link to an area its filters exclude opens it with its selected pin', asy
   await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
   await waitForMapIdle(page)
   await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
-})
-
-test('rows open an area by mouse or keyboard; focus moves to the card and back', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'On desktop an area opens in the list, which detail.spec.ts covers.')
-  await page.goto('/')
-  await waitForMapIdle(page)
-  await jumpTo(page, [10.25, 47.1], 9)
-
-  await row(page, /^Arlberg East/).click()
-  await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeFocused()
-  await expect.poll(() => activeIds(page)).toContain('arlberg-east')
-  await page.keyboard.press('Escape')
-  await expect(card(page)).toBeHidden()
-  await expect(row(page, /^Arlberg East/)).toBeFocused()
-
-  await row(page, /^Arlberg West/).focus()
-  await page.keyboard.press('Enter')
-  await expect(card(page).getByRole('heading', { name: 'Arlberg West' })).toBeFocused()
-  await card(page).getByRole('button', { name: '← Back to results' }).click()
-  await expect(card(page)).toBeHidden()
-  await expect(row(page, /^Arlberg West/)).toBeFocused()
 })
 
 test('on desktop every filter and its value shows on load, above the list', async ({ page, isMobile }) => {
@@ -682,28 +657,6 @@ test('filters and sort survive a map move, and the map view survives a filter ch
   expect(new URL(page.url()).searchParams.get('sort')).toBe('name')
 })
 
-test('search finds a village by unaccented name, selects its area and flies there', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'On desktop an area opens in the list, which detail.spec.ts covers.')
-  await page.goto('/')
-  await waitForMapIdle(page)
-  await page.getByRole('searchbox', { name: 'Search areas and villages' }).fill('argentiere')
-  const result = page.getByRole('button', { name: /Argentière.*Chamonix Valley/ })
-  await expect(result).toBeVisible()
-  await result.click()
-
-  const card = page.getByRole('complementary', { name: 'Area details' })
-  await expect(card.getByRole('heading', { name: 'Chamonix Valley' })).toBeVisible()
-  await expect(card).toContainText('Argentière')
-  await expect(card).toContainText('Les Houches')
-  await expect(result).toBeHidden()
-  await expect
-    .poll(async () => {
-      const c = await page.evaluate(() => window.__map.getCenter())
-      return Math.max(Math.abs(c.lng - 6.87), Math.abs(c.lat - 45.92))
-    })
-    .toBeLessThan(0.05)
-})
-
 test('difficulty breakdown and good-for show on the card', async ({ page }) => {
   const card = await openArea(page, [6.87, 45.92])
   await expect(card.getByRole('img', { name: 'Difficulty breakdown' })).toBeVisible()
@@ -740,91 +693,6 @@ test('a stale area id reached through history is dropped silently', async ({ pag
   await expect(card(page)).toBeHidden()
 })
 
-test('a row opens the card over the list in the URL, framed above the sheet; Back closes it', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'On desktop an area opens in the list, which detail.spec.ts covers.')
-  await page.goto('/?sort=name')
-  await waitForMapIdle(page)
-  await jumpTo(page, [5.6, 45], 4)
-  const before = await view(page)
-  // Marks the list, to show the same list is still there after the card closes.
-  await page.getByRole('region', { name: /in map view/ }).evaluate((el) => el.setAttribute('data-kept', '1'))
-  const listScroll = page.getByRole('region', { name: /in map view/ }).locator('.scroll')
-  // The fixture list is short; a capped height makes it scroll.
-  await listScroll.evaluate((el) => (el.style.maxHeight = '60px'))
-  await row(page, /^Chamonix Valley/).scrollIntoViewIfNeeded()
-  const scrolled = await listScroll.evaluate((el) => el.scrollTop)
-  expect(scrolled).toBeGreaterThan(0)
-
-  await row(page, /^Chamonix Valley/).click()
-  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
-  await expect.poll(() => new URL(page.url()).search).toBe('?sort=name&area=chamonix')
-  await expect(card(page).getByRole('figure', { name: 'Piste km by altitude' })).toContainText('3,750 m')
-  await expect(card(page)).toContainText(/Above 2,000 m\s*77.8 km/)
-  await expect.poll(() => outlineIds(page)).toEqual(['chamonix'])
-  await expectFramedBesidePanel(page, await chamonixBounds(page))
-
-  await page.goBack()
-  await expect(card(page)).toBeHidden()
-  expect(new URL(page.url()).search).toBe('?sort=name')
-  await expectView(page, before)
-  await expect(page.getByRole('region', { name: /in map view/ })).toHaveAttribute('data-kept', '1')
-  expect(await listScroll.evaluate((el) => el.scrollTop)).toBe(scrolled)
-  await expect(row(page, /^Chamonix Valley/)).toBeFocused()
-})
-
-test('× closes the card through history and restores the map view', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'On desktop an area opens in the list, which detail.spec.ts covers.')
-  await page.goto('/')
-  await waitForMapIdle(page)
-  await jumpTo(page, [10.25, 47.1], 9)
-  const before = await view(page)
-  await row(page, /^Arlberg West/).click()
-  await expect.poll(() => new URL(page.url()).searchParams.get('area')).toBe('arlberg-west')
-  await settled(page)
-
-  await card(page).getByRole('button', { name: 'Close' }).click()
-  await expect(card(page)).toBeHidden()
-  await expect.poll(() => new URL(page.url()).searchParams.has('area')).toBe(false)
-  await expectView(page, before)
-  // The card's entry was popped, not a new one pushed.
-  await page.goForward()
-  await expect(card(page).getByRole('heading', { name: 'Arlberg West' })).toBeVisible()
-})
-
-test('moving from one open area to another replaces its history entry', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'On desktop an area opens in the list, which detail.spec.ts covers.')
-  await page.goto('/')
-  await waitForMapIdle(page)
-  await jumpTo(page, [10.25, 47.1], 9)
-  await row(page, /^Arlberg West/).click()
-  await expect(card(page).getByRole('heading', { name: 'Arlberg West' })).toBeVisible()
-  await settled(page)
-  await jumpTo(page, [10.3, 47.1], 9)
-  await clickLngLat(page, [10.3, 47.1])
-  await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
-  expect(new URL(page.url()).searchParams.get('area')).toBe('arlberg-east')
-
-  await page.goBack()
-  await expect(card(page)).toBeHidden()
-  expect(new URL(page.url()).searchParams.has('area')).toBe(false)
-})
-
-test('a deep link opens the area framed on its outline; closing stays in the app', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'On desktop an area opens in the list, which detail.spec.ts covers.')
-  await page.goto('/?area=chamonix#map=5/47/10')
-  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
-  await waitForMapIdle(page)
-  await expectFramedBesidePanel(page, await chamonixBounds(page))
-  const framed = await view(page)
-  expect(framed.zoom).toBeGreaterThan(8)
-
-  await card(page).getByRole('button', { name: '← Back to results' }).click()
-  await expect(card(page)).toBeHidden()
-  expect(new URL(page.url()).search).toBe('')
-  expect(new URL(page.url()).pathname).toBe('/')
-  await expectView(page, framed)
-})
-
 test('a stale area id is dropped from the URL silently', async ({ page }) => {
   await page.goto('/?sort=name&area=gone-since-the-rebuild')
   await waitForMapIdle(page)
@@ -832,20 +700,4 @@ test('a stale area id is dropped from the URL silently', async ({ page }) => {
   await expect.poll(() => new URL(page.url()).search).toBe('?sort=name')
   await expect(card(page)).toBeHidden()
   await expect(page.getByRole('alert')).toHaveCount(0)
-})
-
-test('without outlines the card still opens and centres the area', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'On desktop an area opens in the list, which detail.spec.ts covers.')
-  await page.route('**/data/outlines.geojson', (route) => route.fulfill({ status: 404 }))
-  await page.goto('/')
-  await waitForMapIdle(page)
-  await jumpTo(page, [5.6, 45], 4)
-  await row(page, /^Chamonix Valley/).hover()
-  await row(page, /^Chamonix Valley/).click()
-  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeVisible()
-  await settled(page)
-  expect(await outlineIds(page)).toEqual([])
-  await expect.poll(() => activeIds(page)).toEqual(['chamonix'])
-  await expect(page.getByRole('alert')).toHaveCount(0)
-  expect((await view(page)).zoom).toBeGreaterThanOrEqual(10)
 })
