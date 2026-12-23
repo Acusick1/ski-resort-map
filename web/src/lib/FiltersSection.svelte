@@ -77,7 +77,7 @@
     <h2>
       <button
         type="button"
-        class="toggle"
+        class={['toggle', { clearable: applied.length > 0 }]}
         bind:this={heading}
         aria-expanded={open}
         aria-controls="filter-rows"
@@ -155,22 +155,24 @@
     flex-direction: column;
     min-height: 44px;
     margin-top: 8px;
-    border-block: 1px solid #e6e9ed;
+    border-block: 1px solid #c3cedb;
     box-sizing: border-box;
-    background: #f6f8fa;
+    background: #fff;
   }
 
   header {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
+    background: #dfe6ee;
   }
 
   h2 {
     flex: 1;
     min-width: 0;
     margin: 0;
-    font-size: 0.95rem;
+    font-size: 1.05rem;
   }
 
   button {
@@ -204,13 +206,17 @@
   .expand {
     flex: 1;
     min-height: 36px;
-    padding-right: 16px;
+    padding: 0 28px;
     font-size: 0.85rem;
   }
 
   /* On touch, hover would stay after a tap. */
   @media (hover: hover) {
-    .toggle:hover,
+    /* The whole bar, not just up to Clear all. */
+    header:has(.toggle:hover) {
+      background: #d0dae6;
+    }
+
     .expand:hover {
       background: #eef3fc;
     }
@@ -236,18 +242,36 @@
     font-weight: 600;
   }
 
+  /* Darker than in the rows, to stay readable on the heading's shade. */
+  .toggle .value {
+    color: #465160;
+  }
+
+  .toggle.clearable .value {
+    margin-right: 4rem;
+  }
+
+  .toggle .value.set {
+    color: #174fb0;
+  }
+
   .expand .value {
     flex: 1;
   }
 
+  .expand .value.set {
+    margin-right: 32px;
+  }
+
+  /* Lies over the heading's button, in the room .clearable leaves, so the arrow stays at the edge. */
   .clear-all {
-    flex: none;
-    margin-right: 16px;
+    position: absolute;
+    right: 54px;
     min-height: 36px;
     padding: 0;
     border: 0;
     background: none;
-    color: #1d5fd1;
+    color: #174fb0;
     font-size: 0.8rem;
     text-decoration: underline;
   }
@@ -255,10 +279,13 @@
   .rows {
     min-height: 0;
     padding-bottom: 4px;
+    /* A border would push an expanded row out of sight by its width. */
+    box-shadow: 0 -1px #c3cedb;
     overflow-y: auto;
   }
 
   .row {
+    position: relative;
     display: flex;
     align-items: center;
     min-height: 36px;
@@ -268,14 +295,15 @@
     flex: none;
     width: 62px;
     font-size: 0.85rem;
-    font-weight: 600;
+    font-weight: 500;
   }
 
+  /* Before the arrow too, so the rows' arrows stay in line. */
   .clear {
-    flex: none;
+    position: absolute;
+    right: 58px;
     width: 36px;
     height: 36px;
-    margin-right: 8px;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -291,7 +319,7 @@
   .levels {
     flex-wrap: wrap;
     gap: 4px;
-    padding: 0 16px;
+    padding: 0 16px 0 28px;
   }
 
   .levels .label {
@@ -315,8 +343,7 @@
   }
 
   .controls {
-    padding: 6px 16px 4px;
-    background: #fff;
+    padding: 6px 28px 4px;
   }
 
   /* Taller rows for touch. */
@@ -324,6 +351,10 @@
     .row,
     .expand {
       min-height: 44px;
+    }
+
+    .expand .value.set {
+      margin-right: 40px;
     }
 
     .clear {
