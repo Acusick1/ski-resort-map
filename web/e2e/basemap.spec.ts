@@ -1,15 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ACTIVE, DOTS, OUTLINE_LINE, PINS } from '../src/lib/layers'
-import { card, chamonixBounds, expectBesidePanel, heading, row, stubTiles, view } from './helpers'
+import { card, chamonixBounds, expectBesidePanel, heading, row, STUB_STYLE, stubTiles, view } from './helpers'
 
 const HANGING_TILES_STYLE = {
-  version: 8,
-  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  ...STUB_STYLE,
   sources: { tiles: { type: 'raster', tiles: ['https://tiles.openfreemap.org/{z}/{x}/{y}.png'], tileSize: 256 } },
-  layers: [
-    { id: 'background', type: 'background', paint: { 'background-color': '#dde6ee' } },
-    { id: 'tiles', type: 'raster', source: 'tiles' },
-  ],
+  layers: [STUB_STYLE.layers[0], { id: 'tiles', type: 'raster', source: 'tiles' }],
 }
 
 // Basemap requests that never finish: the tiles and the label fonts, or the style and so everything.
@@ -88,9 +84,7 @@ test('the first view leaves out what the panel covers, without easing there', as
 })
 
 for (const hanging of ['tiles', 'style'] as const) {
-  test(`a deep link opens framed on its outline while the ${hanging} hang${hanging === 'style' ? 's' : ''}`, async ({
-    page,
-  }) => {
+  test(`a deep link opens framed on its outline with a hanging basemap (${hanging})`, async ({ page }) => {
     await hangBasemap(page, hanging)
     await page.goto('/?area=chamonix#map=5/47/10')
     await expect(card(page)).toBeVisible()

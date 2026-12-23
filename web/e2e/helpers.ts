@@ -8,7 +8,7 @@ declare global {
   }
 }
 
-const STUB_STYLE = {
+export const STUB_STYLE = {
   version: 8,
   glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   // Carries the attribution the real tiles do, which decides how tall the control is.
@@ -114,12 +114,13 @@ export const expectView = async (page: Page, expected: { lng: number; lat: numbe
     .toBeLessThan(0.01)
 }
 
-// The outline's corners on screen lie in the part of the map the panel doesn't cover.
+// Waits for the map to settle, which needs the whole basemap.
 export const expectFramedBesidePanel = async (page: Page, bounds: [[number, number], [number, number]]) => {
   await settled(page)
   await expectBesidePanel(page, bounds)
 }
 
+// The outline's corners on screen lie in the part of the map the panel doesn't cover.
 export const expectBesidePanel = async (page: Page, bounds: [[number, number], [number, number]]) => {
   const corners = await page.evaluate((b) => b.map((c) => window.__map.project(c as [number, number])), bounds)
   const map = await page.locator('.map').boundingBox()
