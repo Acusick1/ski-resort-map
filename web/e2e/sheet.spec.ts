@@ -4,6 +4,7 @@ import {
   CHAMONIX,
   chamonixBounds,
   clickLngLat,
+  doubleClickAt,
   credits,
   DATA,
   expandFilter,
@@ -393,6 +394,40 @@ for (const [what, y] of [
     await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
   })
 }
+
+test('a pin tapped a while ago has no say in a double tap on the sheet', async ({ page }) => {
+  await load(page)
+  await dragTo(page, HEIGHTS.peek)
+  await settled(page)
+  await jumpTo(page, CHAMONIX, 5)
+  await page.evaluate((c) => window.__map.panBy([0, window.__map.project(c).y - 430], { animate: false }), CHAMONIX)
+  const pin = await pagePoint(page, CHAMONIX)
+  await page.touchscreen.tap(pin.x, pin.y)
+  await expectSnap(page, 'half')
+  await settled(page)
+  const before = await view(page)
+  await page.waitForTimeout(700)
+  // On the grabber: from half to full, then to peek.
+  await doubleClickAt(page, pin.x, pin.y)
+  await expect(grabber(page)).not.toHaveAccessibleName('Panel height: half')
+  await page.waitForTimeout(400)
+  expect((await view(page)).zoom).toBeCloseTo(before.zoom, 5)
+})
+
+test('raising the sheet keeps the place in the detail after a tap on its text', async ({ page }) => {
+  await load(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await row(page, /^Chamonix Valley/).tap()
+  const list = page.locator('.results .scroll')
+  await list.evaluate((el) => (el.scrollTop += 150))
+  const scrolled = await list.evaluate((el) => el.scrollTop)
+  await card(page).getByText('Snow reliability (estimate)').tap()
+  await grabber(page).tap()
+  await expectSnap(page, 'full')
+  await page.waitForTimeout(300)
+  const most = await list.evaluate((el) => el.scrollHeight - el.clientHeight)
+  expect(await list.evaluate((el) => el.scrollTop)).toBeCloseTo(Math.min(scrolled, most), 0)
+})
 
 test('Z at full lowers the sheet to half, framing the area above it', async ({ page }) => {
   await load(page)

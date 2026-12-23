@@ -615,6 +615,30 @@ test('a second click soon after one that closes an area opens nothing, though th
   await expect(card(page)).toHaveCount(0)
 })
 
+test('a pin clicked right after a near miss closed the last area still opens', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'There the map takes the two as a double tap, and zooms.')
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await row(page, /^Arlberg East/).click()
+  await expect(card(page)).toHaveCount(1)
+  const pin = await pagePoint(page, CHAMONIX)
+  const both = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const times: number[] = []
+        window.__map.on('click', (e) => {
+          times.push(e.originalEvent.timeStamp)
+          if (times.length === 2) resolve(times[1]! - times[0]!)
+        })
+      }),
+  )
+  await clickAt(page, pin.x + 28, pin.y)
+  await clickAt(page, pin.x, pin.y)
+  expect(await both).toBeLessThan(500)
+  await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
+})
+
 test('closing keeps the row where it was on screen', async ({ page }) => {
   await openManyAreas(page)
   const area = row(page, /^Area 40\D/)

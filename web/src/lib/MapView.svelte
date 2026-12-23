@@ -389,17 +389,19 @@
     // doesn't run that effect again, which would move the map for ever.
     instance.on('move', () => untrack(() => viewVersion++))
     // The first click of a double click on a pin can move the map, or raise the sheet, from under the
-    // second. So the second selects the first's pin again, wherever that is by now. One that closed
-    // an area has no pin, and its second click selects nothing.
-    let lastClick: { id: string | null; point: maplibregl.Point; time: number } | null = null
-    const repeatsLast = (point: maplibregl.Point, e: MouseEvent): boolean =>
-      lastClick !== null &&
-      lastClick.point.dist(point) < DOUBLE_CLICK_PX &&
-      (e.detail > 1 || e.timeStamp - lastClick.time < DOUBLE_CLICK_MS)
-    instance.on('click', ({ point, originalEvent }) => {
-      const repeated = repeatsLast(point, originalEvent) ? lastClick : null
-      const id = repeated ? repeated.id : pinAt(point)
-      lastClick = id === null && selectedId === null ? null : { id, point, time: originalEvent.timeStamp }
+    // second. So the second selects the first's pin again, wherever that is by now. A first click that
+    // closed an area can move the map too, and then the second selects nothing.
+    type Click = { id: string | null; point: maplibregl.Point; lngLat: maplibregl.LngLat; time: number }
+    let lastClick: Click | null = null
+    const isSoonAfter = (last: Click, point: maplibregl.Point, time: number): boolean =>
+      last.point.dist(point) < DOUBLE_CLICK_PX && time - last.time < DOUBLE_CLICK_MS
+    const mapMovedSince = (last: Click): boolean => instance.project(last.lngLat).dist(last.point) >= 1
+    instance.on('click', ({ point, lngLat, originalEvent: { detail, timeStamp: time } }) => {
+      const last = lastClick
+      const second = last !== null && (detail > 1 || isSoonAfter(last, point, time))
+      const repeated = second && (last.id !== null || mapMovedSince(last))
+      const id = repeated ? last.id : pinAt(point)
+      lastClick = id === null && selectedId === null ? null : { id, point, lngLat, time }
       if (repeated && id === null) return
       // Off until the dblclick that may follow this click has passed. It also makes the map forget
       // this tap, so another soon after isn't a double tap that zooms it. Preventing the dblclick
@@ -412,9 +414,10 @@
     })
     // The second click when the sheet has risen under it.
     const onPageClick = (e: MouseEvent): void => {
-      if (!lastClick?.id || container.contains(e.target as Node)) return
+      if (!lastClick?.id || lastClick.id !== selectedId || container.contains(e.target as Node)) return
       const { left, top } = container.getBoundingClientRect()
-      if (!repeatsLast(new maplibregl.Point(e.clientX - left, e.clientY - top), e)) return
+      const point = new maplibregl.Point(e.clientX - left, e.clientY - top)
+      if (!isSoonAfter(lastClick, point, e.timeStamp)) return
       e.preventDefault()
       e.stopPropagation()
       onselect(lastClick.id)

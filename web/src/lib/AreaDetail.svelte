@@ -125,6 +125,8 @@
     box-sizing: border-box;
     padding: 0 16px 16px;
     background: #fff;
+    /* Only a click focuses it. */
+    outline: none;
   }
 
   .row {

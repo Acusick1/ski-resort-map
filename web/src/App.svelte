@@ -99,9 +99,10 @@
     if (snap === 'peek' && target.matches(':focus-visible')) moveSheet('half')
   }
 
-  // A row focused while the sheet was rising was scrolled into a shorter list.
+  // A row focused while the sheet was rising was scrolled into a shorter list. Not the detail itself,
+  // which a click on its text focuses.
   const revealFocus = (): void => {
-    if (snap !== 'peek') list.querySelector(':focus')?.scrollIntoView({ block: 'nearest' })
+    if (snap !== 'peek') list.querySelector(':focus:not([tabindex="-1"])')?.scrollIntoView({ block: 'nearest' })
   }
 
   // loadOutlines fetches once; this hands the result to the map once, so it isn't re-sent per hover.
