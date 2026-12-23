@@ -1,6 +1,7 @@
 <script lang="ts">
   // Every filter as a row showing its value, in a section that collapses to one line.
   import { tick } from 'svelte'
+  import Chevron from './Chevron.svelte'
   import FilterControls from './FilterControls.svelte'
   import {
     appliedFilters,
@@ -88,7 +89,7 @@
             {applied.length > 0 ? applied.map((f) => f.label).join(', ') : 'None set'}
           </span>
         {/if}
-        <span class="arrow" aria-hidden="true">{open ? '▴' : '▾'}</span>
+        <Chevron up={open} />
       </button>
     </h2>
     {#if applied.length > 0}
@@ -124,7 +125,7 @@
             >
               <span class="label">{label}</span>
               <span class={['value', { set: isSet(group) }]}>{groupSummary(filters, group, features)}</span>
-              <span class="arrow" aria-hidden="true">{expanded === group ? '▴' : '▾'}</span>
+              <Chevron up={expanded === group} />
             </button>
             {#if isSet(group)}
               <button
@@ -163,8 +164,6 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: 8px;
-    padding-right: 16px;
   }
 
   h2 {
@@ -195,6 +194,11 @@
 
   .toggle {
     min-height: 42px;
+    padding-right: 16px;
+  }
+
+  .toggle :global(.chevron) {
+    margin-left: auto;
   }
 
   .expand {
@@ -204,6 +208,7 @@
     font-size: 0.85rem;
   }
 
+  .toggle:hover,
   .expand:hover {
     background: #eef3fc;
   }
@@ -232,15 +237,9 @@
     flex: 1;
   }
 
-  .arrow {
-    flex: none;
-    color: #5b6675;
-    font-size: 1rem;
-    line-height: 1;
-  }
-
   .clear-all {
     flex: none;
+    margin-right: 16px;
     min-height: 36px;
     padding: 0;
     border: 0;

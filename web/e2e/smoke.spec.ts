@@ -307,6 +307,22 @@ test('opening an area leaves the filters open', async ({ page, isMobile }) => {
   await expect(filterRow(page, 'Size')).toHaveAttribute('aria-expanded', 'true')
 })
 
+test('every filter arrow is big enough to notice and shows whether its button is open', async ({ page }) => {
+  await page.goto('/')
+  await openFilters(page)
+  const arrows = filtersSection(page).locator('.chevron')
+  await expect(arrows).toHaveCount(5)
+  for (const arrow of await arrows.all()) {
+    const { width, height } = (await arrow.boundingBox())!
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(24)
+  }
+  const size = filterRow(page, 'Size')
+  await expect(size.locator('.chevron')).not.toHaveClass(/up/)
+  await size.click()
+  await expect(size.locator('.chevron')).toHaveClass(/up/)
+  await expect(filtersHeading(page).locator('.chevron')).toHaveClass(/up/)
+})
+
 test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
