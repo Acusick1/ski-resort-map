@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   card,
+  CHAMONIX,
   chamonixBounds,
   clickLngLat,
+  doubleClickAt,
   credits,
   DATA,
   expandFilter,
@@ -26,7 +28,6 @@ test.skip(({ isMobile }) => !isMobile, 'The bottom sheet is the phone layout.')
 test.use({ viewport: { width: 375, height: 812 } })
 test.beforeEach(({ page }) => stubTiles(page))
 
-const CHAMONIX: [number, number] = [6.87, 45.92]
 const HEIGHTS = { peek: 144, half: 406, full: 747 }
 
 const grabber = (page: Page) => page.getByRole('button', { name: /^Panel height/ })
@@ -184,6 +185,7 @@ test('search expands to full, and picking a result goes to half', async ({ page 
   await page.keyboard.press('Enter')
   await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
   await expectSnap(page, 'half')
+  await settled(page)
 
   // Closing doesn't refocus the search box, which would expand the sheet again.
   await card(page).getByRole('button', { name: 'Close' }).tap()
@@ -314,7 +316,7 @@ test('a row opened at full stays there, and the filters come back open', async (
   await expect(filterRow(page, 'Size')).toHaveAttribute('aria-expanded', 'true')
 })
 
-test('closing keeps the row where it was on screen, or at the top of the list', async ({ page }) => {
+test('closing keeps a row the controls would cover at the top of the list', async ({ page }) => {
   await load(page)
   await jumpTo(page, [5.6, 45], 4)
   // Too few rows to scroll, so the detail makes the room.
@@ -364,6 +366,67 @@ test('a double tap on a pin at peek zooms to it, though the first tap moves the 
   await expectSnap(page, 'half')
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
   await expectFramedBesidePanel(page, await chamonixBounds(page))
+})
+
+for (const [what, y] of [
+  ['the grabber', 430],
+  ['the open row', 480],
+  ['the detail', 620],
+] as const) {
+  test(`a double tap at peek zooms though the sheet rises under it, to ${what}`, async ({ page }) => {
+    await load(page)
+    await dragTo(page, HEIGHTS.peek)
+    await expectSnap(page, 'peek')
+    await settled(page)
+    await jumpTo(page, CHAMONIX, 5)
+    await page.evaluate(
+      ([c, to]) => window.__map.panBy([0, window.__map.project(c).y - to], { animate: false }),
+      [CHAMONIX, y] as const,
+    )
+    const pin = await pagePoint(page, CHAMONIX)
+    await page.touchscreen.tap(pin.x, pin.y)
+    // Until the sheet is up.
+    await expect.poll(async () => (await skiPanel(page).boundingBox())!.height, { intervals: [10] }).toBe(HEIGHTS.half)
+    await page.touchscreen.tap(pin.x, pin.y)
+    await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
+    await expectFramedBesidePanel(page, await chamonixBounds(page))
+    await expectSnap(page, 'half')
+    await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
+  })
+}
+
+test('a pin tapped a while ago has no say in a double tap on the sheet', async ({ page }) => {
+  await load(page)
+  await dragTo(page, HEIGHTS.peek)
+  await settled(page)
+  await jumpTo(page, CHAMONIX, 5)
+  await page.evaluate((c) => window.__map.panBy([0, window.__map.project(c).y - 430], { animate: false }), CHAMONIX)
+  const pin = await pagePoint(page, CHAMONIX)
+  await page.touchscreen.tap(pin.x, pin.y)
+  await expectSnap(page, 'half')
+  await settled(page)
+  const before = await view(page)
+  await page.waitForTimeout(700)
+  // On the grabber: from half to full, then to peek.
+  await doubleClickAt(page, pin.x, pin.y)
+  await expect(grabber(page)).not.toHaveAccessibleName('Panel height: half')
+  await page.waitForTimeout(400)
+  expect((await view(page)).zoom).toBeCloseTo(before.zoom, 5)
+})
+
+test('raising the sheet keeps the place in the detail after a tap on its text', async ({ page }) => {
+  await load(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await row(page, /^Chamonix Valley/).tap()
+  const list = page.locator('.results .scroll')
+  await list.evaluate((el) => (el.scrollTop += 150))
+  const scrolled = await list.evaluate((el) => el.scrollTop)
+  await card(page).getByText('Snow reliability (estimate)').tap()
+  await grabber(page).tap()
+  await expectSnap(page, 'full')
+  await page.waitForTimeout(300)
+  const most = await list.evaluate((el) => el.scrollHeight - el.clientHeight)
+  expect(await list.evaluate((el) => el.scrollTop)).toBeCloseTo(Math.min(scrolled, most), 0)
 })
 
 test('Z at full lowers the sheet to half, framing the area above it', async ({ page }) => {
