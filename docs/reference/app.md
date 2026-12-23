@@ -9,7 +9,7 @@ What the app at <https://acusick1.github.io/ski-resort-map/> shows and how it re
 | Size | A pin's area is in proportion to its piste km. All pins scale together with the zoom. |
 | Overlaps | A pin that would overlap a larger one is hidden until you zoom in. Its area stays in the list, and pointing at or opening its row shows the pin. |
 | Names | Up to 25 areas in view are named where there is room: the open area first, then the largest. |
-| Grey dots | Areas that don't match the filters. They have a tooltip but can't be opened. |
+| Grey dots | Areas that don't match the filters. They have a tooltip, but clicking one doesn't open it. |
 
 Hovering a pin or a list row shows the area's outline.
 
@@ -17,7 +17,7 @@ Hovering a pin or grey dot with a mouse shows a tooltip, unless the area is open
 
 ## List
 
-The list shows the matching areas in view and follows the map as it moves. It sorts by:
+The list shows the matching areas in view and follows the map as it moves. It has at most 100 rows, and sorts by:
 
 - piste km
 - vertical
@@ -34,8 +34,9 @@ The detail opens under the area's row, or above the list when the area has no ro
 - member villages
 - piste km, km above the chosen altitude, vertical, lifts and freeride km
 - snow reliability
-- piste km per altitude band
+- piste km per altitude band, with the summit and base elevations
 - piste km by difficulty
+- a link to the area on OpenSkiMap
 
 ### Open, zoom and close
 
@@ -61,9 +62,9 @@ Each filter has a row that shows what it is set to.
 |---|---|
 | Altitude | Km of piste above a chosen altitude |
 | Size | Piste km and vertical |
-| Good for | Beginner, intermediate or expert |
+| Good for | Beginner, intermediate and expert. An area must suit every level chosen. |
 | Snow | Snow reliability and glacier terrain |
-| Country | One or more countries |
+| Country | Countries. An area must be in at least one of those chosen. |
 
 - **Good for** has its toggles in the row. The other rows expand to their controls, one at a time, and have a × once set.
 - **The Filters heading** collapses the section to one line that lists the active filters.

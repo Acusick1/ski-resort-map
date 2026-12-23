@@ -10,7 +10,7 @@ Docs follow [Diátaxis](https://diataxis.fr). Each page has one purpose, and its
 - `docs/reference/`: facts to look up. UI behaviour goes in `docs/reference/app.md`.
 - `docs/explanation/`: how something works and why.
 
-Keep `README.md` to the introduction, quick start, docs index and data licence, and add each new page to its index. Keep its `Dataset` heading: the live map's credits link to it.
+Keep `README.md` to the introduction, quick start, repository layout, docs index and data licence, and add each new page to its index. Keep its `Dataset` heading: the live map's credits link to it.
 
 Write paragraphs of at most three sentences, and use a list or table for parallel facts. Name a setting and link to the file that holds its value.
 

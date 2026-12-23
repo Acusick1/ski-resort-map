@@ -4,7 +4,13 @@ How the pipeline turns OpenSkiMap runs and lifts into the areas on the map. The 
 
 ## Linked areas
 
-A linked area is the terrain you can ski between without a bus. The pipeline joins runs and lifts that come within `link_tolerance_m` of each other, and leaves out areas with less than `min_piste_km` of piste.
+A linked area is the terrain you can ski between without a bus. The pipeline builds it in three steps:
+
+1. Keep the runs and lifts of operating downhill ski areas in the configured `countries`.
+2. Join two of them when an end of one is within `link_tolerance_m` of the other. Lines that only cross, such as a lift passing over a run, are not joined.
+3. Leave out areas with less than `min_piste_km` of piste.
+
+Connections are OpenSkiMap runs that link terrain without being pistes. They join areas but add no piste km.
 
 Freeride runs and ski routes attach to a linked area they touch but never join two areas.
 
@@ -12,7 +18,7 @@ The automatic grouping sometimes joins too much or too little, so [overrides](..
 
 ## Altitude
 
-A linked area's base is its lowest point and its summit the highest. Neither says how much of the skiing is high up. The altitude bands do: they split piste km by elevation.
+A linked area's base and summit are its lowest and highest points, leaving out freeride runs and ski routes. Neither says how much of the skiing is high up. The altitude bands do: they split piste km by elevation.
 
 Every multiple of 500 m is a band edge, so km above such an altitude can be read from whole bands.
 
@@ -44,4 +50,4 @@ Outlines are in a file of their own so that the main dataset stays small and the
 
 ## Guards against bad data
 
-The build stops when it gets far fewer areas or glacier outlines than expected. A broken download or a cut-short Overpass response therefore never replaces the live map. [Build failures](../reference/pipeline.md#build-failures) lists every guard.
+The build stops when it gets far fewer areas or glacier outlines than expected. A broken download or a cut-short Overpass response therefore never replaces the live map. [Build failures](../reference/pipeline.md#build-failures) lists the guards.

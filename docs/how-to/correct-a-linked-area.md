@@ -24,6 +24,8 @@ name = "My split area"
 ski_areas = ["<OpenSkiMap ski area id>"]
 ```
 
+The app's **View on OpenSkiMap** link has the id of an area's main ski area after `?obj=`. For the others, open the ski area on [OpenSkiMap](https://openskimap.org) and read the id from the address.
+
 Another override can take the rest of the original area with an `at` point.
 
 ## Rename an area or list its villages

@@ -30,8 +30,13 @@
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| [Test](../../.github/workflows/test.yml) | Every push to a branch other than `main`, or by hand | All the checks above |
+| [Test](../../.github/workflows/test.yml) | Every push to a branch other than `main`, or by hand | The commands under [Checks](#checks) |
 | [Lint](../../.github/workflows/lint.yml) | Every push to a branch other than `main`, or by hand | The pre-commit hooks on all files |
 | [Deploy](../../.github/workflows/deploy.yml) | Every push to `main`, the first of every month, or by hand | Builds the dataset and the site, then publishes to GitHub Pages |
 
-Deploy compares its build with the published dataset, using [`--previous`](pipeline.md#command). If a download or the build fails, the workflow fails and the published site stays as it was. An Overpass failure alone doesn't stop it when there is a [published copy of the glacier outlines](../explanation/glacier-outlines.md).
+If Deploy fails, the published site stays as it was. These failures stop it:
+
+- The OpenSkiMap download or the build fails.
+- No [glacier outlines](../explanation/glacier-outlines.md) can be had, from Overpass or the published copy.
+
+Deploy also compares its build with the published dataset, using [`--previous`](pipeline.md#command). If it can't download that dataset, it raises a warning and builds without the comparison.

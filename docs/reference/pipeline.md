@@ -41,13 +41,15 @@ A failed build exits with an error and writes nothing.
 
 | Cause | Setting |
 |---|---|
+| An input file is missing | |
+| The settings or overrides file is invalid | |
 | Too few linked areas | `min_linked_areas` |
 | Too large a fall in linked areas against `--previous`, as a fraction | `max_linked_area_drop` |
 | Too few glacier outlines in `glaciers.geojson` | `min_glacier_outlines` |
 | Outlines file too large, in millions of bytes | `max_outlines_mb` |
 | A linked area has no outline, or an invalid one | |
 | An override's `at` point is more than 1 km from any run or lift | |
-| An override's `ski_areas` id is missing from the kept data | |
+| An override's `ski_areas` id is not among the [ski areas the pipeline keeps](../explanation/linked-areas-and-ratings.md#linked-areas) | |
 | Two overrides claim the same run or lift with the same kind of selector | |
 | An override's area is too small | `min_piste_km` |
 | Other overrides take all of an override's area | |

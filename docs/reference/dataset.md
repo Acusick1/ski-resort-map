@@ -10,7 +10,7 @@ One point per linked area. `FeatureProperties` in [`build.py`](../../pipeline/sr
 |---|---|
 | `id` | See [Ids](#ids). |
 | `villages` | Member villages. Only [overrides](pipeline.md#overrides) provide them. |
-| `base_elevation_m` | The lowest point of the area's runs, lifts and connections, leaving out freeride runs and ski routes. |
+| `summit_elevation_m`, `base_elevation_m` | The highest and lowest points of the area's runs, lifts and connections, leaving out freeride runs and ski routes. |
 | `piste_km` | Downhill runs, without freeride runs and ski routes. |
 | `piste_km_by_difficulty` | See [Difficulty](#difficulty). |
 | `piste_km_by_band` | See [Altitude bands](#altitude-bands). |
@@ -24,7 +24,7 @@ An id never depends on a name. It is the first of these that applies:
 
 1. The override's key, when an override selects the area.
 2. The smallest OpenSkiMap ski area id among the ski areas with most of their terrain in the linked area.
-3. `component-<run id>`.
+3. `component-<id>`, with the smallest id among the area's runs and lifts.
 
 ### Difficulty
 
@@ -35,9 +35,11 @@ An id never depends on a name. It is the first of these that applies:
 | red | intermediate |
 | black | advanced, expert |
 
+Runs without one of these difficulties are left out, so the colours can sum to less than `piste_km`.
+
 ### Altitude bands
 
-`piste_km_by_band` splits `piste_km` by elevation. Each key is the floor of a band in metres: with 250 m bands, `"1750"` is 1,750 to 2,000 m. `altitude_band_m` in [`config.toml`](../../pipeline/config.toml) sets the width.
+`piste_km_by_band` splits `piste_km` by elevation. Each key is the floor of a band in metres: with 250 m bands, `"1750"` is 1,750 to 2,000 m. `altitude_band_m` in [`config.toml`](../../pipeline/config.toml) sets the width. The app has its own copy, `ALTITUDE_BAND_M` in [`profile.ts`](../../web/src/lib/profile.ts), so change both together.
 
 - Each segment of a run counts towards the band of its mean elevation.
 - Bands at zero are omitted.
@@ -48,4 +50,4 @@ An id never depends on a name. It is the first of these that applies:
 One Polygon or MultiPolygon per linked area, with the area's `id` as its only property. It is the footprint of the area's downhill runs and lifts. Freeride runs, ski routes and connections don't extend it.
 
 - Coordinates are rounded to 4 decimals, about 10 m.
-- An area made of separate pieces, joined by an override, has one part per piece.
+- An area that an override joins from separate pieces has several parts, unless the pieces are close enough for their outlines to merge.
