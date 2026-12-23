@@ -14,14 +14,17 @@
     place-items: center;
     width: 26px;
     height: 26px;
+    box-sizing: border-box;
+    border: 1px solid #7b8794;
     border-radius: 50%;
-    background: #dde3ea;
+    background: #fff;
     color: #1b2430;
   }
 
   /* The whole button is the target, so its hover shows here. On touch, hover would stay after a tap. */
   @media (hover: hover) {
     :global(button:hover) > .chevron {
+      border-color: #1d5fd1;
       background: #1d5fd1;
       color: #fff;
     }

@@ -208,9 +208,12 @@
     font-size: 0.85rem;
   }
 
-  .toggle:hover,
-  .expand:hover {
-    background: #eef3fc;
+  /* On touch, hover would stay after a tap. */
+  @media (hover: hover) {
+    .toggle:hover,
+    .expand:hover {
+      background: #eef3fc;
+    }
   }
 
   /* The section clips what is outside it, which would cut off an outer outline. */
