@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import * as maplibregl from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
   import {
@@ -13,6 +13,7 @@
     CONTEXT,
     DOTS,
     INTERACTIVE,
+    LABEL_SOURCE,
     OUTLINE_FILL,
     OUTLINE_LINE,
     OUTLINE_SOURCE,
@@ -97,9 +98,9 @@
 
   let container: HTMLDivElement
   let map: maplibregl.Map | undefined = $state()
-  let ready = $state(false)
-  // A move asked for before the style loads, such as a deep link's frame, waits for it.
-  let pendingMove: (() => void) | null = null
+  // Whether the style has loaded and the app's layers are on it. Until then the map draws nothing,
+  // but it still moves and projects.
+  let styled = $state(false)
   // The frame whose flight is under way, to redo if the padding changes before it lands.
   let flyingFrame: (() => void) | null = null
   // A point to bring into view once the move under way ends.
@@ -161,7 +162,8 @@
     )
     instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 
-    instance.on('load', () => {
+    // Not 'load', which also waits for every basemap tile in view.
+    instance.once('style.load', () => {
       instance.addSource(OUTLINE_SOURCE, { type: 'geojson', data: NO_OUTLINES })
       instance.addLayer({
         id: OUTLINE_FILL,
@@ -228,10 +230,11 @@
           'circle-stroke-color': '#1b2430',
         },
       })
+      instance.addSource(LABEL_SOURCE, { type: 'geojson', data: EMPTY })
       instance.addLayer({
         id: PIN_LABELS,
         type: 'symbol',
-        source: SOURCE,
+        source: LABEL_SOURCE,
         filter: NONE,
         layout: {
           'text-field': ['coalesce', ['get', 'name'], UNNAMED],
@@ -250,84 +253,79 @@
           'text-halo-width': 2,
         },
       })
+      styled = true
+    })
 
-      const hitId = (point: maplibregl.Point, layers = INTERACTIVE): string | null => {
-        const [hit] = instance.queryRenderedFeatures(point, { layers })
-        return hit ? (hit.properties['id'] as string) : null
-      }
+    const hitId = (point: maplibregl.Point, layers = INTERACTIVE): string | null => {
+      if (!styled) return null
+      const [hit] = instance.queryRenderedFeatures(point, { layers })
+      return hit ? (hit.properties['id'] as string) : null
+    }
 
-      let hovered: string | null = null
-      const setHover = (id: string | null): void => {
-        instance.getCanvas().style.cursor = id === null ? '' : 'pointer'
-        if (id === hovered) return
-        hovered = id
-        onhover(id)
+    let hovered: string | null = null
+    const setHover = (id: string | null): void => {
+      instance.getCanvas().style.cursor = id === null ? '' : 'pointer'
+      if (id === hovered) return
+      hovered = id
+      onhover(id)
+    }
+    // Where the mouse rests on the map, to check again once the map has moved under it.
+    let mouse: maplibregl.Point | null = null
+    // Whether the mouse, rather than a finger or a stylus, last acted on the map.
+    let byMouse = false
+    // Pointer events come before the mouse events of the same tap, and unlike the map's own
+    // mousemove they also come during a drag.
+    const onPointer = (e: PointerEvent): void => {
+      byMouse = e.pointerType === 'mouse'
+      if (!byMouse) {
+        mouse = pointedId = null
+        return
       }
-      // Where the mouse rests on the map, to check again once the map has moved under it.
-      let mouse: maplibregl.Point | null = null
-      // Whether the mouse, rather than a finger or a stylus, last acted on the map.
-      let byMouse = false
-      // Pointer events come before the mouse events of the same tap, and unlike the map's own
-      // mousemove they also come during a drag.
-      const onPointer = (e: PointerEvent): void => {
-        byMouse = e.pointerType === 'mouse'
-        if (!byMouse) {
-          mouse = pointedId = null
-          return
-        }
-        const { left, top } = container.getBoundingClientRect()
-        mouse = new maplibregl.Point(e.clientX - left, e.clientY - top)
+      const { left, top } = container.getBoundingClientRect()
+      mouse = new maplibregl.Point(e.clientX - left, e.clientY - top)
+    }
+    instance.getCanvasContainer().addEventListener('pointerdown', onPointer)
+    instance.getCanvasContainer().addEventListener('pointermove', onPointer)
+    const pointAt = (at: maplibregl.Point | null): void => {
+      mouse = byMouse ? at : null
+      const id = at && hitId(at)
+      setHover(id)
+      // A tap also sends mouse events, but nothing then leaves the pin.
+      pointedId = at && byMouse ? (id ?? hitId(at, [CONTEXT])) : null
+    }
+    instance.on('mousemove', (e) => pointAt(e.point))
+    instance.on('mouseout', () => pointAt(null))
+    instance.on('move', () => viewVersion++)
+    instance.on('click', (e) => onselect(hitId(e.point)))
+    // A resize changes the view without a move.
+    instance.on('moveend', () => {
+      flyingFrame = null
+      revealing = null
+      emitView()
+      if (mouse) pointAt(mouse)
+      const point = pendingReveal
+      // After a tick, so the app sees the map at rest first.
+      if (point) {
+        void tick().then(() => {
+          if (pendingReveal !== point) return
+          pendingReveal = null
+          reveal(point)
+        })
       }
-      instance.getCanvasContainer().addEventListener('pointerdown', onPointer)
-      instance.getCanvasContainer().addEventListener('pointermove', onPointer)
-      const pointAt = (at: maplibregl.Point | null): void => {
-        mouse = byMouse ? at : null
-        const id = at && hitId(at)
-        setHover(id)
-        // A tap also sends mouse events, but nothing then leaves the pin.
-        pointedId = at && byMouse ? (id ?? hitId(at, [CONTEXT])) : null
-      }
-      instance.on('mousemove', (e) => pointAt(e.point))
-      instance.on('mouseout', () => pointAt(null))
-      instance.on('move', () => viewVersion++)
-      instance.on('click', (e) => onselect(hitId(e.point)))
-      // A resize changes the view without a move.
-      instance.on('moveend', () => {
-        flyingFrame = null
-        revealing = null
-        emitView()
-        if (mouse) pointAt(mouse)
-        const point = pendingReveal
-        // After a tick, so the app sees the map at rest first.
-        if (point) {
-          void tick().then(() => {
-            if (pendingReveal !== point) return
-            pendingReveal = null
-            reveal(point)
-          })
-        }
-      })
-      const userMoved = (): void => {
-        pendingReveal = null
-        revealing = null
-        onusermove()
-      }
-      // Only a move the user makes carries the DOM event behind it. A lone notch of the wheel
-      // doesn't, so the wheel is listened for as well.
-      instance.on('movestart', (e) => {
-        if (e.originalEvent) userMoved()
-      })
-      instance.on('wheel', userMoved)
-      instance.on('resize', () => {
-        viewVersion++
-        emitView()
-      })
-
-      // The first padding applies at once; later changes ease.
-      instance.setPadding(padding())
-      ready = true
-      pendingMove?.()
-      pendingMove = null
+    })
+    const userMoved = (): void => {
+      pendingReveal = null
+      revealing = null
+      onusermove()
+    }
+    // Only a move the user makes carries the DOM event behind it. A lone notch of the wheel
+    // doesn't, so the wheel is listened for as well.
+    instance.on('movestart', (e) => {
+      if (e.originalEvent) userMoved()
+    })
+    instance.on('wheel', userMoved)
+    instance.on('resize', () => {
+      viewVersion++
       emitView()
     })
 
@@ -335,6 +333,7 @@
       ;(window as unknown as { __map: maplibregl.Map }).__map = instance
     }
     map = instance
+    emitView()
     return () => {
       window.removeEventListener('hashchange', onHashChange)
       instance.remove()
@@ -364,10 +363,6 @@
   // Pans to the point, only if it is off screen or under the panel.
   export function reveal(point: [number, number]): void {
     if (!map) return
-    if (!ready) {
-      pendingMove = () => reveal(point)
-      return
-    }
     if (map.isMoving()) {
       pendingReveal = point
       return
@@ -396,29 +391,31 @@
       else map.flyTo({ center, zoom: Math.max(map.getZoom(), 10), duration })
       if (map.isMoving()) flyingFrame = run
     }
-    if (ready) run()
-    else pendingMove = run
+    run()
   }
 
   $effect(() => {
-    if (!map || !ready) return
-    map.getSource<maplibregl.GeoJSONSource>(SOURCE)?.setData(areas ?? EMPTY)
+    if (!map || !styled) return
+    for (const source of [SOURCE, LABEL_SOURCE]) {
+      map.getSource<maplibregl.GeoJSONSource>(source)?.setData(areas ?? EMPTY)
+    }
   })
 
   // Keep the map's centre in the part the panel doesn't cover. The padding change is a move,
-  // so its moveend updates the view.
+  // so its moveend updates the view. It eases once there is something to see.
   $effect(() => {
-    if (!map || !ready) return
+    if (!map) return
     const next = padding()
     const now = map.getPadding()
     // `frame` may already have set it, and easing then would cut its flight short.
     if (now.left === next.left && now.bottom === next.bottom) return
     if (flyingFrame) flyingFrame()
+    else if (!untrack(() => styled)) map.setPadding(next)
     else map.easeTo({ padding: next, duration: 200 })
   })
 
   $effect(() => {
-    if (!map || !ready) return
+    if (!map || !styled) return
     const matched = idIn(matchIds)
     const labelled = idIn(labelIds)
     map.setFilter(CONTEXT, not(matched))
@@ -428,12 +425,12 @@
   })
 
   $effect(() => {
-    if (!map || !ready) return
+    if (!map || !styled) return
     map.getSource<maplibregl.GeoJSONSource>(OUTLINE_SOURCE)?.setData(outlines ?? NO_OUTLINES)
   })
 
   $effect(() => {
-    if (!map || !ready) return
+    if (!map || !styled) return
     // A non-matching area never highlights on hover, but an open one keeps its selected style.
     const hovered = hoverId !== null && matchIds.has(hoverId) ? [hoverId] : []
     const active = idIn(selectedId === null ? hovered : [selectedId, ...hovered])

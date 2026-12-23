@@ -117,6 +117,10 @@ export const expectView = async (page: Page, expected: { lng: number; lat: numbe
 // The outline's corners on screen lie in the part of the map the panel doesn't cover.
 export const expectFramedBesidePanel = async (page: Page, bounds: [[number, number], [number, number]]) => {
   await settled(page)
+  await expectBesidePanel(page, bounds)
+}
+
+export const expectBesidePanel = async (page: Page, bounds: [[number, number], [number, number]]) => {
   const corners = await page.evaluate((b) => b.map((c) => window.__map.project(c as [number, number])), bounds)
   const map = await page.locator('.map').boundingBox()
   const panel = await page.getByRole('region', { name: 'Ski areas' }).boundingBox()
