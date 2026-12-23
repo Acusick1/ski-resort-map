@@ -4,6 +4,8 @@ const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
 
 export const countryName = (code: string): string => regionNames.of(code) ?? code
 
+export const countryNames = (codes: string[]): string => codes.map(countryName).join(', ')
+
 export const LEVEL_LABELS: Record<Level, string> = {
   beginner: 'Beginner',
   intermediate: 'Intermediate',

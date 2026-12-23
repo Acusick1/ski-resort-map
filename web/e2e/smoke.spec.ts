@@ -157,7 +157,7 @@ test('hovering a row highlights its pin, and hovering a pin highlights its row',
   await expect(row(page, /^Arlberg West/)).toHaveClass(/hover/)
 })
 
-test('non-matching areas stay as grey dots that ignore hover and click', async ({ page }) => {
+test('non-matching areas stay as grey dots that never highlight or open', async ({ page }) => {
   await page.goto('/?good_for=expert')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)

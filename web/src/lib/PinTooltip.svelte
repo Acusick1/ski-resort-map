@@ -1,7 +1,7 @@
 <script lang="ts">
   // An area at a glance, beside its hovered pin.
   import DifficultyBar from './DifficultyBar.svelte'
-  import { countryName, km, verticalLabel } from './format'
+  import { countryNames, km, verticalLabel } from './format'
   import type { ScreenRect } from './results'
   import { placeTooltip, type Point } from './tooltip'
   import { UNNAMED, type AreaProperties } from './types'
@@ -23,7 +23,7 @@
   style:top="{place?.top ?? 0}px"
 >
   <span class="name">{area.name ?? UNNAMED}</span>
-  <span class="countries">{area.countries.map(countryName).join(', ')}</span>
+  <span class="countries">{countryNames(area.countries)}</span>
   <span class="stats">
     <span>{km(area.piste_km)}</span>
     <span>{verticalLabel(area.vertical_m)}</span>

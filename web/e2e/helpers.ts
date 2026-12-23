@@ -81,11 +81,22 @@ export const expandFilter = async (page: Page, label: string) => {
   await setExpanded(filterRow(page, label), true)
 }
 
-export const clickLngLat = async (page: Page, lngLat: [number, number]) => {
+// Where a map point is on the page.
+export const pagePoint = async (page: Page, lngLat: [number, number]) => {
   const point = await page.evaluate((c) => window.__map.project(c), lngLat)
   const box = await page.locator('.map').boundingBox()
   if (!box) throw new Error('map not visible')
-  await page.mouse.click(box.x + point.x, box.y + point.y)
+  return { x: box.x + point.x, y: box.y + point.y }
+}
+
+export const clickLngLat = async (page: Page, lngLat: [number, number]) => {
+  const { x, y } = await pagePoint(page, lngLat)
+  await page.mouse.click(x, y)
+}
+
+export const hoverLngLat = async (page: Page, lngLat: [number, number]) => {
+  const { x, y } = await pagePoint(page, lngLat)
+  await page.mouse.move(x, y)
 }
 
 export const outlineIds = (page: Page) =>
@@ -128,11 +139,4 @@ export const chamonixBounds = async (page: Page) => {
     [Math.min(...xs), Math.min(...ys)],
     [Math.max(...xs), Math.max(...ys)],
   ] as [[number, number], [number, number]]
-}
-
-export const hoverLngLat = async (page: Page, lngLat: [number, number]) => {
-  const point = await page.evaluate((c) => window.__map.project(c), lngLat)
-  const box = await page.locator('.map').boundingBox()
-  if (!box) throw new Error('map not visible')
-  await page.mouse.move(box.x + point.x, box.y + point.y)
 }

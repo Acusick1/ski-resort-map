@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { card, clickLngLat, hoverLngLat, jumpTo, row, settled, stubTiles, waitForMapIdle } from './helpers'
+import { card, clickLngLat, hoverLngLat, jumpTo, pagePoint, row, settled, stubTiles, waitForMapIdle } from './helpers'
 
 test.beforeEach(({ page }) => stubTiles(page))
 
@@ -10,8 +10,6 @@ const load = async (page: Page, url = '/') => {
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
 }
-
-const project = (page: Page, lngLat: [number, number]) => page.evaluate((c) => window.__map.project(c), lngLat)
 
 test.describe('with a mouse', () => {
   test.skip(({ isMobile }) => isMobile, 'Tooltips need a pointer that hovers.')
@@ -101,7 +99,7 @@ test.describe('with a mouse', () => {
   test('follows its pin through a drag, and goes when the map moves the pin away', async ({ page }) => {
     await load(page)
     await hoverLngLat(page, [10.3, 47.1])
-    const pin = await project(page, [10.3, 47.1])
+    const pin = await pagePoint(page, [10.3, 47.1])
     const before = (await tooltip(page).boundingBox())!
     await page.mouse.down()
     await page.mouse.move(pin.x + 60, pin.y + 40, { steps: 5 })
@@ -122,15 +120,38 @@ test.describe('with a mouse', () => {
   })
 })
 
+test.describe('with a mouse and another pointer', () => {
+  test.skip(({ isMobile }) => isMobile, 'Needs a mouse.')
+
+  test('a stylus shows no tooltip', async ({ page }) => {
+    await load(page)
+    const at = await pagePoint(page, [10.3, 47.1])
+    const cdp = await page.context().newCDPSession(page)
+    const pen = { ...at, pointerType: 'pen' } as const
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...pen })
+    // The pin highlights, so the pen did reach it.
+    await expect(row(page, /^Arlberg East/)).toHaveClass(/hover/)
+    await expect(tooltip(page)).toHaveCount(0)
+  })
+
+  test('touching the map takes away the mouse tooltip', async ({ page }) => {
+    await load(page)
+    await hoverLngLat(page, [10.3, 47.1])
+    await expect(tooltip(page)).toBeVisible()
+    await page.locator('.maplibregl-canvas').dispatchEvent('pointerdown', { pointerType: 'touch' })
+    await expect(tooltip(page)).toHaveCount(0)
+  })
+})
+
 test('a tap shows no tooltip', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Taps are for touch screens.')
   await load(page, '/?good_for=expert')
-  const at = await project(page, [10.3, 47.1])
+  const at = await pagePoint(page, [10.3, 47.1])
   await page.touchscreen.tap(at.x, at.y)
   await page.waitForTimeout(500)
   await expect(tooltip(page)).toHaveCount(0)
 
-  const west = await project(page, [10.2, 47.13])
+  const west = await pagePoint(page, [10.2, 47.13])
   await page.touchscreen.tap(west.x, west.y)
   await expect(card(page)).toBeVisible()
   await expect(tooltip(page)).toHaveCount(0)

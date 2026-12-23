@@ -106,16 +106,17 @@
   let pendingReveal: [number, number] | null = null
   // Where a reveal's pan under way ends.
   let revealing: [number, number] | null = null
-  // The area whose pin the mouse is over, matching or not, and the map's view for placing its tooltip.
+  // The area whose pin the mouse is over, matching or not.
   let pointedId = $state<string | null>(null)
-  let frameCount = $state(0)
+  // Goes up as the map moves or resizes, so the tooltip is placed again.
+  let viewVersion = $state(0)
   const pointed = $derived(
     pointedId === null || pointedId === selectedId
       ? undefined
       : areas?.features.find((f) => f.properties.id === pointedId),
   )
   const tooltip = $derived.by(() => {
-    void frameCount
+    void viewVersion
     if (!map || !pointed) return null
     const pin = map.project(pointed.geometry.coordinates as [number, number])
     return { area: pointed.properties, pin, visible: visibleRect() }
@@ -264,42 +265,45 @@
       }
       // Where the mouse rests on the map, to check again once the map has moved under it.
       let mouse: maplibregl.Point | null = null
-      let touching = false
+      // Whether the mouse, rather than a finger or a stylus, last acted on the map.
+      let byMouse = false
       // Pointer events come before the mouse events of the same tap, and unlike the map's own
       // mousemove they also come during a drag.
       const onPointer = (e: PointerEvent): void => {
-        touching = e.pointerType === 'touch'
-        mouse = null
-        if (touching) return
+        byMouse = e.pointerType === 'mouse'
+        if (!byMouse) {
+          mouse = pointedId = null
+          return
+        }
         const { left, top } = container.getBoundingClientRect()
         mouse = new maplibregl.Point(e.clientX - left, e.clientY - top)
       }
       instance.getCanvasContainer().addEventListener('pointerdown', onPointer)
       instance.getCanvasContainer().addEventListener('pointermove', onPointer)
-      const point = (at: maplibregl.Point | null): void => {
-        mouse = touching ? null : at
+      const pointAt = (at: maplibregl.Point | null): void => {
+        mouse = byMouse ? at : null
         const id = at && hitId(at)
         setHover(id)
-        // A tap also sends mouse events, but has nothing to leave the pin with.
-        pointedId = at && !touching ? (id ?? hitId(at, [CONTEXT])) : null
+        // A tap also sends mouse events, but nothing then leaves the pin.
+        pointedId = at && byMouse ? (id ?? hitId(at, [CONTEXT])) : null
       }
-      instance.on('mousemove', (e) => point(e.point))
-      instance.on('mouseout', () => point(null))
-      instance.on('move', () => frameCount++)
+      instance.on('mousemove', (e) => pointAt(e.point))
+      instance.on('mouseout', () => pointAt(null))
+      instance.on('move', () => viewVersion++)
       instance.on('click', (e) => onselect(hitId(e.point)))
       // A resize changes the view without a move.
       instance.on('moveend', () => {
         flyingFrame = null
         revealing = null
         emitView()
-        if (mouse) point(mouse)
-        const target = pendingReveal
+        if (mouse) pointAt(mouse)
+        const point = pendingReveal
         // After a tick, so the app sees the map at rest first.
-        if (target) {
+        if (point) {
           void tick().then(() => {
-            if (pendingReveal !== target) return
+            if (pendingReveal !== point) return
             pendingReveal = null
-            reveal(target)
+            reveal(point)
           })
         }
       })
@@ -315,7 +319,7 @@
       })
       instance.on('wheel', userMoved)
       instance.on('resize', () => {
-        frameCount++
+        viewVersion++
         emitView()
       })
 

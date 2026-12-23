@@ -2,7 +2,7 @@
   import { tick } from 'svelte'
   import AreaDetail from './AreaDetail.svelte'
   import DifficultyBar from './DifficultyBar.svelte'
-  import { count, countryName, km, verticalLabel } from './format'
+  import { count, countryNames, km, verticalLabel } from './format'
   import MatchCount from './MatchCount.svelte'
   import { ROW_LIMIT, SORTS, sortAreas, sortValueLabel, type SortKey } from './results'
   import { UNNAMED, type AreaFeature, type AreaProperties } from './types'
@@ -96,7 +96,6 @@
     row?.focus({ preventScroll: true })
     return row !== null
   }
-
 </script>
 
 <!-- MatchCount carries the heading's id, wherever it shows. -->
@@ -136,7 +135,7 @@
               onclick={() => onselect(p.id)}
             >
               <span class="name">{p.name ?? UNNAMED}</span>
-              <span class="country">{p.countries.map(countryName).join(', ')}</span>
+              <span class="country">{countryNames(p.countries)}</span>
               <span class="stats">
                 <span>{km(p.piste_km)}</span>
                 <span>{verticalLabel(p.vertical_m)}</span>
