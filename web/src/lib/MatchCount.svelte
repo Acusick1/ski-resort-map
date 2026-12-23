@@ -1,12 +1,20 @@
 <script lang="ts">
-  // The results count, which also names the results list. The sheet header shows it on a phone.
+  // The results count, or why there isn't one, which also names the results list. The sheet header
+  // shows it on a phone.
   import { count } from './format'
+  import type { ResultsStatus } from './results'
 
-  let { inView, matching }: { inView: number; matching: number } = $props()
+  let { status, inView, matching }: { status: ResultsStatus; inView: number; matching: number } = $props()
 </script>
 
 <h2 id="results-heading" aria-live="polite" aria-atomic="true" data-testid="match-count">
-  {count(inView)} in map view <span class="of">of {count(matching)} matching</span>
+  {#if status === 'loading'}
+    Loading ski areas…
+  {:else if status === 'failed'}
+    Ski areas unavailable
+  {:else}
+    {count(inView)} in map view <span class="of">of {count(matching)} matching</span>
+  {/if}
 </h2>
 
 <style>

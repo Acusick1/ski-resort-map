@@ -11,7 +11,7 @@
   import { createSearch } from './lib/search'
   import { DATA_URL } from './lib/data'
   import { countryOptions, matchingAreas } from './lib/filters'
-  import { labelTier, type Obscured, type Scope } from './lib/results'
+  import { labelTier, type Obscured, type ResultsStatus, type Scope } from './lib/results'
   import { loadOutlines, outlineBounds, type OutlineCollection } from './lib/outlines'
   import { snapHeights, type Snap } from './lib/sheet'
   import { closeArea, dropArea, openArea, readArea, readQuery, writeQuery } from './lib/url'
@@ -82,6 +82,8 @@
   )
   // An open area keeps its pin and label even when it stops matching.
   const labelIds = $derived(labelTier(labelled, sort, selectedId, filters.altitude))
+
+  const status = $derived<ResultsStatus>(areas && scope ? 'ready' : error ? 'failed' : 'loading')
 
   const countryCodes = $derived(countryOptions(areas?.features ?? []))
   const search = $derived(createSearch(areas?.features ?? []))
@@ -303,7 +305,9 @@
       try {
         const response = await fetch(DATA_URL)
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        areas = (await response.json()) as AreaCollection
+        const data = (await response.json()) as AreaCollection | null
+        if (!Array.isArray(data?.features)) throw new Error('not a set of areas')
+        areas = data
         filters.countries = filters.countries.filter((c) => countryCodes.includes(c))
         // A deep link frames its area over the link's map view; a stale id is dropped silently.
         const linked = readArea()
@@ -365,7 +369,7 @@
   >
     {#if phone.current}
       <SheetHeader bind:this={sheetHeader} {snap} {heights} bind:dragHeight onsnap={onHeaderSnap}>
-        {#if !selected}<MatchCount inView={inView.length} matching={matches.length} />{/if}
+        {#if !selected}<MatchCount {status} inView={inView.length} matching={matches.length} />{/if}
       </SheetHeader>
     {/if}
 
@@ -397,6 +401,7 @@
         >
           <ResultsList
             bind:this={results}
+            {status}
             {inView}
             matching={matches.length}
             showCount={!phone.current}
@@ -425,9 +430,7 @@
   </section>
 
   {#if error}
-    <div class="status error" role="alert">Could not load ski area data ({error}).</div>
-  {:else if !areas}
-    <div class="status" role="status">Loading ski areas…</div>
+    <div class="error" role="alert">Could not load ski area data ({error}).</div>
   {/if}
 
   <a class="download" href={DATA_URL} download="linked-areas.geojson">
@@ -485,7 +488,7 @@
     min-height: 0;
   }
 
-  .status {
+  .error {
     position: absolute;
     top: 16px;
     left: 50%;
@@ -493,11 +496,7 @@
     transform: translateX(-50%);
     padding: 8px 16px;
     border-radius: 8px;
-    background: #fff;
     box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
-  }
-
-  .status.error {
     background: #fde8e6;
     color: #8a1c10;
   }
@@ -543,7 +542,7 @@
       visibility: hidden;
     }
 
-    .status {
+    .error {
       z-index: 1;
     }
 

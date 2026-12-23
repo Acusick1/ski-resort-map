@@ -18,6 +18,7 @@ import {
   outlineIds,
   row,
   settled,
+  skiPanel,
   stubTiles,
   view,
   waitForMapIdle,
@@ -103,7 +104,7 @@ test('the list follows pan and zoom, and leaves out areas under the panel', asyn
   await expect(heading(page)).toHaveText('1 in map view of 4 matching')
 
   // Pan so Chamonix sits behind the panel: it is still drawn, but not in the list.
-  const panel = await page.getByRole('region', { name: 'Ski areas' }).boundingBox()
+  const panel = await skiPanel(page).boundingBox()
   if (!panel) throw new Error('panel not visible')
   await page.evaluate(
     ([px, py]) => {
