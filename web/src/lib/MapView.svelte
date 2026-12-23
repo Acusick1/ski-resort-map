@@ -99,6 +99,10 @@
   // The side of the invisible square that guards a pin of radius `GUARD / 2`.
   const GUARD = 20
 
+  // How close together two clicks or taps are one double click: as MapLibre has it for taps.
+  const DOUBLE_CLICK_MS = 500
+  const DOUBLE_CLICK_PX = 30
+
   const NAME_PLACES = {
     below: { anchor: 'top', offset: [0, 1] },
     above: { anchor: 'bottom', offset: [0, -1] },
@@ -384,7 +388,26 @@
     // An effect that moves the map can end an earlier move at once. Untracked, so what these read
     // doesn't run that effect again, which would move the map for ever.
     instance.on('move', () => untrack(() => viewVersion++))
-    instance.on('click', (e) => onselect(pinAt(e.point)))
+    // The first click of a double click on a pin can move the map, or raise the sheet, from under the
+    // second. So the second selects the first's pin again, wherever that is by now.
+    let lastPin: { id: string; point: maplibregl.Point; time: number } | null = null
+    instance.on('click', (e) => {
+      const { detail, timeStamp: time } = e.originalEvent
+      const repeats =
+        lastPin !== null &&
+        lastPin.point.dist(e.point) < DOUBLE_CLICK_PX &&
+        (detail > 1 || time - lastPin.time < DOUBLE_CLICK_MS)
+      const id = repeats ? lastPin!.id : pinAt(e.point)
+      lastPin = id === null ? null : { id, point: e.point, time }
+      // Off until the dblclick that may follow this click has passed. It also makes the map forget
+      // this tap, so another soon after isn't a double tap that zooms it. Preventing the dblclick
+      // instead would stop the flight the click started.
+      if (id !== null) {
+        instance.doubleClickZoom.disable()
+        setTimeout(() => instance.doubleClickZoom.enable())
+      }
+      onselect(id)
+    })
     const onRest = (): void => {
       flyingFrame = null
       revealing = null
@@ -472,16 +495,24 @@
     map?.jumpTo({ ...view, padding: padding() })
   }
 
+  const isAt = (m: maplibregl.Map, { center, zoom }: maplibregl.CameraOptions): boolean =>
+    m.project(center!).dist(m.project(m.getCenter())) < 1 && Math.abs(zoom! - m.getZoom()) < 0.01
+
   // Fits the outline, or without one centres the point, in the part the panel doesn't cover:
-  // `fitBounds` padding adds to the map's padding.
+  // `cameraForBounds` padding adds to the map's padding.
   export function frame(bounds: Bounds | null, center: [number, number], animate: boolean): void {
     pendingReveal = null
     const run = (): void => {
       if (!map) return
       const duration = animate ? undefined : 0
       map.setPadding(padding())
-      if (bounds) map.fitBounds(bounds, { padding: 40, maxZoom: 13, duration })
-      else map.flyTo({ center, zoom: Math.max(map.getZoom(), 10), duration })
+      const target = (bounds && map.cameraForBounds(bounds, { padding: 40, maxZoom: 13 })) ?? {
+        center,
+        zoom: Math.max(map.getZoom(), 10),
+      }
+      // MapLibre throws on a flight to the view the map already has.
+      if (!map.isMoving() && isAt(map, target)) return
+      map.flyTo({ center: target.center!, zoom: target.zoom!, duration })
       if (map.isMoving()) flyingFrame = run
     }
     run()

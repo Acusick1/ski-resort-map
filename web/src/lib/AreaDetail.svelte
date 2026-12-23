@@ -1,6 +1,5 @@
 <script lang="ts">
-  // An area's detail. On a phone it covers the sheet; on desktop it opens under the area's row in the
-  // results list, or above the list when the area has no row.
+  // An area's detail, under its row in the results list, or above the list when it has no row.
   import { kmAbove } from './filters'
   import { count, countryNames, DIFFICULTIES, km, LEVEL_LABELS } from './format'
   import { altitudeProfile } from './profile'
@@ -11,21 +10,23 @@
     altitude,
     place,
     onclose,
-    onzoom,
   }: {
     area: AreaProperties
     altitude: number
-    place: 'sheet' | 'row' | 'above'
+    place: 'row' | 'above'
     onclose: () => void
-    // Shows a button that zooms to the area.
-    onzoom?: () => void
   } = $props()
 
   // The row names the area itself, so there the detail has no heading.
   let heading = $state<HTMLHeadingElement>()
+  let root: HTMLElement
 
   export function focusHeading(): void {
     heading?.focus()
+  }
+
+  export function contains(el: Element): boolean {
+    return root.contains(el)
   }
 
   const metres = (value: number | null): string => (value === null ? 'Unknown' : `${count(value)} m`)
@@ -47,26 +48,13 @@
   )
 </script>
 
-{#snippet name()}
-  <h2 tabindex="-1" bind:this={heading}>{area.name ?? UNNAMED}</h2>
-{/snippet}
-
-<aside class={['detail', place]} aria-label="Area details">
-  {#if place !== 'row'}
+<aside class={['detail', place]} aria-label="Area details" bind:this={root}>
+  {#if place === 'above'}
     <div class="top">
-      {#if place === 'sheet'}
-        <button type="button" class="back" onclick={onclose}>← Back to results</button>
-      {:else}
-        {@render name()}
-      {/if}
+      <h2 tabindex="-1" aria-keyshortcuts="Z" bind:this={heading}>{area.name ?? UNNAMED}</h2>
       <button type="button" class="close" aria-label="Close" onclick={onclose}>×</button>
     </div>
-    {#if place === 'sheet'}{@render name()}{/if}
     <p class="countries">{countryNames(area.countries)}</p>
-  {/if}
-
-  {#if onzoom}
-    <button type="button" class="zoom" onclick={onzoom}>Zoom to area</button>
   {/if}
 
   {#if area.glacier || area.good_for.length > 0}
@@ -138,14 +126,6 @@
     background: #fff;
   }
 
-  .sheet {
-    position: absolute;
-    /* Up into the space the count leaves in the sheet's header. */
-    inset: -16px 0 0;
-    z-index: 3;
-    overflow-y: auto;
-  }
-
   .row {
     padding: 8px 8px 16px;
   }
@@ -171,16 +151,6 @@
     background: #fff;
   }
 
-  .back {
-    min-height: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: #1d5fd1;
-    font: inherit;
-    cursor: pointer;
-  }
-
   .close {
     width: 44px;
     height: 44px;
@@ -194,24 +164,6 @@
 
   .close:hover {
     background: #eef1f5;
-  }
-
-  .zoom {
-    width: 100%;
-    min-height: 36px;
-    margin-bottom: 8px;
-    border: 1px solid #1d5fd1;
-    border-radius: 8px;
-    background: #fff;
-    color: #1d5fd1;
-    font: inherit;
-    font-size: 0.85rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .zoom:hover {
-    background: #eef3fc;
   }
 
   h2 {

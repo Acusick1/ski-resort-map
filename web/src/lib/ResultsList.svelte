@@ -12,32 +12,30 @@
     inView,
     matching,
     showCount,
+    showSort,
     altitude,
     sort = $bindable(),
     hoverId,
-    inline,
     open,
     onhover,
     onselect,
     onclose,
-    onzoom,
   }: {
     status: ResultsStatus
     inView: AreaFeature[]
     matching: number
     // Off when the count shows elsewhere, as in the phone sheet's header.
     showCount: boolean
+    // Off while an area is open in the phone sheet, which needs the space.
+    showSort: boolean
     altitude: number
     sort: SortKey
     hoverId: string | null
-    // Whether areas open here in the list, rather than over it as in the phone sheet.
-    inline: boolean
     // The area open in the list.
     open: AreaProperties | null
     onhover: (id: string | null) => void
     onselect: (id: string) => void
     onclose: () => void
-    onzoom: () => void
   } = $props()
 
   let scroller: HTMLElement
@@ -51,11 +49,11 @@
   const rowOf = (id: string): HTMLElement | null =>
     scroller.querySelector<HTMLElement>(`[data-area-id="${CSS.escape(id)}"]`)
 
-  // How far an element sits below the top of the visible list.
-  const offset = (el: Element): number => el.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+  const top = (el: Element): number => el.getBoundingClientRect().top
 
   // An area that opens, or gains a row while open, goes to the top of the list. Otherwise the open
-  // area stays where it was as rows come and go above it, and so does its row when it closes.
+  // area stays where it was on screen as rows come and go above it, and so does its row when it
+  // closes, unless the phone's controls come back there.
   let shown: { id: string; listed: boolean } | null = null
   $effect.pre(() => {
     void rows
@@ -70,12 +68,14 @@
       return next && row ? row.closest('li') : row
     }
     const before = last?.id === kept.id && last.listed ? measured() : null
-    const from = before && offset(before)
+    const from = before && top(before)
 
     void tick().then(() => {
       if (shown !== next) return
       const el = measured()
-      if (el) scroller.scrollTop += offset(el) - (from ?? 0)
+      const listTop = top(scroller)
+      const to = from === null ? listTop : next ? from : Math.max(from, listTop)
+      if (el) scroller.scrollTop += top(el) - to
       // On opening, or when the focus went with a detail that moved between the list and above it.
       if (next && (last?.id !== next.id || document.activeElement === document.body)) focusOpen()
     })
@@ -93,8 +93,15 @@
   // For an open area picked again: back to the top of the list, with the focus.
   export function showOpen(): void {
     const item = openId === null ? null : rowOf(openId)?.closest('li')
-    if (item) scroller.scrollTop += offset(item)
+    if (item) scroller.scrollTop += top(item) - top(scroller)
     focusOpen()
+  }
+
+  // Whether the focus is in the open area's row or detail.
+  export function openHasFocus(): boolean {
+    const focused = document.activeElement
+    if (openId === null || focused === null) return false
+    return rowOf(openId) === focused || (detail?.contains(focused) ?? false)
   }
 
   // Focuses the area's row, if it has one.
@@ -107,20 +114,24 @@
 
 <!-- MatchCount carries the heading's id, wherever it shows. -->
 <section class="results" aria-labelledby="results-heading">
-  <div class="head">
-    {#if showCount}<MatchCount {status} inView={inView.length} {matching} />{/if}
-    <label>
-      Sort
-      <select bind:value={sort}>
-        {#each SORTS as s (s.key)}
-          <option value={s.key}>{s.label}</option>
-        {/each}
-      </select>
-    </label>
-  </div>
+  {#if showCount || showSort}
+    <div class="head">
+      {#if showCount}<MatchCount {status} inView={inView.length} {matching} />{/if}
+      {#if showSort}
+        <label>
+          Sort
+          <select bind:value={sort}>
+            {#each SORTS as s (s.key)}
+              <option value={s.key}>{s.label}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
+    </div>
+  {/if}
 
   {#if open && !listed}
-    <AreaDetail bind:this={detail} area={open} {altitude} place="above" {onclose} {onzoom} />
+    <AreaDetail bind:this={detail} area={open} {altitude} place="above" {onclose} />
   {/if}
 
   <div class="scroll" bind:this={scroller}>
@@ -133,7 +144,8 @@
             <button
               type="button"
               class={['row', { hover: hoverId === p.id, open: openId === p.id }]}
-              aria-expanded={inline ? openId === p.id : undefined}
+              aria-expanded={openId === p.id}
+              aria-keyshortcuts={openId === p.id ? 'Z' : undefined}
               data-area-id={p.id}
               onmouseenter={() => onhover(p.id)}
               onmouseleave={() => onhover(null)}
@@ -152,7 +164,7 @@
               <DifficultyBar area={p} />
             </button>
             {#if open && openId === p.id}
-              <AreaDetail area={open} {altitude} place="row" {onclose} {onzoom} />
+              <AreaDetail bind:this={detail} area={open} {altitude} place="row" {onclose} />
             {/if}
           </li>
         {/each}

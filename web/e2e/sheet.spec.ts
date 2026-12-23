@@ -1,15 +1,19 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   card,
+  chamonixBounds,
+  clickLngLat,
   credits,
   DATA,
   expandFilter,
+  expectFramedBesidePanel,
   filterRow,
   filtersHeading,
   filtersSection,
   heading,
   holdData,
   jumpTo,
+  pagePoint,
   row,
   settled,
   skiPanel,
@@ -22,6 +26,7 @@ test.skip(({ isMobile }) => !isMobile, 'The bottom sheet is the phone layout.')
 test.use({ viewport: { width: 375, height: 812 } })
 test.beforeEach(({ page }) => stubTiles(page))
 
+const CHAMONIX: [number, number] = [6.87, 45.92]
 const HEIGHTS = { peek: 144, half: 406, full: 747 }
 
 const grabber = (page: Page) => page.getByRole('button', { name: /^Panel height/ })
@@ -138,10 +143,8 @@ test('open filters show only at full, and come back with their row expanded', as
   const list = page.getByRole('region', { name: /in map view/ })
   await expect.poll(async () => (await list.boundingBox())!.height).toBeGreaterThanOrEqual(200)
 
-  // Opening an area goes to half, which has no room for the rows.
-  await row(page, /^Arlberg East/).tap()
-  await expect(card(page)).toBeVisible()
-  await card(page).getByRole('button', { name: 'Close' }).tap()
+  // Half has no room for the rows.
+  await dragFrom(page, 100, (await skiPanel(page).boundingBox())!.y + 30, 360)
   await expect(grabber(page)).toHaveAccessibleName('Panel height: half')
   await expect(filtersHeading(page)).toHaveAttribute('aria-expanded', 'false')
   await expect(filtersHeading(page)).toHaveText(/None set/)
@@ -167,6 +170,7 @@ test('tabbing into the list at peek raises the sheet to half', async ({ page }) 
 
 test('search expands to full, and picking a result goes to half', async ({ page }) => {
   await load(page)
+  await jumpTo(page, [10.25, 47.1], 9)
   await searchBox(page).tap()
   await expectSnap(page, 'full')
   // Leaving full by the header drops the keyboard, so tapping the box expands again.
@@ -178,13 +182,15 @@ test('search expands to full, and picking a result goes to half', async ({ page 
 
   await searchBox(page).fill('argentiere')
   await page.keyboard.press('Enter')
-  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeVisible()
+  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
   await expectSnap(page, 'half')
 
   // Closing doesn't refocus the search box, which would expand the sheet again.
   await card(page).getByRole('button', { name: 'Close' }).tap()
   await expect(card(page)).toBeHidden()
-  await expect(grabber(page)).toBeFocused()
+  // The map panned to it, so now it has a row.
+  await expect(row(page, /^Chamonix Valley/)).toBeFocused()
+  await expect(searchBox(page)).toBeVisible()
   await expectSnap(page, 'half')
 })
 
@@ -229,7 +235,8 @@ test('moving the sheet while the map flies to an area still frames it', async ({
   await jumpTo(page, [20, 60], 6)
   await searchBox(page).fill('argentiere')
   await page.keyboard.press('Enter')
-  await expect(card(page)).toBeVisible()
+  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
+  await page.keyboard.press('z')
   await page.waitForFunction(() => window.__map.isMoving())
   await grabber(page).focus()
   await page.keyboard.press('Enter')
@@ -262,37 +269,113 @@ test('a link to an area brings a sheet raised during the load back to half', asy
   await searchBox(page).tap()
   await expectSnap(page, 'full')
   release()
-  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
+  await expect(row(page, /^Chamonix Valley/)).toBeFocused()
   await expectSnap(page, 'half')
 })
 
-test('an open area gets the whole sheet at half; × and Back close it', async ({ page }) => {
-  await load(page, '/?good_for=expert')
+test('an open area hides the search, filters and sort, which come back as they were', async ({ page }) => {
+  await load(page, '/?good_for=expert&sort=name')
   await jumpTo(page, [6.87, 45.92], 8)
-  const controls = [
-    heading(page),
-    searchBox(page),
-    filtersSection(page),
-  ]
+  const controls = [searchBox(page), filtersSection(page), page.getByLabel('Sort')]
+  const chamonix = row(page, /^Chamonix Valley/)
   const close = {
-    x: () => card(page).getByRole('button', { name: 'Close' }).tap(),
+    row: () => chamonix.tap(),
+    escape: () => page.keyboard.press('Escape'),
     back: () => page.goBack(),
   }
-  for (const how of ['x', 'back'] as const) {
-    await grabber(page).focus()
-    while ((await grabber(page).getAttribute('aria-label')) !== 'Panel height: full') {
-      await page.keyboard.press('Enter')
-    }
-    await row(page, /^Chamonix Valley/).tap()
-    await expectSnap(page, 'half')
+  for (const how of ['row', 'escape', 'back'] as const) {
+    await chamonix.tap()
     await expect(card(page)).toBeVisible()
-    await expect(card(page).getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 })
     for (const control of controls) await expect(control).toBeHidden()
+    await expect(heading(page)).toHaveText('1 in map view of 2 matching')
+    await expect(grabber(page)).toBeVisible()
+    await expectSnap(page, 'half')
 
     await close[how]()
     await expect(card(page)).toBeHidden()
     for (const control of controls) await expect(control).toBeVisible()
+    await expect(filtersHeading(page)).toHaveText(/Expert/)
+    await expect(page.getByLabel('Sort')).toHaveValue('name')
   }
+})
+
+test('a row opened at full stays there, and the filters come back open', async ({ page }) => {
+  await load(page)
+  await jumpTo(page, [10.25, 47.1], 9)
+  await expandFilter(page, 'Size')
+  await expectSnap(page, 'full')
+  await row(page, /^Arlberg East/).tap()
+  await expect(card(page)).toBeVisible()
+  await expectSnap(page, 'full')
+  await expect(filtersSection(page)).toBeHidden()
+  await row(page, /^Arlberg East/).tap()
+  await expect(card(page)).toBeHidden()
+  await expectSnap(page, 'full')
+  await expect(filterRow(page, 'Size')).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('closing keeps the row where it was on screen, or at the top of the list', async ({ page }) => {
+  await load(page)
+  await jumpTo(page, [5.6, 45], 4)
+  // Too few rows to scroll, so the detail makes the room.
+  const chamonix = row(page, /^Chamonix Valley/)
+  await chamonix.tap()
+  await page.locator('.results .scroll').evaluate((el) => (el.scrollTop = 0))
+  const top = async () => (await chamonix.boundingBox())!.y
+  const before = await top()
+  await chamonix.tap()
+  await expect(searchBox(page)).toBeVisible()
+  const listTop = (await page.locator('.results .scroll').boundingBox())!.y
+  expect(await top()).toBeGreaterThanOrEqual(listTop)
+  expect(Math.abs((await top()) - Math.max(before, listTop))).toBeLessThan(40)
+})
+
+test('a pin opened at peek raises the sheet to half and stays in sight', async ({ page }) => {
+  await load(page)
+  await dragTo(page, HEIGHTS.peek)
+  await expectSnap(page, 'peek')
+  await settled(page)
+  await jumpTo(page, CHAMONIX, 8)
+  // Near the top, where raising the sheet would push it off the map.
+  await page.evaluate((c) => {
+    const map = window.__map
+    map.panBy([0, map.project(c).y - 60], { animate: false })
+  }, CHAMONIX)
+  await clickLngLat(page, CHAMONIX)
+  await expect(card(page)).toBeVisible()
+  await expectSnap(page, 'half')
+  const y = () => page.evaluate((c) => (window.__map.isMoving() ? -1 : window.__map.project(c).y), CHAMONIX)
+  await expect.poll(y).toBeGreaterThan(0)
+  expect(await y()).toBeLessThan(812 - HEIGHTS.half)
+  expect((await view(page)).zoom).toBeCloseTo(8, 5)
+})
+
+test('a double tap on a pin at peek zooms to it, though the first tap moves the map', async ({ page }) => {
+  await load(page)
+  await dragTo(page, HEIGHTS.peek)
+  await expectSnap(page, 'peek')
+  await settled(page)
+  await jumpTo(page, [5.6, 45], 4)
+  const pin = await pagePoint(page, CHAMONIX)
+  await page.touchscreen.tap(pin.x, pin.y)
+  await page.waitForTimeout(250)
+  await page.touchscreen.tap(pin.x, pin.y)
+  await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
+  await expectSnap(page, 'half')
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
+  await expectFramedBesidePanel(page, await chamonixBounds(page))
+})
+
+test('Z at full lowers the sheet to half, framing the area above it', async ({ page }) => {
+  await load(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await grabber(page).tap()
+  await expectSnap(page, 'full')
+  await row(page, /^Chamonix Valley/).tap()
+  await page.keyboard.press('z')
+  await expectSnap(page, 'half')
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
+  await expectFramedBesidePanel(page, await chamonixBounds(page))
 })
 
 test('the in-view count leaves out what the sheet covers at peek and half', async ({ page }) => {
@@ -341,10 +424,13 @@ test('closing an area at full lists the restored view', async ({ page }) => {
   await load(page)
   await jumpTo(page, [10.25, 47.1], 9)
   await row(page, /^Arlberg East/).tap()
+  await page.keyboard.press('z')
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(9.5)
   await settled(page)
   await grabber(page).tap()
   await expectSnap(page, 'full')
-  await card(page).getByRole('button', { name: 'Close' }).tap()
+  await jumpTo(page, CHAMONIX, 9)
+  await row(page, /^Arlberg East/).tap()
   await expect(heading(page)).toHaveText('2 in map view of 4 matching')
 })
 

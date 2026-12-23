@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import AreaDetail from './lib/AreaDetail.svelte'
   import MapView, { type View } from './lib/MapView.svelte'
   import FiltersSection from './lib/FiltersSection.svelte'
   import MatchCount from './lib/MatchCount.svelte'
@@ -32,11 +31,10 @@
   let mainHeight = $state(window.innerHeight)
   let panel: HTMLElement
   let list: HTMLElement
-  let detail = $state<AreaDetail>()
   let results: ResultsList
   let outlines = $state.raw<OutlineCollection | null>(null)
-  // To restore on close: the map view from before the area opened on a phone, or from before Zoom to
-  // area on desktop, and the control focused before it opened.
+  // To restore on close: the map view from before zooming to the area, and the control focused
+  // before it opened.
   let returnView: View | null = null
   let opener: Element | null = null
 
@@ -69,10 +67,10 @@
   const liveIds = $derived(
     scope && areas ? new Set(scope(areas.features).map((f) => f.properties.id)) : null,
   )
-  // While the sheet is full, the scope it went full with. On desktop, while an area is open, the
-  // scope it opened with, until the user moves the map or presses Zoom to area.
+  // While an area is open, the scope it opened with, until the user moves the map or zooms to the
+  // area. While the phone sheet is full, the scope it went full with.
   let heldIds = $state.raw<Set<string> | null>(null)
-  // On desktop, whether to hold the scope once the map comes to rest.
+  // Whether to hold the open area's scope once the map comes to rest.
   let holdAtRest = false
   const inViewIds = $derived(heldIds ?? liveIds)
   const inView = $derived(matches.filter((f) => inViewIds?.has(f.properties.id)))
@@ -131,18 +129,9 @@
     )
   }
 
-  // Over the phone sheet, with the map framing the area.
-  const showInSheet = async (id: string, animate: boolean): Promise<void> => {
-    selectedId = id
-    moveSheet('half')
-    void frame(id, animate)
-    await tick()
-    detail?.focusHeading()
-  }
-
-  // In the desktop list, which takes the focus. The list and the map stay put: an area opened from
-  // the held list keeps that list, even after the map has panned elsewhere.
-  const showInList = (id: string): void => {
+  // In the list, which takes the focus. The list and the map stay put: an area opened from the held
+  // list keeps that list, even after the map has panned elsewhere.
+  const show = async (id: string): Promise<void> => {
     if (id === selectedId) results.showOpen()
     if (!heldIds?.has(id)) {
       // A row clicked mid-move stays; otherwise the list to hold is the one the map settles on.
@@ -151,24 +140,37 @@
     }
     selectedId = id
     void requestOutlines()
+    // After a tick, so a sheet that is moving has started to move the map too.
+    await tick()
     const point = feature(id)
-    if (point) mapView.reveal(point.geometry.coordinates as [number, number])
-  }
-
-  const show = (id: string): void => {
-    if (!phone.current) return showInList(id)
-    if (selectedId === null) returnView = mapView.getView()
-    void showInSheet(id, true)
+    if (selectedId === id && point) mapView.reveal(point.geometry.coordinates as [number, number])
   }
 
   // Opening from a row, pin or search result. The first open remembers the focus to return to.
   const open = (id: string): void => {
     if (selectedId === null) opener = document.activeElement
     openArea(id)
-    show(id)
+    void show(id)
   }
 
-  // The desktop list follows the map.
+  const onPin = (id: string | null): void => {
+    if (id === null) {
+      if (selected) close()
+    } else if (id === selectedId) {
+      results.showOpen()
+      void zoomToOpen()
+    } else {
+      if (snap === 'peek') moveSheet('half')
+      open(id)
+    }
+  }
+
+  const onResult = (id: string): void => {
+    moveSheet('half')
+    open(id)
+  }
+
+  // The list follows the map.
   const releaseList = (): void => {
     holdAtRest = false
     heldIds = null
@@ -180,14 +182,14 @@
     await requestOutlines()
     if (id === null || selectedId !== id) return
     returnView ??= mapView.getView()
+    if (snap === 'full') moveSheet('half')
     releaseList()
     void frame(id, true)
   }
 
-  // On desktop, closing then leaves the map where the user put it.
+  // Closing then leaves the map where the user put it.
   const onUserMove = (): void => {
-    if (phone.current) return
-    releaseList()
+    if (selectedId !== null) releaseList()
     returnView = null
   }
 
@@ -196,19 +198,15 @@
     selectedId = null
     if (restoreView && returnView) mapView.setView(returnView)
     returnView = null
-    if (!phone.current) releaseList()
-    // Closed at full: the list goes with the restored view, not the open area's.
-    else if (heldIds) heldIds = liveIds
+    releaseList()
     // Back lands on the entry from before the open, which may predate filter changes made since.
     writeQuery({ filters, sort })
     const target = opener
     opener = null
     await tick()
-    if (!phone.current) {
-      // Only when the focus went with the detail.
-      if (document.activeElement !== document.body) return
-      if (closed !== null && results.focusRow(closed)) return
-    }
+    // Only when the focus went with the detail.
+    if (document.activeElement !== document.body) return
+    if (closed !== null && results.focusRow(closed)) return
     // Refocusing the search box on a phone would expand the sheet and raise the keyboard.
     if (phone.current && target instanceof HTMLInputElement) sheetHeader?.focusGrabber()
     else if (target instanceof HTMLElement && target.isConnected) target.focus()
@@ -217,12 +215,12 @@
   // Until the Back that closes an area arrives, closing again would go back a second time.
   let goingBack = false
 
-  // Back, Escape, × and the open row or ← Back to results all close; an area this page opened closes
-  // through history.
+  // Back, Escape, ×, the open row and the map all close; an area this page opened closes through
+  // history.
   const close = (): void => {
     if (goingBack) return
     if (closeArea() === 'back') goingBack = true
-    else void finishClose(!phone.current)
+    else void finishClose(true)
   }
 
   const onPopState = (): void => {
@@ -232,15 +230,15 @@
     const id = readArea()
     if (id === selectedId) return
     applyArea(id)
-    // Opening and closing decide the desktop map's view, not the history entry.
-    if (!phone.current) mapView.keepView()
+    // Opening and closing decide the map's view, not the history entry.
+    mapView.keepView()
   }
 
   const applyArea = (id: string | null): void => {
     if (id !== null && feature(id)) {
       // Forward to an open area. Its entry may predate filter changes made since.
       writeQuery({ filters, sort })
-      show(id)
+      void show(id)
       return
     }
     if (id === null) {
@@ -253,6 +251,10 @@
     else writeQuery({ filters, sort })
   }
 
+  // For the keyboard, which can't reach a pin. Without modifiers, so it leaves Undo alone.
+  const isZoomKey = (e: KeyboardEvent): boolean =>
+    e.key.toLowerCase() === 'z' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+
   const toggleFilters = (): void => {
     filtersOpen = !filtersShown
     moveSheet(filtersOpen ? 'full' : 'half')
@@ -264,7 +266,7 @@
 
   $effect(() => writeQuery({ filters, sort }))
 
-  const holdDesktopList = (ids: Set<string> | null): void => {
+  const holdOpenList = (ids: Set<string> | null): void => {
     if (!holdAtRest || !ids || mapView.isMoving()) return
     holdAtRest = false
     heldIds = ids
@@ -273,9 +275,10 @@
   // Holds the scope when the sheet goes full. While the data loads or the map is still moving, it
   // waits for the view that results: a move's end updates `scope`, which re-runs this.
   $effect(() => {
-    if (!phone.current) return holdDesktopList(liveIds)
-    if (snap !== 'full') heldIds = null
-    else if (liveIds && !mapView.isMoving()) heldIds ??= liveIds
+    if (phone.current && snap === 'full') {
+      if (liveIds && !mapView.isMoving()) heldIds ??= liveIds
+    } else if (selectedId === null) heldIds = null
+    else holdOpenList(liveIds)
   })
 
   // Changing layout starts the filters as that layout does, with the list following the map. Leaving
@@ -283,8 +286,8 @@
   $effect(() => {
     filtersOpen = !phone.current
     releaseList()
-    if (phone.current) return
     returnView = null
+    if (phone.current) return
     snap = restingSnap = 'half'
     dragHeight = null
   })
@@ -307,9 +310,9 @@
         const linked = readArea()
         if (linked !== null) {
           if (!feature(linked)) dropArea()
-          else if (phone.current) void showInSheet(linked, false)
           else {
             selectedId = linked
+            moveSheet('half')
             void frame(linked, false)
           }
         }
@@ -325,6 +328,7 @@
 <svelte:window
   onkeydown={(e) => {
     if (e.key === 'Escape' && selected) close()
+    else if (isZoomKey(e) && results.openHasFocus()) void zoomToOpen()
   }}
   onpopstate={onPopState}
 />
@@ -344,10 +348,7 @@
     {selectedId}
     {hoverId}
     {obscured}
-    onselect={(id) => {
-      if (id !== null) open(id)
-      else if (selected) close()
-    }}
+    onselect={onPin}
     onhover={onHover}
     onview={(s) => (scope = s)}
     onusermove={onUserMove}
@@ -363,16 +364,16 @@
   >
     {#if phone.current}
       <SheetHeader bind:this={sheetHeader} {snap} {heights} bind:dragHeight onsnap={onHeaderSnap}>
-        {#if !selected}<MatchCount {status} inView={inView.length} matching={matches.length} />{/if}
+        <MatchCount {status} inView={inView.length} matching={matches.length} />
       </SheetHeader>
     {/if}
 
     <div class="content">
-      <!-- On a phone an open area hides these but keeps their space, so the list keeps its scroll. -->
-      <div class={['controls', { covered: selected }]}>
+      <!-- On a phone an open area has their space. -->
+      <div class={['controls', { hidden: phone.current && selected }]}>
         <SearchBox
           {search}
-          onselect={(result) => open(result.areaId)}
+          onselect={(result) => onResult(result.areaId)}
           onengage={() => moveSheet('full')}
           showResults={!phone.current || snap === 'full'}
         />
@@ -385,12 +386,10 @@
         />
       </div>
 
-      <!-- On a phone the card covers the list, which stays mounted so it keeps its scroll position. -->
       <div class="body">
         <div
           class="list"
           bind:this={list}
-          inert={phone.current && selected !== null}
           onfocusin={(e) => raiseForFocus(e.target as Element)}
         >
           <ResultsList
@@ -399,26 +398,16 @@
             {inView}
             matching={matches.length}
             showCount={!phone.current}
+            showSort={!phone.current || !selected}
             altitude={filters.altitude}
             bind:sort
             {hoverId}
-            inline={!phone.current}
-            open={phone.current ? null : selected}
+            open={selected}
             onhover={onHover}
             onselect={(id) => (id === selectedId ? close() : open(id))}
             onclose={close}
-            onzoom={zoomToOpen}
           />
         </div>
-        {#if selected && phone.current}
-          <AreaDetail
-            bind:this={detail}
-            area={selected}
-            altitude={filters.altitude}
-            place="sheet"
-            onclose={close}
-          />
-        {/if}
       </div>
     </div>
   </section>
@@ -512,8 +501,8 @@
       transition: height 0.2s ease;
     }
 
-    .controls.covered {
-      visibility: hidden;
+    .controls.hidden {
+      display: none;
     }
 
     .error {
