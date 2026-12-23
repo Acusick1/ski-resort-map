@@ -6,7 +6,7 @@
   import { placeTooltip, type Point } from './tooltip'
   import { UNNAMED, type AreaProperties } from './types'
 
-  let { area, pin, visible }: { area: AreaProperties; pin: Point; visible: ScreenRect } = $props()
+  let { area, pin, visible }: { area: AreaProperties; pin: Point & { radius: number }; visible: ScreenRect } = $props()
 
   let width = $state(0)
   let height = $state(0)

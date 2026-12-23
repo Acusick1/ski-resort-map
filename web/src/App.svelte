@@ -11,7 +11,7 @@
   import { createSearch } from './lib/search'
   import { DATA_URL } from './lib/data'
   import { countryOptions, matchingAreas } from './lib/filters'
-  import { labelTier, type Obscured, type ResultsStatus, type Scope } from './lib/results'
+  import { type Obscured, type ResultsStatus, type Scope } from './lib/results'
   import { loadOutlines, outlineBounds, type OutlineCollection } from './lib/outlines'
   import { snapHeights, type Snap } from './lib/sheet'
   import { closeArea, dropArea, openArea, readArea, readQuery, writeQuery } from './lib/url'
@@ -76,12 +76,6 @@
   let holdAtRest = false
   const inViewIds = $derived(heldIds ?? liveIds)
   const inView = $derived(matches.filter((f) => inViewIds?.has(f.properties.id)))
-  // Labels follow the desktop map even while the list is held, as the map may have panned to a pin.
-  const labelled = $derived(
-    phone.current ? inView : matches.filter((f) => liveIds?.has(f.properties.id)),
-  )
-  // An open area keeps its pin and label even when it stops matching.
-  const labelIds = $derived(labelTier(labelled, sort, selectedId, filters.altitude))
 
   const status = $derived<ResultsStatus>(areas && scope ? 'ready' : error ? 'failed' : 'loading')
 
@@ -347,7 +341,6 @@
     {areas}
     {outlines}
     {matchIds}
-    {labelIds}
     {selectedId}
     {hoverId}
     {obscured}

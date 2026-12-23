@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ACTIVE, CONTEXT, DOTS, PINS } from '../src/lib/layers'
+import { ACTIVE, CONTEXT, PINS } from '../src/lib/layers'
 import {
   card,
   chamonixBounds,
@@ -165,7 +165,7 @@ test('non-matching areas stay as grey dots that never highlight or open', async 
   await jumpTo(page, [10.25, 47.1], 9)
   await expect(heading(page)).toHaveText('1 in map view of 2 matching')
   await expect.poll(() => rendered(page, [CONTEXT])).toBe(1)
-  await expect.poll(() => rendered(page, [PINS, DOTS])).toBe(1)
+  await expect.poll(() => rendered(page, [PINS])).toBe(1)
 
   await hoverLngLat(page, [10.3, 47.1])
   await page.mouse.down()

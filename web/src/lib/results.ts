@@ -17,9 +17,6 @@ export const SORTS: { key: SortKey; label: string }[] = [
 export const parseSort = (raw: string | null): SortKey =>
   SORTS.find((s) => s.key === raw)?.key ?? DEFAULT_SORT
 
-// Areas that get a name label and a full-size pin.
-export const LABEL_LIMIT = 20
-
 // The list shows at most this many rows.
 export const ROW_LIMIT = 100
 
@@ -80,20 +77,6 @@ export const sortAreas = (
   altitude: number = DEFAULT_ALTITUDE,
 ): AreaFeature[] =>
   [...features].sort(sort === 'name' ? byName : byNumber(numeric(sort, altitude)))
-
-// Labels follow a numeric sort; sorting by name would label only names starting with A.
-export const labelTier = (
-  inView: AreaFeature[],
-  sort: SortKey,
-  selectedId: string | null,
-  altitude: number = DEFAULT_ALTITUDE,
-): Set<string> => {
-  const rank = sort === 'name' ? 'piste_km' : sort
-  const top = sortAreas(inView, rank, altitude).slice(0, LABEL_LIMIT)
-  const tier = new Set(top.map((f) => f.properties.id))
-  if (selectedId !== null) tier.add(selectedId)
-  return tier
-}
 
 // The value a row shows for the sort, when the row doesn't already show it.
 export const sortValueLabel = (

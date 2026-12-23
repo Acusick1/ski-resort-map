@@ -11,26 +11,34 @@
   import {
     ACTIVE,
     CONTEXT,
-    DOTS,
-    INTERACTIVE,
     LABEL_SOURCE,
     OUTLINE_FILL,
     OUTLINE_LINE,
     OUTLINE_SOURCE,
+    PIN_GUARDS,
     PIN_LABELS,
     PINS,
     SOURCE,
   } from './layers'
   import type { Bounds, OutlineCollection } from './outlines'
+  import {
+    layoutPins,
+    NAME_LINE_HEIGHT,
+    NAME_SIZE,
+    PIN_SCALE,
+    pickPin,
+    pinRadius,
+    SMALL_PIN,
+    type PinArea,
+  } from './pins'
   import PinTooltip from './PinTooltip.svelte'
   import { scopeToView, type Obscured, type Scope, type ScreenRect } from './results'
-  import { UNNAMED, type AreaCollection } from './types'
+  import { UNNAMED, type AreaCollection, type AreaFeature } from './types'
 
   let {
     areas,
     outlines,
     matchIds,
-    labelIds,
     selectedId,
     hoverId,
     obscured,
@@ -42,7 +50,6 @@
     areas: AreaCollection | null
     outlines: OutlineCollection | null
     matchIds: Set<string>
-    labelIds: Set<string>
     selectedId: string | null
     hoverId: string | null
     obscured: Obscured
@@ -77,17 +84,41 @@
     high,
   ]
 
-  const pinRadius = (extra: number): maplibregl.ExpressionSpecification => [
-    'interpolate',
-    ['linear'],
-    ['get', 'piste_km'],
-    10,
-    6 + extra,
-    100,
-    10 + extra,
-    500,
-    17 + extra,
-  ]
+  // `pinRadius` for the map to work out as it zooms, over `per`.
+  const pinRadiusByZoom = (per = 1): maplibregl.ExpressionSpecification => {
+    const [first, ...rest] = PIN_SCALE.map(
+      ([zoom, factor]) =>
+        [zoom, ['*', ['sqrt', ['get', 'piste_km']], factor / per]] as [number, maplibregl.ExpressionSpecification],
+    )
+    return ['interpolate', ['linear'], ['zoom'], ...first!, ...rest.flat()]
+  }
+
+  // How far from a pin a click or hover still counts, as the smallest are a few pixels wide.
+  const MOUSE_REACH = 6
+  const TOUCH_REACH = 14
+
+  // The side of the invisible square that guards a pin of radius `GUARD / 2`.
+  const GUARD = 20
+
+  const NAME_PLACES = {
+    below: { anchor: 'top', offset: [0, 1] },
+    above: { anchor: 'bottom', offset: [0, -1] },
+    right: { anchor: 'left', offset: [1, 0] },
+    left: { anchor: 'right', offset: [-1, 0] },
+  }
+
+  const pen = document.createElement('canvas').getContext('2d')
+  // Close to the map's own font, which the page can't measure. The fallbacks are wider.
+  if (pen) pen.font = `bold ${NAME_SIZE}px "Noto Sans", "Open Sans", Verdana, sans-serif`
+  const measure = (text: string): number => pen?.measureText(text).width ?? text.length * NAME_SIZE * 0.6
+
+  const lngLat = (f: AreaFeature): [number, number] => f.geometry.coordinates as [number, number]
+  const pinArea = (f: AreaFeature): PinArea => ({
+    id: f.properties.id,
+    name: f.properties.name ?? UNNAMED,
+    piste_km: f.properties.piste_km,
+    lngLat: lngLat(f),
+  })
 
   const padding = (): maplibregl.PaddingOptions => ({
     left: obscured.left,
@@ -111,16 +142,39 @@
   let pointedId = $state<string | null>(null)
   // Goes up as the map moves or resizes, so the tooltip is placed again.
   let viewVersion = $state(0)
+  // Goes up once the map has come to rest or resized, so the pins are laid out again.
+  let restVersion = $state(0)
+  const featureById = $derived(new Map(areas?.features.map((f) => [f.properties.id, f])))
+  const matching = $derived(
+    areas?.features.filter((f) => matchIds.has(f.properties.id)).map(pinArea) ?? [],
+  )
+  const layout = $derived.by(() => {
+    void restVersion
+    if (!map) return null
+    const m = map
+    const open = selectedId === null ? undefined : featureById.get(selectedId)
+    return layoutPins(matching, {
+      zoom: m.getZoom(),
+      open: open ? pinArea(open) : null,
+      project: (at) => m.project(at),
+      visible: visibleRect(),
+      measure,
+    })
+  })
   const pointed = $derived(
     pointedId === null || pointedId === selectedId
       ? undefined
-      : areas?.features.find((f) => f.properties.id === pointedId),
+      : featureById.get(pointedId),
   )
   const tooltip = $derived.by(() => {
     void viewVersion
     if (!map || !pointed) return null
-    const pin = map.project(pointed.geometry.coordinates as [number, number])
-    return { area: pointed.properties, pin, visible: visibleRect() }
+    const { x, y } = map.project(lngLat(pointed))
+    // A grey dot is no larger than the smallest pins.
+    const radius = matchIds.has(pointed.properties.id)
+      ? pinRadius(pointed.properties.piste_km, map.getZoom())
+      : 4
+    return { area: pointed.properties, pin: { x, y, radius }, visible: visibleRect() }
   })
   // The hash `keepView` wrote, for a hash change that is still to come.
   let keptHash: string | null = null
@@ -193,19 +247,6 @@
         },
       })
       instance.addLayer({
-        id: DOTS,
-        type: 'circle',
-        source: SOURCE,
-        filter: NONE,
-        paint: {
-          'circle-color': '#e8472f',
-          'circle-opacity': 0.8,
-          'circle-radius': byZoom(3, 6),
-          'circle-stroke-width': 1,
-          'circle-stroke-color': '#fff',
-        },
-      })
-      instance.addLayer({
         id: PINS,
         type: 'circle',
         source: SOURCE,
@@ -214,8 +255,8 @@
         layout: { 'circle-sort-key': ['get', 'piste_km'] },
         paint: {
           'circle-color': '#e8472f',
-          'circle-radius': pinRadius(0),
-          'circle-stroke-width': 2,
+          'circle-radius': pinRadiusByZoom(),
+          'circle-stroke-width': 1.25,
           'circle-stroke-color': '#fff',
         },
       })
@@ -226,27 +267,46 @@
         filter: NONE,
         paint: {
           'circle-color': '#f08c00',
-          'circle-radius': pinRadius(4),
+          'circle-radius': pinRadiusByZoom(),
           'circle-stroke-width': 3,
           'circle-stroke-color': '#1b2430',
         },
       })
       instance.addSource(LABEL_SOURCE, { type: 'geojson', data: EMPTY })
+      instance.addImage(PIN_GUARDS, {
+        width: GUARD,
+        height: GUARD,
+        data: new Uint8Array(GUARD * GUARD * 4),
+      })
+      instance.addLayer({
+        id: PIN_GUARDS,
+        type: 'symbol',
+        source: LABEL_SOURCE,
+        filter: ['!', ['has', 'text']],
+        layout: {
+          'icon-image': PIN_GUARDS,
+          'icon-size': pinRadiusByZoom(GUARD / 2),
+          'icon-allow-overlap': true,
+          'icon-padding': 0,
+        },
+      })
+      // Already placed clear of each other and the pins. On top, so the basemap's names give way.
       instance.addLayer({
         id: PIN_LABELS,
         type: 'symbol',
         source: LABEL_SOURCE,
-        filter: NONE,
+        filter: ['has', 'text'],
         layout: {
-          'text-field': ['coalesce', ['get', 'name'], UNNAMED],
+          'text-field': ['get', 'text'],
           'text-font': ['Noto Sans Bold'],
-          'text-size': ['interpolate', ['linear'], ['get', 'piste_km'], 10, 11, 300, 14],
-          // A fixed position keeps each label visibly tied to its pin; labels that collide are hidden.
-          'text-anchor': 'top',
-          'text-radial-offset': 1.1,
-          'text-max-width': 14,
-          // Larger areas win label collisions.
-          'symbol-sort-key': ['-', ['get', 'piste_km']],
+          'text-size': NAME_SIZE,
+          'text-line-height': NAME_LINE_HEIGHT,
+          // Wide enough to leave the line breaks to `layoutPins`.
+          'text-max-width': 100,
+          'text-anchor': ['get', 'anchor'],
+          'text-offset': ['get', 'offset'],
+          'text-justify': 'auto',
+          'text-allow-overlap': true,
         },
         paint: {
           'text-color': '#1b2430',
@@ -257,9 +317,19 @@
       styled = true
     })
 
-    const hitId = (point: maplibregl.Point, layers = INTERACTIVE): string | null => {
+    const pinAt = (point: maplibregl.Point): string | null => {
+      if (!styled || !layout) return null
+      const zoom = instance.getZoom()
+      // The open area comes first, as it is drawn in front.
+      const pins = [...layout.shown].flatMap((id) => {
+        const f = featureById.get(id)
+        return f ? [{ id, at: instance.project(lngLat(f)), radius: pinRadius(f.properties.piste_km, zoom) }] : []
+      })
+      return pickPin(pins, point, byMouse ? MOUSE_REACH : TOUCH_REACH)
+    }
+    const greyDotAt = (point: maplibregl.Point): string | null => {
       if (!styled) return null
-      const [hit] = instance.queryRenderedFeatures(point, { layers })
+      const [hit] = instance.queryRenderedFeatures(point, { layers: [CONTEXT] })
       return hit ? (hit.properties['id'] as string) : null
     }
 
@@ -289,19 +359,20 @@
     instance.getCanvasContainer().addEventListener('pointermove', onPointer)
     const pointAt = (at: maplibregl.Point | null): void => {
       mouse = byMouse ? at : null
-      const id = at && hitId(at)
+      const id = at && pinAt(at)
       setHover(id)
       // A tap also sends mouse events, but nothing then leaves the pin.
-      pointedId = at && byMouse ? (id ?? hitId(at, [CONTEXT])) : null
+      pointedId = at && byMouse ? (id ?? greyDotAt(at)) : null
     }
     instance.on('mousemove', (e) => pointAt(e.point))
     instance.on('mouseout', () => pointAt(null))
     instance.on('move', () => viewVersion++)
-    instance.on('click', (e) => onselect(hitId(e.point)))
+    instance.on('click', (e) => onselect(pinAt(e.point)))
     // A resize changes the view without a move.
     instance.on('moveend', () => {
       flyingFrame = null
       revealing = null
+      restVersion++
       emitView()
       if (mouse) pointAt(mouse)
       const point = pendingReveal
@@ -327,6 +398,7 @@
     instance.on('wheel', userMoved)
     instance.on('resize', () => {
       viewVersion++
+      restVersion++
       emitView()
     })
 
@@ -397,9 +469,7 @@
 
   $effect(() => {
     if (!map || !styled) return
-    for (const source of [SOURCE, LABEL_SOURCE]) {
-      map.getSource<maplibregl.GeoJSONSource>(source)?.setData(areas ?? EMPTY)
-    }
+    map.getSource<maplibregl.GeoJSONSource>(SOURCE)?.setData(areas ?? EMPTY)
   })
 
   // Keep the map's centre in the part the panel doesn't cover. The padding change is a move,
@@ -417,12 +487,28 @@
 
   $effect(() => {
     if (!map || !styled) return
-    const matched = idIn(matchIds)
-    const labelled = idIn(labelIds)
-    map.setFilter(CONTEXT, not(matched))
-    map.setFilter(DOTS, ['all', matched, not(labelled)])
-    map.setFilter(PINS, labelled)
-    map.setFilter(PIN_LABELS, labelled)
+    map.setFilter(CONTEXT, not(idIn(matchIds)))
+    map.setFilter(PINS, idIn(layout?.shown ?? []))
+  })
+
+  $effect(() => {
+    if (!map || !styled || !layout) return
+    const zoom = map.getZoom()
+    const at = (id: string, properties: object): GeoJSON.Feature[] => {
+      const f = featureById.get(id)
+      return f ? [{ type: 'Feature', geometry: f.geometry, properties }] : []
+    }
+    const guards = [...layout.shown].flatMap((id) => {
+      const piste_km = featureById.get(id)?.properties.piste_km ?? 0
+      return pinRadius(piste_km, zoom) > SMALL_PIN ? at(id, { id, piste_km }) : []
+    })
+    const names = layout.names.flatMap(({ id, text, side, gap }) => {
+      const { anchor, offset } = NAME_PLACES[side]
+      return at(id, { id, text, anchor, offset: offset.map((o) => (o * gap) / NAME_SIZE) })
+    })
+    map
+      .getSource<maplibregl.GeoJSONSource>(LABEL_SOURCE)
+      ?.setData({ type: 'FeatureCollection', features: [...guards, ...names] })
   })
 
   $effect(() => {
