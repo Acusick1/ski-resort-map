@@ -62,8 +62,8 @@
   }
 </script>
 
-<!-- Without preventDefault, dragging down with a mouse can start a native drag of the download link,
-  which moves to where the press began, and that cancels the pointer. -->
+<!-- Without preventDefault, dragging down with a mouse can start a native drag of a link in the
+  map credits, which move to where the press began, and that cancels the pointer. -->
 <div class="header">
   <button
     type="button"
