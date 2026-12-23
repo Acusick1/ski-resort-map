@@ -27,22 +27,20 @@ Open the address it prints. For real data, [build the dataset](docs/how-to/build
 
 **How-to guides**
 
-- [Set up a clone](docs/how-to/set-up-a-clone.md): install the hooks and run the checks.
-- [Build the dataset](docs/how-to/build-the-dataset.md): download the source data and run the pipeline.
-- [Correct a linked area](docs/how-to/correct-a-linked-area.md): merge, split or rename areas.
-- [Refresh the live data](docs/how-to/refresh-the-live-data.md): rebuild and publish without a code change.
+- [Set up a clone](docs/how-to/set-up-a-clone.md)
+- [Build the dataset](docs/how-to/build-the-dataset.md)
+- [Correct a linked area](docs/how-to/correct-a-linked-area.md)
 
 **Reference**
 
-- [App](docs/reference/app.md): what the map, list, filters and URL do.
-- [Dataset](docs/reference/dataset.md): the published files and what their values mean.
-- [Pipeline](docs/reference/pipeline.md): command options, overrides format and build failures.
-- [Checks and workflows](docs/reference/checks-and-workflows.md): tests, hooks and GitHub Actions.
+- [App](docs/reference/app.md): behaviour that isn't evident from using it.
+- [Dataset](docs/reference/dataset.md): what the values mean.
+- [Overrides](docs/reference/overrides.md): the format of `overrides.toml`.
 
 **Explanation**
 
-- [Linked areas and ratings](docs/explanation/linked-areas-and-ratings.md): how terrain is grouped, measured and rated.
-- [Glacier outlines in deploys](docs/explanation/glacier-outlines.md): why each deploy publishes its own copy.
+- [Linked areas](docs/explanation/linked-areas.md): how terrain is grouped.
+- [Glacier outlines in deploys](docs/explanation/glacier-outlines.md): why deploys publish their own copy.
 
 **Working on the project**
 

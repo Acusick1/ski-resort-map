@@ -10,7 +10,8 @@ countries = [
 max_linked_area_drop = 0.2
 
 # Downhill piste km are split into elevation bands this many metres wide, by each segment's mean
-# elevation. Must divide 500, so every multiple of 500 m is a band edge.
+# elevation. Must divide 500, so every multiple of 500 m is a band edge. ALTITUDE_BAND_M in
+# web/src/lib/profile.ts must match.
 altitude_band_m = 250
 
 # An area has glacier terrain when its downhill runs and lifts together run this far over OSM

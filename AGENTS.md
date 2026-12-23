@@ -7,10 +7,12 @@ A map-first finder for European ski resorts. An offline Python pipeline in `pipe
 Docs follow [Diátaxis](https://diataxis.fr). Each page has one purpose, and its folder says which:
 
 - `docs/how-to/`: steps to reach a goal.
-- `docs/reference/`: facts to look up. UI behaviour goes in `docs/reference/app.md`.
+- `docs/reference/`: facts to look up. UI behaviour that isn't evident from using the app goes in `docs/reference/app.md`.
 - `docs/explanation/`: how something works and why.
 
 Keep `README.md` to the introduction, quick start, repository layout, docs index and data licence, and add each new page to its index. Keep its `Dataset` heading: the live map's credits link to it.
+
+Document only what a reader needs and can't get from the code, config, `--help`, error messages or the app itself. Update or delete an existing page before adding one.
 
 Write paragraphs of at most three sentences, and use a list or table for parallel facts. Name a setting and link to the file that holds its value.
 

@@ -2,7 +2,7 @@
 
 The pipeline groups runs and lifts into linked areas automatically. When it gets one wrong, add a table to [`pipeline/overrides.toml`](../../pipeline/overrides.toml). The table's key becomes the area's id.
 
-[Overrides](../reference/pipeline.md#overrides) describes every field.
+[Overrides](../reference/overrides.md) describes every field.
 
 ## Merge areas
 
@@ -39,6 +39,4 @@ at = [[10.15461, 46.52510]]
 villages = ["Livigno", "Trepalle"]
 ```
 
-## Check the result
-
-[Build the dataset](build-the-dataset.md) and open the area in the app. The build fails if an override does not fit the data.
+To check the result, [build the dataset](build-the-dataset.md) and open the area in the app.

@@ -27,8 +27,4 @@ You need [uv](https://docs.astral.sh/uv/) and Node. Run every command from `pipe
 
 The build writes `linked-areas.geojson` and `outlines.geojson` to `web/public/data/`, where `npm run dev` picks them up.
 
-## If the build fails
-
-A failed build prints the reason and writes nothing. [Build failures](../reference/pipeline.md#build-failures) lists the causes.
-
 To build from a subset of the data, lower `min_linked_areas` in [`config.toml`](../../pipeline/config.toml).

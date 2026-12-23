@@ -12,8 +12,18 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
 
     bd = commands.add_parser("build")
-    bd.add_argument("--input", type=Path, required=True)
-    bd.add_argument("--output", type=Path, required=True)
+    bd.add_argument(
+        "--input",
+        type=Path,
+        required=True,
+        help="folder with ski_areas, runs, lifts and glaciers .geojson files",
+    )
+    bd.add_argument(
+        "--output",
+        type=Path,
+        required=True,
+        help="path for the linked areas; outlines.geojson is written beside it",
+    )
     bd.add_argument("--config", type=Path, default=Path("config.toml"))
     bd.add_argument("--overrides", type=Path, default=Path("overrides.toml"))
     bd.add_argument(
