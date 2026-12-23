@@ -129,3 +129,10 @@ export const chamonixBounds = async (page: Page) => {
     [Math.max(...xs), Math.max(...ys)],
   ] as [[number, number], [number, number]]
 }
+
+export const hoverLngLat = async (page: Page, lngLat: [number, number]) => {
+  const point = await page.evaluate((c) => window.__map.project(c), lngLat)
+  const box = await page.locator('.map').boundingBox()
+  if (!box) throw new Error('map not visible')
+  await page.mouse.move(box.x + point.x, box.y + point.y)
+}

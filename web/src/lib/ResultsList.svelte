@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import AreaDetail from './AreaDetail.svelte'
-  import { count, countryName, DIFFICULTIES, km } from './format'
+  import DifficultyBar from './DifficultyBar.svelte'
+  import { count, countryName, km, verticalLabel } from './format'
   import MatchCount from './MatchCount.svelte'
   import { ROW_LIMIT, SORTS, sortAreas, sortValueLabel, type SortKey } from './results'
   import { UNNAMED, type AreaFeature, type AreaProperties } from './types'
@@ -96,8 +97,6 @@
     return row !== null
   }
 
-  const hasDifficulty = (p: AreaProperties): boolean =>
-    DIFFICULTIES.some((d) => p.piste_km_by_difficulty[d.key] > 0)
 </script>
 
 <!-- MatchCount carries the heading's id, wherever it shows. -->
@@ -140,16 +139,10 @@
               <span class="country">{p.countries.map(countryName).join(', ')}</span>
               <span class="stats">
                 <span>{km(p.piste_km)}</span>
-                <span>{p.vertical_m === null ? 'Vertical unknown' : `${count(p.vertical_m)} m vertical`}</span>
+                <span>{verticalLabel(p.vertical_m)}</span>
                 {#if sortValueLabel(p, sort, altitude)}<span class="extra">{sortValueLabel(p, sort, altitude)}</span>{/if}
               </span>
-              {#if hasDifficulty(p)}
-                <span class="bar" aria-hidden="true">
-                  {#each DIFFICULTIES as d (d.key)}
-                    <i style:flex-grow={p.piste_km_by_difficulty[d.key]} style:background={d.colour}></i>
-                  {/each}
-                </span>
-              {/if}
+              <DifficultyBar area={p} />
             </button>
             {#if open && openId === p.id}
               <AreaDetail area={open} {altitude} place="row" {onclose} {onzoom} />
@@ -262,19 +255,6 @@
   .extra {
     color: #1d5fd1;
     font-weight: 600;
-  }
-
-  .bar {
-    display: flex;
-    grid-column: 1 / -1;
-    height: 4px;
-    margin-top: 4px;
-    overflow: hidden;
-    border-radius: 2px;
-  }
-
-  .bar i {
-    flex-basis: 0;
   }
 
   .note {

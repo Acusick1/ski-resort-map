@@ -12,6 +12,7 @@ import {
   filtersHeading,
   filtersSection,
   heading,
+  hoverLngLat,
   jumpTo,
   openFilters,
   outlineIds,
@@ -142,13 +143,6 @@ const activeIds = (page: Page) =>
     (layer) => window.__map.queryRenderedFeatures(undefined, { layers: [layer] }).map((f) => f.properties['id']),
     ACTIVE,
   )
-
-const hoverLngLat = async (page: Page, lngLat: [number, number]) => {
-  const point = await page.evaluate((c) => window.__map.project(c), lngLat)
-  const box = await page.locator('.map').boundingBox()
-  if (!box) throw new Error('map not visible')
-  await page.mouse.move(box.x + point.x, box.y + point.y)
-}
 
 test('hovering a row highlights its pin, and hovering a pin highlights its row', async ({ page }) => {
   await page.goto('/')

@@ -25,3 +25,6 @@ export const DIFFICULTIES = [
 ] as const
 
 export const count = (value: number): string => value.toLocaleString('en')
+
+export const verticalLabel = (metres: number | null): string =>
+  metres === null ? 'Vertical unknown' : `${count(metres)} m vertical`

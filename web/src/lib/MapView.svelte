@@ -21,6 +21,7 @@
     SOURCE,
   } from './layers'
   import type { Bounds, OutlineCollection } from './outlines'
+  import PinTooltip from './PinTooltip.svelte'
   import { scopeToView, type Obscured, type Scope, type ScreenRect } from './results'
   import { UNNAMED, type AreaCollection } from './types'
 
@@ -105,6 +106,20 @@
   let pendingReveal: [number, number] | null = null
   // Where a reveal's pan under way ends.
   let revealing: [number, number] | null = null
+  // The area whose pin the mouse is over, matching or not, and the map's view for placing its tooltip.
+  let pointedId = $state<string | null>(null)
+  let frameCount = $state(0)
+  const pointed = $derived(
+    pointedId === null || pointedId === selectedId
+      ? undefined
+      : areas?.features.find((f) => f.properties.id === pointedId),
+  )
+  const tooltip = $derived.by(() => {
+    void frameCount
+    if (!map || !pointed) return null
+    const pin = map.project(pointed.geometry.coordinates as [number, number])
+    return { area: pointed.properties, pin, visible: visibleRect() }
+  })
   // The hash `keepView` wrote, for a hash change that is still to come.
   let keptHash: string | null = null
 
@@ -235,8 +250,8 @@
         },
       })
 
-      const hitId = (point: maplibregl.Point): string | null => {
-        const [hit] = instance.queryRenderedFeatures(point, { layers: INTERACTIVE })
+      const hitId = (point: maplibregl.Point, layers = INTERACTIVE): string | null => {
+        const [hit] = instance.queryRenderedFeatures(point, { layers })
         return hit ? (hit.properties['id'] as string) : null
       }
 
@@ -247,21 +262,44 @@
         hovered = id
         onhover(id)
       }
-      instance.on('mousemove', (e) => setHover(hitId(e.point)))
-      instance.on('mouseout', () => setHover(null))
+      // Where the mouse rests on the map, to check again once the map has moved under it.
+      let mouse: maplibregl.Point | null = null
+      let touching = false
+      // Pointer events come before the mouse events of the same tap, and unlike the map's own
+      // mousemove they also come during a drag.
+      const onPointer = (e: PointerEvent): void => {
+        touching = e.pointerType === 'touch'
+        mouse = null
+        if (touching) return
+        const { left, top } = container.getBoundingClientRect()
+        mouse = new maplibregl.Point(e.clientX - left, e.clientY - top)
+      }
+      instance.getCanvasContainer().addEventListener('pointerdown', onPointer)
+      instance.getCanvasContainer().addEventListener('pointermove', onPointer)
+      const point = (at: maplibregl.Point | null): void => {
+        mouse = touching ? null : at
+        const id = at && hitId(at)
+        setHover(id)
+        // A tap also sends mouse events, but has nothing to leave the pin with.
+        pointedId = at && !touching ? (id ?? hitId(at, [CONTEXT])) : null
+      }
+      instance.on('mousemove', (e) => point(e.point))
+      instance.on('mouseout', () => point(null))
+      instance.on('move', () => frameCount++)
       instance.on('click', (e) => onselect(hitId(e.point)))
       // A resize changes the view without a move.
       instance.on('moveend', () => {
         flyingFrame = null
         revealing = null
         emitView()
-        const point = pendingReveal
+        if (mouse) point(mouse)
+        const target = pendingReveal
         // After a tick, so the app sees the map at rest first.
-        if (point) {
+        if (target) {
           void tick().then(() => {
-            if (pendingReveal !== point) return
+            if (pendingReveal !== target) return
             pendingReveal = null
-            reveal(point)
+            reveal(target)
           })
         }
       })
@@ -276,7 +314,10 @@
         if (e.originalEvent) userMoved()
       })
       instance.on('wheel', userMoved)
-      instance.on('resize', emitView)
+      instance.on('resize', () => {
+        frameCount++
+        emitView()
+      })
 
       // The first padding applies at once; later changes ease.
       instance.setPadding(padding())
@@ -399,6 +440,7 @@
 </script>
 
 <div class="map" bind:this={container}></div>
+{#if tooltip}<PinTooltip {...tooltip} />{/if}
 
 <style>
   .map {

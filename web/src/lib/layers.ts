@@ -3,7 +3,7 @@ export const SOURCE = 'areas'
 export const OUTLINE_SOURCE = 'outlines'
 export const OUTLINE_FILL = 'outline-fill'
 export const OUTLINE_LINE = 'outline-line'
-// Non-matching areas: faint grey context, not interactive.
+// Non-matching areas: faint grey context, with a tooltip but no highlight or click.
 export const CONTEXT = 'area-context'
 // Matching areas outside the label tier.
 export const DOTS = 'area-dots'
