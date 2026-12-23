@@ -12,8 +12,9 @@ n=${BASH_REMATCH[2]}
 
 # A just-created branch has a single reflog entry; later switches to it add none
 # until its first commit, so a branch config key stops the claim re-running.
-mapfile -t log < <(git reflog show --format=%gs "refs/heads/$branch")
-[[ ${#log[@]} -eq 1 && "${log[0]}" == "branch: Created from"* ]] || exit 0
+# Keep this to bash 3.2, which macOS ships: no mapfile.
+log=$(git reflog show --format=%gs "refs/heads/$branch")
+[[ "$log" == "branch: Created from"* && "$log" != *$'\n'* ]] || exit 0
 [[ -z "$(git config "branch.$branch.claimChecked")" ]] || exit 0
 
 command -v gh >/dev/null || { echo "claim-issue: gh not found, skipping" >&2; exit 0; }
