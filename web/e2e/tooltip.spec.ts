@@ -67,7 +67,7 @@ test.describe('with a mouse', () => {
 
   test('stays in the visible map for a pin beside the panel or in a corner', async ({ page }) => {
     await load(page)
-    const panel = (await page.getByRole('region', { name: 'Ski areas' }).boundingBox())!
+    const panel = (await page.getByRole('region', { name: 'Ski areas', exact: true }).boundingBox())!
     const map = (await page.locator('.map').boundingBox())!
     const right = panel.x + panel.width
     for (const [x, y] of [

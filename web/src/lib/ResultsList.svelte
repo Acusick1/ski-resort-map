@@ -4,10 +4,11 @@
   import DifficultyBar from './DifficultyBar.svelte'
   import { count, countryNames, km, verticalLabel } from './format'
   import MatchCount from './MatchCount.svelte'
-  import { ROW_LIMIT, SORTS, sortAreas, sortValueLabel, type SortKey } from './results'
+  import { ROW_LIMIT, SORTS, sortAreas, sortValueLabel, type ResultsStatus, type SortKey } from './results'
   import { UNNAMED, type AreaFeature, type AreaProperties } from './types'
 
   let {
+    status,
     inView,
     matching,
     showCount,
@@ -21,6 +22,7 @@
     onclose,
     onzoom,
   }: {
+    status: ResultsStatus
     inView: AreaFeature[]
     matching: number
     // Off when the count shows elsewhere, as in the phone sheet's header.
@@ -101,7 +103,7 @@
 <!-- MatchCount carries the heading's id, wherever it shows. -->
 <section class="results" aria-labelledby="results-heading">
   <div class="head">
-    {#if showCount}<MatchCount inView={inView.length} {matching} />{/if}
+    {#if showCount}<MatchCount {status} inView={inView.length} {matching} />{/if}
     <label>
       Sort
       <select bind:value={sort}>
@@ -117,7 +119,7 @@
   {/if}
 
   <div class="scroll" bind:this={scroller}>
-    {#if inView.length === 0}
+    {#if status === 'ready' && inView.length === 0}
       <p class="note">No matching areas in this part of the map. Zoom out or loosen a filter.</p>
     {:else}
       <ol>

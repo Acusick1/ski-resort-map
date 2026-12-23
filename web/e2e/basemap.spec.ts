@@ -75,7 +75,7 @@ test('the first view leaves out what the panel covers, without easing there', as
   })
   await page.goto(ALL_FOUR)
   await expect(heading(page)).toHaveText('4 in map view of 4 matching')
-  const panel = (await page.getByRole('region', { name: 'Ski areas' }).boundingBox())!
+  const panel = (await page.getByRole('region', { name: 'Ski areas', exact: true }).boundingBox())!
   const padding = await page.evaluate(() => window.__map.getPadding())
   if (isMobile) expect(padding.bottom).toBe(Math.round(panel.height))
   else expect(padding.left).toBe(panel.x + panel.width)

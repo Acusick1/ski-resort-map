@@ -124,7 +124,7 @@ export const expectFramedBesidePanel = async (page: Page, bounds: [[number, numb
 export const expectBesidePanel = async (page: Page, bounds: [[number, number], [number, number]]) => {
   const corners = await page.evaluate((b) => b.map((c) => window.__map.project(c as [number, number])), bounds)
   const map = await page.locator('.map').boundingBox()
-  const panel = await page.getByRole('region', { name: 'Ski areas' }).boundingBox()
+  const panel = await page.getByRole('region', { name: 'Ski areas', exact: true }).boundingBox()
   if (!map || !panel) throw new Error('map or panel not visible')
   const [sw, ne] = corners as unknown as [{ x: number; y: number }, { x: number; y: number }]
   const coversLeft = panel.width < map.width / 2

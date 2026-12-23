@@ -105,3 +105,6 @@ export const sortValueLabel = (
   if (sort === 'km_above') return `${km(kmAbove(p, altitude))} above ${altitude.toLocaleString('en')} m`
   return null
 }
+
+// Whether the areas in view are known yet: that takes both the data and the first map view.
+export type ResultsStatus = 'loading' | 'failed' | 'ready'

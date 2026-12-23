@@ -20,7 +20,7 @@ test.beforeEach(({ page }) => stubTiles(page))
 
 const HEIGHTS = { peek: 144, half: 406, full: 747 }
 
-const sheet = (page: Page) => page.getByRole('region', { name: 'Ski areas' })
+const sheet = (page: Page) => page.getByRole('region', { name: 'Ski areas', exact: true })
 const grabber = (page: Page) => page.getByRole('button', { name: /^Panel height/ })
 const searchBox = (page: Page) => page.getByRole('searchbox', { name: 'Search areas and villages' })
 
