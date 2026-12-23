@@ -1,0 +1,25 @@
+# Build the dataset
+
+You need [uv](https://docs.astral.sh/uv/). Run every command from `pipeline/`.
+
+1. Download the OpenSkiMap data, about 1 GB:
+
+   ```sh
+   for name in ski_areas runs lifts; do
+     curl --fail --compressed --create-dirs -o "../data/openskimap/$name.geojson" \
+       "https://tiles.openskimap.org/geojson/$name.geojson"
+   done
+   ```
+
+2. Download the glacier outlines that the last deploy published:
+
+   ```sh
+   curl --fail https://acusick1.github.io/ski-resort-map/data/glaciers.geojson.gz \
+     | gunzip > ../data/openskimap/glaciers.geojson
+   ```
+
+3. Build:
+
+   ```sh
+   uv run ski-pipeline build --input ../data/openskimap --output ../web/public/data/linked-areas.geojson
+   ```

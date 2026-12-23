@@ -91,15 +91,22 @@ class FeatureProperties(TypedDict):
     name: str | None
     villages: list[str]
     countries: list[str]
+    # Elevations, piste km and outlines leave out freeride runs and ski routes, which count only
+    # towards freeride_km.
     summit_elevation_m: int | None
     base_elevation_m: int | None
     vertical_m: int | None
     piste_km: float
+    # Leaves out runs without a mapped difficulty, so it can sum to less than piste_km.
     piste_km_by_difficulty: dict[str, float]
+    # Keyed by each band's floor in metres. Leaves out segments without elevation, so it can sum to
+    # less than piste_km.
     piste_km_by_band: dict[str, float]
     freeride_km: float
     good_for: list[str]
+    # A 1-5 estimate of how reliably snow stays, from elevation and latitude. Not snow depth.
     snow: SnowProperty | None
+    # Has glacier terrain. Doesn't mean summer skiing.
     glacier: bool
     lift_count: int
     openskimap_url: str

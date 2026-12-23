@@ -1,4 +1,12 @@
-# Curated linked-area overrides; the format is described in README.md (Pipeline section).
+# Corrections to the automatic grouping of runs and lifts. Each table is one linked area. Its key
+# becomes the area's id, which shared links carry, so renaming a key breaks them.
+#
+# at         [longitude, latitude] points. Each takes the whole automatic area nearest it, so
+#            several points merge areas.
+# ski_areas  OpenSkiMap ski area ids. Their runs and lifts move into this area, even from one that
+#            another override's `at` takes, so this splits an area. An id is the part after ?obj=
+#            in the ski area's address on openskimap.org.
+# villages   The member villages. Nothing else provides them.
 
 [les-3-vallees]
 name = "Les 3 Vallées"
