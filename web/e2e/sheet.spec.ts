@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   card,
+  DATA,
   expandFilter,
   filterRow,
   filtersHeading,
@@ -346,25 +347,40 @@ test('closing an area at full lists the restored view', async ({ page }) => {
   await expect(heading(page)).toHaveText('2 in map view of 4 matching')
 })
 
-test('the download link and attribution sit above the sheet at every snap point', async ({ page }) => {
+test('the credits sit above the sheet at every snap point', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 })
   await load(page)
-  const download = page.getByRole('link', { name: /Download data/ })
-  const attribution = page.locator('.maplibregl-ctrl-attrib')
+  const credits = page.locator('.maplibregl-ctrl-attrib')
   for (const snap of ['half', 'full', 'peek']) {
     await expect(grabber(page)).toHaveAccessibleName(`Panel height: ${snap}`)
     await expect(async () => {
       const top = (await skiPanel(page).boundingBox())!.y
-      const d = (await download.boundingBox())!
-      const a = (await attribution.boundingBox())!
-      for (const box of [d, a]) {
-        expect(box.y).toBeGreaterThanOrEqual(0)
-        expect(box.y + box.height).toBeLessThanOrEqual(top)
-      }
-      expect(d.x + d.width).toBeLessThanOrEqual(a.x)
+      const box = (await credits.boundingBox())!
+      expect(box.y).toBeGreaterThanOrEqual(0)
+      expect(box.y + box.height).toBeLessThanOrEqual(top)
+      // The map's whole width is theirs.
+      expect(box.x).toBeLessThanOrEqual(10)
     }).toPass({ timeout: 3000 })
+    await expect(credits.getByRole('link', { name: 'OpenSkiMap' })).toBeInViewport({ ratio: 1 })
     await grabber(page).tap()
   }
+})
+
+test('a failed load shows its message over the credits and clear of the grabber at full', async ({ page }) => {
+  await page.route(DATA, (route) => route.fulfill({ status: 500 }))
+  await page.goto('/')
+  await searchBox(page).tap()
+  await expectSnap(page, 'full')
+  const alert = page.getByRole('alert')
+  const box = (await alert.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual((await skiPanel(page).boundingBox())!.y)
+  const covered = await alert.evaluate((el) => {
+    const { left, right, top, bottom } = el.getBoundingClientRect()
+    return [left + 9, (left + right) / 2, right - 9].some(
+      (x) => !el.contains(document.elementFromPoint(x, (top + bottom) / 2)),
+    )
+  })
+  expect(covered).toBe(false)
 })
 
 test('the desktop panel takes over on a wider screen, and the sheet returns at half', async ({ page }) => {

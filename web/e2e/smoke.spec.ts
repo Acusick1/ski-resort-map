@@ -320,11 +320,32 @@ test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page })
   )
 })
 
-test('download link points at the data file', async ({ page }) => {
+test('the dataset is offered through ODbL in the credits, not a download button', async ({ page }) => {
   await page.goto('/')
-  const link = page.getByRole('link', { name: /Download data/ })
-  await expect(link).toHaveAttribute('href', './data/linked-areas.geojson')
-  await expect(link).toHaveAttribute('download', /.+/)
+  await expect(page.locator('.maplibregl-ctrl-attrib').getByRole('link', { name: 'ODbL' })).toHaveAttribute(
+    'href',
+    'https://github.com/Acusick1/ski-resort-map#dataset',
+  )
+  await expect(page.getByText(/download/i)).toHaveCount(0)
+})
+
+test('on desktop the credits stay clear of the panel at every width', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'The phone sheet has its own test.')
+  await page.goto('/')
+  await waitForMapIdle(page)
+  const credits = page.locator('.maplibregl-ctrl-attrib')
+  await expect(credits).toContainText('OpenFreeMap')
+  for (const width of [641, 700, 950, 1200, 1600]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect(async () => {
+      const panel = (await skiPanel(page).boundingBox())!
+      const box = (await credits.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(panel.x + panel.width)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+      expect(box.y + box.height).toBeLessThanOrEqual(720)
+    }).toPass({ timeout: 3000 })
+    await expect(credits.getByRole('link', { name: 'OpenSkiMap' })).toBeInViewport({ ratio: 1 })
+  }
 })
 
 const expectMatching = (page: Page, n: number) => expect(heading(page)).toContainText(`of ${n} matching`)

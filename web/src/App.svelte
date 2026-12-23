@@ -340,6 +340,7 @@
   bind:clientHeight={mainHeight}
   class={{ full: snap === 'full', dragging: dragHeight !== null }}
   style:--sheet-height="{sheetHeight}px"
+  style:--panel-right="{panelRight}px"
 >
   <MapView
     bind:this={mapView}
@@ -433,9 +434,6 @@
     <div class="error" role="alert">Could not load ski area data ({error}).</div>
   {/if}
 
-  <a class="download" href={DATA_URL} download="linked-areas.geojson">
-    Download data (GeoJSON, ODbL)
-  </a>
 </main>
 
 <style>
@@ -501,29 +499,13 @@
     color: #8a1c10;
   }
 
-  .download {
-    position: absolute;
-    right: 10px;
-    bottom: 34px;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: 8px;
-    background: #fff;
-    box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
-    color: #1d5fd1;
-    font-size: 0.85rem;
-    text-decoration: none;
+  /* The map credits wrap to stay beside the panel. */
+  main :global(.maplibregl-ctrl-bottom-right) {
+    max-width: calc(100% - var(--panel-right) - 10px);
   }
 
-  /* The bottom sheet. The download link and the attribution share a row just above it. */
+  /* The bottom sheet, with the map credits just above it. */
   @media (max-width: 640px) {
-    main {
-      --download-width: 92px;
-    }
-
     .panel {
       top: auto;
       right: 0;
@@ -546,27 +528,16 @@
       z-index: 1;
     }
 
-    .download {
-      right: auto;
-      bottom: calc(var(--sheet-height) + 4px);
-      left: 4px;
-      width: var(--download-width);
-      box-sizing: border-box;
-      padding: 0 6px;
-      font-size: 11px;
-      transition: bottom 0.2s ease;
-    }
-
     main :global(.maplibregl-ctrl-bottom-right) {
       bottom: var(--sheet-height);
+      max-width: none;
       transition: bottom 0.2s ease;
     }
 
-    /* Small enough to stay clear of the download link, and on screen above a full sheet. */
+    /* Small enough to stay on screen above a full sheet. */
     main :global(.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib) {
-      max-width: calc(100vw - var(--download-width) - 12px);
       box-sizing: border-box;
-      margin: 0 4px 4px 0;
+      margin: 0 4px 4px;
       font-size: 10px;
       line-height: 14px;
     }
@@ -576,12 +547,21 @@
       overflow-y: auto;
     }
 
+    /* Fits the strip above a full sheet, over the credits. */
+    .full .error {
+      top: 4px;
+      z-index: 2;
+      box-sizing: border-box;
+      width: max-content;
+      max-width: calc(100% - 8px);
+      font-size: 0.85rem;
+    }
+
     .full :global(.maplibregl-ctrl-top-right) {
       visibility: hidden;
     }
 
     .dragging .panel,
-    .dragging .download,
     .dragging :global(.maplibregl-ctrl-bottom-right) {
       transition: none;
     }
@@ -589,7 +569,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     .panel,
-    .download,
     main :global(.maplibregl-ctrl-bottom-right) {
       /* Not none, so transitionend still fires. */
       transition-duration: 1ms;

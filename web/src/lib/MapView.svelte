@@ -157,7 +157,8 @@
       new maplibregl.AttributionControl({
         customAttribution:
           '<a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a> · ' +
-          'Data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL), including glacier outlines',
+          'Data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> ' +
+          '(<a href="https://github.com/Acusick1/ski-resort-map#dataset" target="_blank" rel="noopener">ODbL</a>), including glacier outlines',
       }),
     )
     instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
