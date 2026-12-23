@@ -11,7 +11,7 @@ from numpy.typing import NDArray
 from shapely.geometry import mapping
 
 from ski_pipeline.config import DIFFICULTIES, LEVELS, Config, Override
-from ski_pipeline.geo import band_km, line_km
+from ski_pipeline.geo import band_km, line_km, segment_midpoints
 from ski_pipeline.glacier import GlacierIndex
 from ski_pipeline.network import VertexSet
 from ski_pipeline.outline import Outline, outline, outline_line
@@ -251,8 +251,7 @@ def piste_midpoints(input_dir: Path, countries: frozenset[str]) -> NDArray[np.fl
             continue
         for group, is_ring in _vertex_groups(geometry):
             if not is_ring:
-                lonlat = np.asarray(group, dtype=np.float64)[:, :2]
-                midpoints.append((lonlat[:-1] + lonlat[1:]) / 2)
+                midpoints.append(segment_midpoints(np.asarray(group, dtype=np.float64)[:, :2]))
     if not midpoints:
         raise BuildError(f"no pistes in {input_dir}")
     return np.concatenate(midpoints)

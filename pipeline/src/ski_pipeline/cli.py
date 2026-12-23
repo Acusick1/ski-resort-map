@@ -84,7 +84,10 @@ def _snow_cover(args: argparse.Namespace) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        _build(args) if args.command == "build" else _snow_cover(args)
+        if args.command == "build":
+            _build(args)
+        else:
+            _snow_cover(args)
     except (OSError, ValueError, KeyError, BuildError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

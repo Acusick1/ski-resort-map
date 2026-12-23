@@ -9,6 +9,10 @@ def line_km(lonlat: NDArray[np.float64]) -> float:
     return GEOD.line_length(lonlat[:, 0], lonlat[:, 1]) / 1000
 
 
+def segment_midpoints(lonlat: NDArray[np.float64]) -> NDArray[np.float64]:
+    return (lonlat[:-1] + lonlat[1:]) / 2
+
+
 def segment_km(lonlat: NDArray[np.float64]) -> NDArray[np.float64]:
     """Km of each segment of a line."""
     _, _, metres = GEOD.inv(lonlat[:-1, 0], lonlat[:-1, 1], lonlat[1:, 0], lonlat[1:, 1])

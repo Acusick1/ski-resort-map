@@ -2,11 +2,13 @@
 
 import json
 import re
+import time
 import urllib.request
 from collections import defaultdict
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, timedelta
+from http.client import HTTPException
 from typing import Any
 
 import numpy as np
@@ -24,8 +26,9 @@ EUROPE = [-25, 34, 45, 72]
 ITEM_ID = re.compile(r"MOD10A2\.A(\d{7})\.h(\d{2})v(\d{2})\.")
 SNOW, NO_SNOW = 200, 25
 WORKERS = 16
-ATTEMPTS = 3
+ATTEMPTS = 4
 TIMEOUT_S = 60
+RETRY_WAIT_S = 5
 
 Tile = tuple[int, int]
 
@@ -35,10 +38,20 @@ def _get(request: str | urllib.request.Request) -> bytes:
         try:
             with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
                 return response.read()
-        except OSError:
+        except (OSError, HTTPException) as error:
             if attempt == ATTEMPTS:
-                raise
+                url = request if isinstance(request, str) else request.full_url
+                # Without the query, which can hold an access token.
+                raise OSError(f"{url.partition('?')[0]}: {error}") from error
+            time.sleep(RETRY_WAIT_S * attempt)
     raise AssertionError("unreachable")
+
+
+def _composites() -> set[str]:
+    """Year and day of year of every composite starting in an April of APRILS."""
+    # Composites start on 1 January and every 8 days after.
+    starts = (date(year, 1, 1) + timedelta(days) for year in APRILS for days in range(0, 365, 8))
+    return {f"{start:%Y%j}" for start in starts if start.month == 4}
 
 
 def _search(year: int) -> Iterator[dict[str, Any]]:
@@ -62,21 +75,19 @@ def _search(year: int) -> Iterator[dict[str, Any]]:
 
 def _april_urls(tiles: set[Tile]) -> list[tuple[Tile, str]]:
     """Files of the composites starting in April. Fails unless every tile has every composite."""
+    composites = _composites()
     urls: dict[Tile, dict[str, str]] = defaultdict(dict)
     for year in APRILS:
         for item in _search(year):
             # Leaves out Aqua, whose ids start with MYD.
             match = ITEM_ID.match(item["id"])
-            if not match or datetime.strptime(match[1], "%Y%j").month != 4:
+            if not match or match[1] not in composites:
                 continue
             tile = (int(match[2]), int(match[3]))
             if tile in tiles:
                 urls[tile][match[1]] = item["assets"][ASSET]["href"]
-    dates = {date for by_date in urls.values() for date in by_date}
-    if {date[:4] for date in dates} != {str(year) for year in APRILS}:
-        raise ValueError("the satellite catalogue has no April composites for some years")
     for h, v in sorted(tiles):
-        missing = dates - urls[h, v].keys()
+        missing = composites - urls[h, v].keys()
         if missing:
             raise ValueError(f"tile h{h:02d}v{v:02d} lacks composites {', '.join(sorted(missing))}")
     return [(tile, url) for tile, by_date in urls.items() for url in by_date.values()]

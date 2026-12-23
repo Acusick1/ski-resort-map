@@ -4,7 +4,7 @@ import numpy as np
 from numpy.typing import NDArray
 from shapely.geometry import LineString
 
-from ski_pipeline.geo import segment_km
+from ski_pipeline.geo import segment_km, segment_midpoints
 from ski_pipeline.snow_cover import SnowCover
 
 
@@ -61,7 +61,7 @@ class SnowTerrain:
         known = ~np.isnan(mean_z)
         self.elevation_km += float(km[known].sum())
         self.elevation_sum += float((km * mean_z)[known].sum())
-        seen = cover.at((lonlat[:-1] + lonlat[1:]) / 2)
+        seen = cover.at(segment_midpoints(lonlat))
         observed = seen.sum(axis=1)
         self.covered_km += float(km[observed > 0].sum())
         self.snow_sum += float((km * seen[:, 0]).sum())
