@@ -10,7 +10,7 @@ From the repo root, install the pre-commit hooks:
 uvx pre-commit install
 ```
 
-To have issues assigned to you when you create a branch for them, also install the [issue claim hook](../reference/checks-and-workflows.md#issue-claim-hook). It needs bash 4 or later, which macOS doesn't include, and the [GitHub CLI](https://cli.github.com) signed in.
+To have issues assigned to you when you create a branch for them, also install the [issue claim hook](../reference/checks-and-workflows.md#issue-claim-hook). It needs the [GitHub CLI](https://cli.github.com), signed in.
 
 ```sh
 ln -s ../../.githooks/claim-issue.sh "$(git rev-parse --git-common-dir)/hooks/post-checkout"
