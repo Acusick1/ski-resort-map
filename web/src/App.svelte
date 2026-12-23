@@ -272,8 +272,9 @@
     heldIds = ids
   }
 
-  // Holds the scope when the sheet goes full. While the data loads or the map is still moving, it
-  // waits for the view that results: a move's end updates `scope`, which re-runs this.
+  // Holds the scope when the sheet goes full, or for an open area once the map rests; otherwise the
+  // list follows the map. While the data loads or the map is still moving, it waits for the view
+  // that results: a move's end updates `scope`, which re-runs this.
   $effect(() => {
     if (phone.current && snap === 'full') {
       if (liveIds && !mapView.isMoving()) heldIds ??= liveIds
@@ -386,28 +387,26 @@
         />
       </div>
 
-      <div class="body">
-        <div
-          class="list"
-          bind:this={list}
-          onfocusin={(e) => raiseForFocus(e.target as Element)}
-        >
-          <ResultsList
-            bind:this={results}
-            {status}
-            {inView}
-            matching={matches.length}
-            showCount={!phone.current}
-            showSort={!phone.current || !selected}
-            altitude={filters.altitude}
-            bind:sort
-            {hoverId}
-            open={selected}
-            onhover={onHover}
-            onselect={(id) => (id === selectedId ? close() : open(id))}
-            onclose={close}
-          />
-        </div>
+      <div
+        class="list"
+        bind:this={list}
+        onfocusin={(e) => raiseForFocus(e.target as Element)}
+      >
+        <ResultsList
+          bind:this={results}
+          {status}
+          {inView}
+          matching={matches.length}
+          showCount={!phone.current}
+          showSort={!phone.current || !selected}
+          altitude={filters.altitude}
+          bind:sort
+          {hoverId}
+          open={selected}
+          onhover={onHover}
+          onselect={(id) => (id === selectedId ? close() : open(id))}
+          onclose={close}
+        />
       </div>
     </div>
   </section>
@@ -440,7 +439,6 @@
   }
 
   .content {
-    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -453,16 +451,9 @@
 
   /* Keeps 200px while the filters, which shrink a thousand times faster, still have height to give;
     the extra pixel covers the sliver it gives up meanwhile. */
-  .body {
-    display: flex;
-    flex: 1 1 201px;
-    flex-direction: column;
-    min-height: 0;
-  }
-
   .list {
     display: flex;
-    flex: 1;
+    flex: 1 1 201px;
     flex-direction: column;
     min-height: 0;
   }

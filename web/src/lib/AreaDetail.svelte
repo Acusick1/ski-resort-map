@@ -48,7 +48,8 @@
   )
 </script>
 
-<aside class={['detail', place]} aria-label="Area details" bind:this={root}>
+<!-- Focusable, so a click on its text leaves the focus here and Z still zooms. -->
+<aside class={['detail', place]} aria-label="Area details" tabindex="-1" bind:this={root}>
   {#if place === 'above'}
     <div class="top">
       <h2 tabindex="-1" aria-keyshortcuts="Z" bind:this={heading}>{area.name ?? UNNAMED}</h2>

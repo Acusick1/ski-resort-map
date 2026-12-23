@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   card,
+  CHAMONIX,
   chamonixBounds,
+  clickAt,
   clickLngLat,
   doubleClickAt,
   expectFramedBesidePanel,
@@ -21,7 +23,7 @@ import {
 test.beforeEach(({ page }) => stubTiles(page))
 
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search areas and villages' })
-const CHAMONIX: [number, number] = [6.87, 45.92]
+const isPhone = (page: Page) => page.viewportSize()!.width <= 640
 const areaParam = (page: Page) => new URL(page.url()).searchParams.get('area')
 
 const rowIds = (page: Page) =>
@@ -38,7 +40,7 @@ const listScroll = (page: Page) => page.locator('.results .scroll').evaluate((el
 
 // A real drag, which the app tells apart from its own map moves.
 const dragMap = async (page: Page, dx: number, dy: number) => {
-  const [x, y] = page.viewportSize()!.width > 640 ? [900, 400] : [200, 200]
+  const [x, y] = isPhone(page) ? [200, 200] : [900, 400]
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 })
@@ -76,7 +78,7 @@ const openManyAreas = async (page: Page) => {
   await routeManyAreas(page)
   await page.goto('/')
   await waitForMapIdle(page)
-  await jumpTo(page, [10.1, 46.7], page.viewportSize()!.width > 640 ? 7.5 : 6.8)
+  await jumpTo(page, [10.1, 46.7], isPhone(page) ? 6.8 : 7.5)
   await expect(heading(page)).toHaveText('120 in map view of 120 matching')
 }
 
@@ -565,6 +567,66 @@ test('Z zooms from the open row or detail, and nowhere else', async ({ page }) =
   await expectFramedBesidePanel(page, await chamonixBounds(page))
   await page.keyboard.press('Escape')
   await expectView(page, before)
+})
+
+test('Z still zooms after a click on the detail’s text', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await row(page, /^Chamonix Valley/).click()
+  await card(page).getByText('Les Houches').click()
+  await page.keyboard.press('z')
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
+})
+
+test('zooming on a rotated map turns it north up and fits the whole outline', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await page.evaluate(() => window.__map.jumpTo({ bearing: 45 }))
+  await row(page, /^Chamonix Valley/).click()
+  await page.keyboard.press('z')
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
+  await expectFramedBesidePanel(page, await chamonixBounds(page))
+  expect(await page.evaluate(() => window.__map.getBearing())).toBeCloseTo(0, 5)
+
+  // Turning it alone is enough to zoom again.
+  await page.evaluate(() => window.__map.jumpTo({ bearing: 45 }))
+  await page.keyboard.press('z')
+  await expect.poll(() => page.evaluate(() => window.__map.getBearing())).toBeCloseTo(0, 5)
+  expect(errors).toEqual([])
+})
+
+test('a second click soon after one that closes an area opens nothing, though the map has moved back', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [5.6, 45], 4)
+  const pin = await pagePoint(page, CHAMONIX)
+  await row(page, /^Arlberg East/).click()
+  await page.keyboard.press('z')
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
+  await settled(page)
+  await clickAt(page, pin.x, pin.y)
+  await expect(card(page)).toHaveCount(0)
+  await clickAt(page, pin.x, pin.y)
+  await page.waitForTimeout(400)
+  await expect(card(page)).toHaveCount(0)
+})
+
+test('closing keeps the row where it was on screen', async ({ page }) => {
+  await openManyAreas(page)
+  const area = row(page, /^Area 40\D/)
+  await area.click()
+  await expect.poll(() => rowOffset(page, 'area-40')).toBe(0)
+  // Low enough that a phone's controls come back above it.
+  await page.locator('.results .scroll').evaluate((el) => (el.scrollTop -= 200))
+  const before = (await area.boundingBox())!.y
+  await area.click()
+  await expect(card(page)).toHaveCount(0)
+  await expect(search(page)).toBeVisible()
+  expect(Math.abs((await area.boundingBox())!.y - before)).toBeLessThan(2)
 })
 
 test('Z typed in the search box with an area open does not zoom', async ({ page, isMobile }) => {

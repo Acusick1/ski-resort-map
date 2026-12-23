@@ -389,16 +389,18 @@
     // doesn't run that effect again, which would move the map for ever.
     instance.on('move', () => untrack(() => viewVersion++))
     // The first click of a double click on a pin can move the map, or raise the sheet, from under the
-    // second. So the second selects the first's pin again, wherever that is by now.
-    let lastPin: { id: string; point: maplibregl.Point; time: number } | null = null
-    instance.on('click', (e) => {
-      const { detail, timeStamp: time } = e.originalEvent
-      const repeats =
-        lastPin !== null &&
-        lastPin.point.dist(e.point) < DOUBLE_CLICK_PX &&
-        (detail > 1 || time - lastPin.time < DOUBLE_CLICK_MS)
-      const id = repeats ? lastPin!.id : pinAt(e.point)
-      lastPin = id === null ? null : { id, point: e.point, time }
+    // second. So the second selects the first's pin again, wherever that is by now. One that closed
+    // an area has no pin, and its second click selects nothing.
+    let lastClick: { id: string | null; point: maplibregl.Point; time: number } | null = null
+    const repeatsLast = (point: maplibregl.Point, e: MouseEvent): boolean =>
+      lastClick !== null &&
+      lastClick.point.dist(point) < DOUBLE_CLICK_PX &&
+      (e.detail > 1 || e.timeStamp - lastClick.time < DOUBLE_CLICK_MS)
+    instance.on('click', ({ point, originalEvent }) => {
+      const repeated = repeatsLast(point, originalEvent) ? lastClick : null
+      const id = repeated ? repeated.id : pinAt(point)
+      lastClick = id === null && selectedId === null ? null : { id, point, time: originalEvent.timeStamp }
+      if (repeated && id === null) return
       // Off until the dblclick that may follow this click has passed. It also makes the map forget
       // this tap, so another soon after isn't a double tap that zooms it. Preventing the dblclick
       // instead would stop the flight the click started.
@@ -408,6 +410,16 @@
       }
       onselect(id)
     })
+    // The second click when the sheet has risen under it.
+    const onPageClick = (e: MouseEvent): void => {
+      if (!lastClick?.id || container.contains(e.target as Node)) return
+      const { left, top } = container.getBoundingClientRect()
+      if (!repeatsLast(new maplibregl.Point(e.clientX - left, e.clientY - top), e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      onselect(lastClick.id)
+    }
+    window.addEventListener('click', onPageClick, { capture: true })
     const onRest = (): void => {
       flyingFrame = null
       revealing = null
@@ -452,6 +464,7 @@
     emitView()
     return () => {
       window.removeEventListener('hashchange', onHashChange)
+      window.removeEventListener('click', onPageClick, { capture: true })
       instance.remove()
     }
   })
@@ -495,8 +508,10 @@
     map?.jumpTo({ ...view, padding: padding() })
   }
 
-  const isAt = (m: maplibregl.Map, { center, zoom }: maplibregl.CameraOptions): boolean =>
-    m.project(center!).dist(m.project(m.getCenter())) < 1 && Math.abs(zoom! - m.getZoom()) < 0.01
+  type Target = { center: maplibregl.LngLatLike; zoom: number; bearing: number }
+
+  const isAt = (m: maplibregl.Map, { center, zoom }: Target): boolean =>
+    m.project(center).dist(m.project(m.getCenter())) < 1 && Math.abs(zoom - m.getZoom()) < 0.01
 
   // Fits the outline, or without one centres the point, in the part the panel doesn't cover:
   // `cameraForBounds` padding adds to the map's padding.
@@ -504,15 +519,18 @@
     pendingReveal = null
     const run = (): void => {
       if (!map) return
-      const duration = animate ? undefined : 0
+      const options = animate ? {} : { duration: 0 }
       map.setPadding(padding())
-      const target = (bounds && map.cameraForBounds(bounds, { padding: 40, maxZoom: 13 })) ?? {
-        center,
-        zoom: Math.max(map.getZoom(), 10),
+      const fitted = bounds && map.cameraForBounds(bounds, { padding: 40, maxZoom: 13 })
+      const target: Target = {
+        center: fitted?.center ?? center,
+        zoom: fitted?.zoom ?? Math.max(map.getZoom(), 10),
+        // The fit is for a map with north up.
+        bearing: fitted ? 0 : map.getBearing(),
       }
-      // MapLibre throws on a flight to the view the map already has.
-      if (!map.isMoving() && isAt(map, target)) return
-      map.flyTo({ center: target.center!, zoom: target.zoom!, duration })
+      // MapLibre throws on a flight to where the map already is, so there it only turns.
+      if (map.isMoving() || !isAt(map, target)) map.flyTo({ ...target, ...options })
+      else if (map.getBearing() !== target.bearing) map.rotateTo(target.bearing, options)
       if (map.isMoving()) flyingFrame = run
     }
     run()

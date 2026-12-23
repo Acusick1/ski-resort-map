@@ -701,4 +701,3 @@ test('a stale area id is dropped from the URL silently', async ({ page }) => {
   await expect(card(page)).toBeHidden()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
-
