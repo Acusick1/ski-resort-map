@@ -1,4 +1,7 @@
 export const SOURCE = 'areas'
+// The same areas for the name labels. A source draws nothing until its labels' fonts have loaded, so
+// sharing one would hold the pins back.
+export const LABEL_SOURCE = 'area-labels'
 // Linked-area outlines, loaded on the first hover or select; only the hovered and selected show.
 export const OUTLINE_SOURCE = 'outlines'
 export const OUTLINE_FILL = 'outline-fill'
