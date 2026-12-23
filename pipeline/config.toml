@@ -1,5 +1,10 @@
 min_piste_km = 10
+# Two runs or lifts are linked when an end of one, or any point of a run mapped as an area, is this
+# close to a mapped point of the other. So a lift that only passes over a run doesn't link them.
+# Freeride runs and ski routes attach to an area this close but never join two.
 link_tolerance_m = 50
+# The build fails below this many linked areas, so a broken download never deploys. To build from a
+# subset of the data, lower it and pass --overrides with an empty file.
 min_linked_areas = 400
 countries = [
   "AD", "AL", "AT", "BA", "BE", "BG", "BY", "CH", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR",

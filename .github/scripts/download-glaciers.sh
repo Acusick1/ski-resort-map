@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Writes the OSM glacier outlines to data/openskimap/glaciers.geojson, and a gzipped copy to
 # data/glaciers.geojson.gz for the deploy to publish. Run from the repo root.
+# Overpass is often overloaded and asks automated users to go easy on it, so pushes reuse the
+# published copy.
 #
 # PUBLISHED_URL  the copy published by the last successful deploy
 # REFRESH        "true" to prefer Overpass over the published copy
@@ -11,7 +13,8 @@ set -euo pipefail
 REFRESH=${REFRESH:-false}
 OVERPASS_URL=${OVERPASS_URL:-https://overpass-api.de/api/interpreter}
 USER_AGENT="ski-resort-map-pipeline (+https://github.com/Acusick1/ski-resort-map)"
-# Pushes reuse the published copy, so a change to this query needs a manual run to take effect.
+# A change to this query takes effect at the next monthly deploy, or when you run the Deploy
+# workflow on main by hand.
 QUERY='[out:json][timeout:300][bbox:34,-25,72,45];(way["natural"="glacier"];relation["natural"="glacier"];);out geom;'
 
 work=$(mktemp -d)
