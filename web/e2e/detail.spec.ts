@@ -228,7 +228,16 @@ test('Enter on a search result already in the list opens it and leaves it open',
   await expect(chamonix).toBeFocused()
   await expect(chamonix).toHaveAttribute('aria-expanded', 'true')
   await expect(page).toHaveURL(/area=chamonix/)
-  // Enter on the focused row still closes it.
+  await page.keyboard.press('Escape')
+
+  // Held down, the key repeats on the row.
+  await search(page).fill('chamonix')
+  await page.keyboard.down('Enter')
+  await expect(chamonix).toBeFocused()
+  await page.keyboard.down('Enter')
+  await expect(chamonix).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.up('Enter')
+  // A fresh Enter on the focused row still closes it.
   await page.keyboard.press('Enter')
   await expect(chamonix).toHaveAttribute('aria-expanded', 'false')
 })
