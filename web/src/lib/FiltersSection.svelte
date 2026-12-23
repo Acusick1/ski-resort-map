@@ -155,22 +155,23 @@
     flex-direction: column;
     min-height: 44px;
     margin-top: 8px;
-    border-block: 1px solid #e6e9ed;
+    border-block: 1px solid #c3cedb;
     box-sizing: border-box;
-    background: #f6f8fa;
+    background: #fff;
   }
 
   header {
     display: flex;
     flex: none;
     align-items: center;
+    background: #dfe6ee;
   }
 
   h2 {
     flex: 1;
     min-width: 0;
     margin: 0;
-    font-size: 0.95rem;
+    font-size: 1.05rem;
   }
 
   button {
@@ -204,13 +205,17 @@
   .expand {
     flex: 1;
     min-height: 36px;
-    padding-right: 16px;
+    padding: 0 16px 0 28px;
     font-size: 0.85rem;
   }
 
   /* On touch, hover would stay after a tap. */
   @media (hover: hover) {
-    .toggle:hover,
+    /* The whole bar, not just up to Clear all. */
+    header:has(.toggle:hover) {
+      background: #d0dae6;
+    }
+
     .expand:hover {
       background: #eef3fc;
     }
@@ -236,6 +241,15 @@
     font-weight: 600;
   }
 
+  /* Darker than in the rows, to stay readable on the heading's shade. */
+  .toggle .value {
+    color: #465160;
+  }
+
+  .toggle .value.set {
+    color: #174fb0;
+  }
+
   .expand .value {
     flex: 1;
   }
@@ -247,7 +261,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: #1d5fd1;
+    color: #174fb0;
     font-size: 0.8rem;
     text-decoration: underline;
   }
@@ -255,6 +269,8 @@
   .rows {
     min-height: 0;
     padding-bottom: 4px;
+    /* A border would push an expanded row out of sight by its width. */
+    box-shadow: 0 -1px #c3cedb;
     overflow-y: auto;
   }
 
@@ -268,7 +284,7 @@
     flex: none;
     width: 62px;
     font-size: 0.85rem;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .clear {
@@ -291,7 +307,7 @@
   .levels {
     flex-wrap: wrap;
     gap: 4px;
-    padding: 0 16px;
+    padding: 0 16px 0 28px;
   }
 
   .levels .label {
@@ -315,8 +331,7 @@
   }
 
   .controls {
-    padding: 6px 16px 4px;
-    background: #fff;
+    padding: 6px 16px 4px 28px;
   }
 
   /* Taller rows for touch. */

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ACTIVE, CONTEXT, DOTS, PINS } from '../src/lib/layers'
 import {
   card,
@@ -321,6 +321,31 @@ test('every filter arrow is big enough to notice and shows whether its button is
   await size.click()
   await expect(size.locator('.chevron')).toHaveClass(/up/)
   await expect(filtersHeading(page).locator('.chevron')).toHaveClass(/up/)
+})
+
+test('the filters heading stands apart from the filters it holds', async ({ page }) => {
+  await page.goto('/')
+  await openFilters(page)
+  const look = (locator: Locator) =>
+    locator.evaluate((el) => {
+      let box: Element | null = el
+      while (box && getComputedStyle(box).backgroundColor === 'rgba(0, 0, 0, 0)') box = box.parentElement
+      const { fontSize, fontWeight } = getComputedStyle(el)
+      return {
+        left: el.getBoundingClientRect().left,
+        background: box && getComputedStyle(box).backgroundColor,
+        size: parseFloat(fontSize),
+        weight: Number(fontWeight),
+      }
+    })
+  const title = await look(filtersHeading(page).getByText('Filters', { exact: true }))
+  for (const label of ['Altitude', 'Size', 'Good for', 'Snow', 'Country']) {
+    const row = await look(filtersSection(page).getByText(label, { exact: true }))
+    expect(row.left).toBeGreaterThan(title.left)
+    expect(row.background).not.toBe(title.background)
+    expect(row.size).toBeLessThan(title.size)
+    expect(row.weight).toBeLessThan(title.weight)
+  }
 })
 
 test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page }) => {
