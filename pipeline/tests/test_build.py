@@ -3,6 +3,7 @@ import json
 import urllib.request
 from collections.abc import Callable, Iterator
 from datetime import date, timedelta
+from http.client import IncompleteRead
 from pathlib import Path
 from typing import Any
 
@@ -1171,6 +1172,23 @@ class TestModisDownload:
         wanted = cells(np.array([[7.0, 46.0]]))
         # Days 97, 105 and 113 of each year, and day 121 in the leap years 2012 and 2016.
         (seen,) = modis.april_snow_cover(wanted).counts.values()
+        assert seen == (32, 0)
+
+    def test_a_dropped_connection_is_retried(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        catalogue = FakeCatalogue()
+        requests = 0
+
+        def drop_every_fifth(request: str | urllib.request.Request, timeout: float) -> io.BytesIO:
+            nonlocal requests
+            requests += 1
+            if requests % 5 == 0:
+                raise IncompleteRead(b"")
+            return catalogue.urlopen(request, timeout)
+
+        monkeypatch.setattr(urllib.request, "urlopen", drop_every_fifth)
+        monkeypatch.setattr(modis, "RETRY_WAIT_S", 0)
+        monkeypatch.setattr(modis, "WORKERS", 1)
+        (seen,) = modis.april_snow_cover(cells(np.array([[7.0, 46.0]]))).counts.values()
         assert seen == (32, 0)
 
     @pytest.mark.parametrize("missing", ["A2010097", "A2019113"])
