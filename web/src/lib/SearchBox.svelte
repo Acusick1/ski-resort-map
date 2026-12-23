@@ -36,7 +36,10 @@
     oninput={onengage}
     onkeydown={(e) => {
       const [first] = results
-      if (e.key === 'Enter' && first) choose(first)
+      if (e.key !== 'Enter' || !first) return
+      // Choosing moves the focus, and the rest of the key press would click whatever gets it.
+      e.preventDefault()
+      choose(first)
     }}
   />
   {#if showResults && results.length > 0}

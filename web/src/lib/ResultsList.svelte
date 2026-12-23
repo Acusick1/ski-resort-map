@@ -81,6 +81,11 @@
     })
   })
 
+  // Enter held in the search box repeats on the row that gets the focus, opening and closing it.
+  const ignoreHeldEnter = (e: KeyboardEvent): void => {
+    if (e.key === 'Enter' && e.repeat) e.preventDefault()
+  }
+
   const focusOpen = (): void => {
     if (openId !== null && !focusRow(openId)) detail?.focusHeading()
   }
@@ -134,6 +139,7 @@
               onmouseleave={() => onhover(null)}
               onfocus={() => onhover(p.id)}
               onblur={() => onhover(null)}
+              onkeydown={ignoreHeldEnter}
               onclick={() => onselect(p.id)}
             >
               <span class="name">{p.name ?? UNNAMED}</span>
