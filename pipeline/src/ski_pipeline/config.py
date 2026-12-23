@@ -57,13 +57,20 @@ def _good_for(raw: dict[str, Any]) -> dict[str, GoodForRule]:
 
 
 def _snow(raw: dict[str, Any]) -> SnowConfig:
-    bands = tuple(float(b) for b in raw["bands_m"])
+    bands = tuple(float(b) for b in raw["bands"])
     if len(bands) != SNOW_RATINGS - 1 or list(bands) != sorted(bands):
-        raise ValueError(f"snow.bands_m must be {SNOW_RATINGS - 1} ascending elevations")
+        raise ValueError(f"snow.bands must be {SNOW_RATINGS - 1} ascending scores")
+    blend, elevation_only = raw["blend"], raw["elevation_only"]
     return SnowConfig(
         reference_latitude=float(raw["reference_latitude"]),
         latitude_m_per_degree=float(raw["latitude_m_per_degree"]),
-        bands_m=bands,
+        min_cover_fraction=float(raw["min_cover_fraction"]),
+        bands=bands,
+        blend_intercept=float(blend["intercept"]),
+        blend_per_elevation_km=float(blend["per_elevation_km"]),
+        blend_april_cover=float(blend["april_cover"]),
+        elevation_only_intercept=float(elevation_only["intercept"]),
+        elevation_only_per_elevation_km=float(elevation_only["per_elevation_km"]),
     )
 
 

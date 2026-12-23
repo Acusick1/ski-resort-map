@@ -55,6 +55,7 @@ test('clicking a pin opens the card, clicking its row hides it', async ({ page }
   await expect(card).toContainText('3,842 m')
   await expect(card).toContainText('112.3 km')
   await expect(card).toContainText('Snow reliability (estimate)')
+  await expect(card).toContainText('It is about natural snow, not snow depth or piste conditions.')
   await expect(card).toContainText('5 / 5')
   await expect(card).toContainText('Glacier terrain')
   await expect(card.getByRole('link', { name: /OpenSkiMap/ })).toHaveAttribute(

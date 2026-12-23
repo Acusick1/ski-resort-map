@@ -31,3 +31,5 @@ The map's data is derived from [OpenSkiMap](https://openskimap.org) and [OpenStr
 - [`linked-areas.geojson`](https://acusick1.github.io/ski-resort-map/data/linked-areas.geojson), whose properties are described by `FeatureProperties` in [`build.py`](pipeline/src/ski_pipeline/build.py)
 - [`outlines.geojson`](https://acusick1.github.io/ski-resort-map/data/outlines.geojson)
 - [`glaciers.geojson.gz`](https://acusick1.github.io/ski-resort-map/data/glaciers.geojson.gz)
+
+The snow-reliability ratings also use NASA satellite data: Hall, D. K. and Riggs, G. A. (2021). *MODIS/Terra Snow Cover 8-Day L3 Global 500m SIN Grid, Version 61* [Data set]. NASA National Snow and Ice Data Center Distributed Active Archive Center. <https://doi.org/10.5067/MODIS/MOD10A2.061>

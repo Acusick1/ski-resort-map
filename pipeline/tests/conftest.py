@@ -58,7 +58,15 @@ def make_config(tmp_path: Path) -> Callable[..., Path]:
             "[snow]\n"
             "reference_latitude = 46.0\n"
             "latitude_m_per_degree = 95\n"
-            "bands_m = [1400, 1600, 1800, 2100]\n"
+            "min_cover_fraction = 0.5\n"
+            "bands = [70, 80, 90, 100]\n"
+            "[snow.blend]\n"
+            "intercept = 0\n"
+            "per_elevation_km = 10\n"
+            "april_cover = 100\n"
+            "[snow.elevation_only]\n"
+            "intercept = 0\n"
+            "per_elevation_km = 50\n"
         )
         return path
 
