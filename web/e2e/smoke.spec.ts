@@ -12,6 +12,7 @@ import {
   filtersHeading,
   filtersSection,
   heading,
+  hoverLngLat,
   jumpTo,
   openFilters,
   outlineIds,
@@ -143,13 +144,6 @@ const activeIds = (page: Page) =>
     ACTIVE,
   )
 
-const hoverLngLat = async (page: Page, lngLat: [number, number]) => {
-  const point = await page.evaluate((c) => window.__map.project(c), lngLat)
-  const box = await page.locator('.map').boundingBox()
-  if (!box) throw new Error('map not visible')
-  await page.mouse.move(box.x + point.x, box.y + point.y)
-}
-
 test('hovering a row highlights its pin, and hovering a pin highlights its row', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
@@ -163,7 +157,7 @@ test('hovering a row highlights its pin, and hovering a pin highlights its row',
   await expect(row(page, /^Arlberg West/)).toHaveClass(/hover/)
 })
 
-test('non-matching areas stay as grey dots that ignore hover and click', async ({ page }) => {
+test('non-matching areas stay as grey dots that never highlight or open', async ({ page }) => {
   await page.goto('/?good_for=expert')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)

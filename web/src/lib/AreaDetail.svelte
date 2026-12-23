@@ -2,7 +2,7 @@
   // An area's detail. On a phone it covers the sheet; on desktop it opens under the area's row in the
   // results list, or above the list when the area has no row.
   import { kmAbove } from './filters'
-  import { count, countryName, DIFFICULTIES, km, LEVEL_LABELS } from './format'
+  import { count, countryNames, DIFFICULTIES, km, LEVEL_LABELS } from './format'
   import { altitudeProfile } from './profile'
   import { UNNAMED, type AreaProperties } from './types'
 
@@ -62,7 +62,7 @@
       <button type="button" class="close" aria-label="Close" onclick={onclose}>×</button>
     </div>
     {#if place === 'sheet'}{@render name()}{/if}
-    <p class="countries">{area.countries.map(countryName).join(', ')}</p>
+    <p class="countries">{countryNames(area.countries)}</p>
   {/if}
 
   {#if onzoom}

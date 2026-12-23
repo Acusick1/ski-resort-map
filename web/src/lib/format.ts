@@ -4,6 +4,8 @@ const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
 
 export const countryName = (code: string): string => regionNames.of(code) ?? code
 
+export const countryNames = (codes: string[]): string => codes.map(countryName).join(', ')
+
 export const LEVEL_LABELS: Record<Level, string> = {
   beginner: 'Beginner',
   intermediate: 'Intermediate',
@@ -25,3 +27,6 @@ export const DIFFICULTIES = [
 ] as const
 
 export const count = (value: number): string => value.toLocaleString('en')
+
+export const verticalLabel = (metres: number | null): string =>
+  metres === null ? 'Vertical unknown' : `${count(metres)} m vertical`
