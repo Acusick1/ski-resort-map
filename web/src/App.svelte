@@ -433,7 +433,6 @@
   {#if error}
     <div class="error" role="alert">Could not load ski area data ({error}).</div>
   {/if}
-
 </main>
 
 <style>
@@ -547,13 +546,16 @@
       overflow-y: auto;
     }
 
-    /* Fits the strip above a full sheet, over the credits. */
+    /* Fits the strip above a full sheet, over the credits. A long message scrolls. */
     .full .error {
       top: 4px;
       z-index: 2;
       box-sizing: border-box;
       width: max-content;
       max-width: calc(100% - 8px);
+      max-height: calc(100% - var(--sheet-height) - 8px);
+      overflow-y: auto;
+      padding: 6px 12px;
       font-size: 0.85rem;
     }
 

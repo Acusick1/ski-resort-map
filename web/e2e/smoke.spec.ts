@@ -5,6 +5,7 @@ import {
   chamonixBounds,
   clickLngLat,
   collapseFilters,
+  credits,
   expandFilter,
   expectFramedBesidePanel,
   expectView,
@@ -309,12 +310,11 @@ test('opening an area leaves the filters open', async ({ page, isMobile }) => {
 test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
-  const attribution = page.locator('.maplibregl-ctrl-attrib')
-  await expect(attribution).toContainText('OpenSkiMap')
-  await expect(attribution).toContainText('OpenStreetMap contributors')
-  await expect(attribution).toContainText('ODbL')
-  await expect(attribution).toContainText('glacier outlines')
-  await expect(attribution.getByRole('link', { name: 'OpenStreetMap contributors' })).toHaveAttribute(
+  await expect(credits(page)).toContainText('OpenSkiMap')
+  await expect(credits(page)).toContainText('OpenStreetMap contributors')
+  await expect(credits(page)).toContainText('ODbL')
+  await expect(credits(page)).toContainText('glacier outlines')
+  await expect(credits(page).getByRole('link', { name: 'OpenStreetMap contributors' })).toHaveAttribute(
     'href',
     'https://www.openstreetmap.org/copyright',
   )
@@ -322,7 +322,7 @@ test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page })
 
 test('the dataset is offered through ODbL in the credits, not a download button', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('.maplibregl-ctrl-attrib').getByRole('link', { name: 'ODbL' })).toHaveAttribute(
+  await expect(credits(page).getByRole('link', { name: 'ODbL' })).toHaveAttribute(
     'href',
     'https://github.com/Acusick1/ski-resort-map#dataset',
   )
@@ -333,18 +333,17 @@ test('on desktop the credits stay clear of the panel at every width', async ({ p
   test.skip(isMobile, 'The phone sheet has its own test.')
   await page.goto('/')
   await waitForMapIdle(page)
-  const credits = page.locator('.maplibregl-ctrl-attrib')
-  await expect(credits).toContainText('OpenFreeMap')
+  await expect(credits(page)).toContainText('OpenFreeMap')
   for (const width of [641, 700, 950, 1200, 1600]) {
     await page.setViewportSize({ width, height: 720 })
     await expect(async () => {
       const panel = (await skiPanel(page).boundingBox())!
-      const box = (await credits.boundingBox())!
+      const box = (await credits(page).boundingBox())!
       expect(box.x).toBeGreaterThanOrEqual(panel.x + panel.width)
       expect(box.x + box.width).toBeLessThanOrEqual(width)
       expect(box.y + box.height).toBeLessThanOrEqual(720)
     }).toPass({ timeout: 3000 })
-    await expect(credits.getByRole('link', { name: 'OpenSkiMap' })).toBeInViewport({ ratio: 1 })
+    await expect(credits(page).getByRole('link', { name: 'OpenSkiMap' })).toBeInViewport({ ratio: 1 })
   }
 })
 

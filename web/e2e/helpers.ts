@@ -59,6 +59,7 @@ export const waitForMapIdle = (page: Page) =>
 export const heading = (page: Page) => page.getByTestId('match-count')
 // Exact, as the list inside it is named "Loading ski areas…" at first.
 export const skiPanel = (page: Page) => page.getByRole('region', { name: 'Ski areas', exact: true })
+export const credits = (page: Page) => page.locator('.maplibregl-ctrl-attrib')
 export const card = (page: Page) => page.getByRole('complementary', { name: 'Area details' })
 export const row = (page: Page, name: RegExp) => page.getByRole('button', { name })
 

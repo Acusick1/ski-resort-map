@@ -4,7 +4,7 @@ A free, map-first web app for choosing a ski resort in Europe, live at <https://
 
 ## Dataset
 
-The data behind the map is free to download and reuse under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL). It is derived from [OpenSkiMap](https://openskimap.org) and [OpenStreetMap](https://www.openstreetmap.org/copyright), and is rebuilt every month:
+The data behind the map is free to download and reuse under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL). It is derived from [OpenSkiMap](https://openskimap.org) and [OpenStreetMap](https://www.openstreetmap.org/copyright). It is rebuilt at least every month. There are two files:
 
 - [`linked-areas.geojson`](https://acusick1.github.io/ski-resort-map/data/linked-areas.geojson): one point per linked area, with its piste km, elevations, lifts and ratings.
 - [`outlines.geojson`](https://acusick1.github.io/ski-resort-map/data/outlines.geojson): the outline of each area's skiable terrain.
