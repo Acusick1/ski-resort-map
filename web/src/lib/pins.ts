@@ -1,9 +1,8 @@
 // The rules for the pins of matching areas: how big each is, which show, and where names go.
 import type { ScreenRect } from './results'
-import type { Point } from './tooltip'
+import type { Circle, Point } from './tooltip'
 
 export type PinArea = { id: string; name: string; piste_km: number; lngLat: [number, number] }
-export type Box = { left: number; top: number; right: number; bottom: number }
 
 // A pin's radius is √(piste km) times a factor that depends only on the zoom, so its area is in
 // proportion to piste km. Factors are for the zooms given, with straight lines between them.
@@ -50,12 +49,11 @@ const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y
 
 // Largest first, an area shows unless its pin would overlap that of one already showing.
 const withoutOverlaps = (sorted: PinArea[], zoom: number): PinArea[] => {
-  const placed: { at: Point; radius: number }[] = []
+  const placed: Circle[] = []
   return sorted.filter((area) => {
-    const at = worldPoint(area.lngLat, zoom)
-    const radius = pinRadius(area.piste_km, zoom)
-    if (placed.some((p) => distance(p.at, at) < p.radius + radius)) return false
-    placed.push({ at, radius })
+    const pin = { ...worldPoint(area.lngLat, zoom), radius: pinRadius(area.piste_km, zoom) }
+    if (placed.some((p) => distance(p, pin) < p.radius + pin.radius)) return false
+    placed.push(pin)
     return true
   })
 }
@@ -68,7 +66,7 @@ export type PinName = {
   side: Side
   // From the pin's centre to the near edge of the name.
   gap: number
-  box: Box
+  box: ScreenRect
 }
 
 const wrap = (name: string, measure: (text: string) => number): string[] => {
@@ -81,13 +79,18 @@ const wrap = (name: string, measure: (text: string) => number): string[] => {
   return lines
 }
 
-const around = ({ x, y }: Point, r: number): Box => ({ left: x - r, top: y - r, right: x + r, bottom: y + r })
+const around = ({ x, y, radius: r }: Circle): ScreenRect => ({
+  left: x - r,
+  top: y - r,
+  right: x + r,
+  bottom: y + r,
+})
 
-const overlap = (a: Box, b: Box): boolean =>
+const overlap = (a: ScreenRect, b: ScreenRect): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
 // In the order they are tried.
-const nameBoxes = ({ x, y }: Point, gap: number, width: number, height: number): [Side, Box][] => {
+const nameBoxes = ({ x, y }: Point, gap: number, width: number, height: number): [Side, ScreenRect][] => {
   const across = { left: x - width / 2, right: x + width / 2 }
   const beside = { top: y - height / 2, bottom: y + height / 2 }
   return [
@@ -108,52 +111,63 @@ type LayoutOptions = {
   measure: (text: string) => number
 }
 
+const inside = (a: ScreenRect, b: ScreenRect): boolean =>
+  a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom
+
+type PinLayout = {
+  // The open area first, then largest first.
+  shown: Set<string>
+  // The ones among them that names keep off.
+  large: Set<string>
+  // In the order they were placed.
+  names: PinName[]
+}
+
 // Which of the matching areas' pins show depends only on the areas and the zoom; names also depend
 // on what is in view.
 export const layoutPins = (
   matching: PinArea[],
   { zoom, open, project, visible, measure }: LayoutOptions,
-): { shown: Set<string>; names: PinName[] } => {
+): PinLayout => {
   const showing = withoutOverlaps(matching.toSorted(bySize), zoom)
   const isOpen = (a: PinArea): boolean => a.id === open?.id
   const pins = [...(open ? [open] : []), ...showing.filter((a) => !isOpen(a))].map((area) => ({
     area,
-    at: project(area.lngLat),
-    radius: pinRadius(area.piste_km, zoom),
+    pin: { ...project(area.lngLat), radius: pinRadius(area.piste_km, zoom) },
   }))
+  const large = pins
+    .filter(({ pin }) => pin.radius > SMALL_PIN)
+    .map(({ area, pin }) => ({ id: area.id, box: around(pin) }))
 
-  const obstacles = pins
-    .filter((p) => p.radius > SMALL_PIN)
-    .map((p) => ({ id: p.area.id, box: around(p.at, p.radius) }))
   const names: PinName[] = []
-  for (const { area, at, radius } of pins) {
+  for (const { area, pin } of pins) {
     if (names.length >= NAME_LIMIT) break
-    if (at.x < visible.left || at.x > visible.right || at.y < visible.top || at.y > visible.bottom) continue
+    if (pin.x < visible.left || pin.x > visible.right || pin.y < visible.top || pin.y > visible.bottom) continue
     const lines = wrap(area.name, measure)
     const width = Math.max(...lines.map(measure))
     const height = lines.length * NAME_SIZE * NAME_LINE_HEIGHT
-    const gap = radius + NAME_GAP
-    const place = nameBoxes(at, gap, width, height).find(
-      ([, box]) =>
-        !names.some((n) => overlap(n.box, box)) &&
-        !obstacles.some((o) => o.id !== area.id && overlap(o.box, box)),
+    const gap = pin.radius + NAME_GAP
+    const covered = (box: ScreenRect): number =>
+      large.filter((l) => l.id !== area.id && overlap(l.box, box)).length
+    const places = nameBoxes(pin, gap, width, height).filter(
+      ([, box]) => inside(box, visible) && !names.some((n) => overlap(n.box, box)),
     )
+    // The open area is named even where that covers pins, as few as it can.
+    const place = isOpen(area)
+      ? places.toSorted(([, a], [, b]) => covered(a) - covered(b))[0]
+      : places.find(([, box]) => covered(box) === 0)
     if (place) names.push({ id: area.id, text: lines.join('\n'), side: place[0], gap, box: place[1] })
   }
-  return { shown: new Set(pins.map((p) => p.area.id)), names }
+  return { shown: new Set(pins.map((p) => p.area.id)), large: new Set(large.map((l) => l.id)), names }
 }
 
 // The pin at the point, or else the one whose edge is nearest within reach. Give the pins in front
 // first.
-export const pickPin = (
-  pins: { id: string; at: Point; radius: number }[],
-  point: Point,
-  reach: number,
-): string | null => {
+export const pickPin = (pins: ({ id: string } & Circle)[], point: Point, reach: number): string | null => {
   let nearest: { id: string; away: number } | null = null
-  for (const { id, at, radius } of pins) {
-    const away = Math.max(0, distance(at, point) - radius)
-    if (away <= reach && (nearest === null || away < nearest.away)) nearest = { id, away }
+  for (const pin of pins) {
+    const away = Math.max(0, distance(pin, point) - pin.radius)
+    if (away <= reach && (nearest === null || away < nearest.away)) nearest = { id: pin.id, away }
   }
   return nearest?.id ?? null
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { layoutPins, NAME_LIMIT, pickPin, pinRadius, type Box, type PinArea } from './pins'
+import { layoutPins, NAME_LIMIT, pickPin, pinRadius, type PinArea } from './pins'
+import type { ScreenRect } from './results'
 
 const WORLD = 512
 // The inverse of the map's projection at zoom 5, so tests can place areas in screen pixels.
@@ -35,7 +36,7 @@ const layout = (areas: PinArea[], over: Partial<Parameters<typeof layoutPins>[1]
   })
 const shown = (areas: PinArea[], over = {}) => [...layout(areas, over).shown].sort()
 
-const overlap = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+const overlap = (a: ScreenRect, b: ScreenRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
 describe('pinRadius', () => {
   it('keeps pin areas in proportion to piste km at every zoom', () => {
@@ -166,10 +167,39 @@ describe('names', () => {
     expect(texts([area('off', 400, at(-50, 300)), area('on', 10, at(500, 300))])).toEqual(['on'])
   })
 
+  it('stay inside the visible map', () => {
+    const side = (x: number, y: number) => layout([area('a long name', 100, at(x, y))]).names[0]?.side
+    expect(side(500, 690)).toBe('above')
+    expect(side(20, 300)).toBe('right')
+    expect(side(980, 300)).toBe('left')
+    expect(layout([area('a long name', 100, at(20, 300))], { visible: { left: 0, top: 0, right: 100, bottom: 700 } }).names).toEqual([])
+  })
+
+  it('go to the open area even when nowhere is clear, where they cover the fewest pins', () => {
+    const open = area('open', 900, at(500, 300))
+    const around = [
+      area('b', 400, at(500, 330)),
+      area('a', 400, at(500, 270)),
+      area('a2', 100, at(520, 270)),
+      area('r', 400, at(530, 300)),
+      area('r2', 100, at(548, 300)),
+      area('l', 400, at(470, 300)),
+      area('l2', 100, at(452, 300)),
+    ]
+    expect(layout([open, ...around], { open }).names[0]).toMatchObject({ id: 'open', side: 'below' })
+  })
+
   it('go to the open area first', () => {
     const open = area('open', 20, at(500, 312))
     const big = area('big', 400, at(500, 280))
     expect(texts([big, open], { open })[0]).toBe('open')
+  })
+
+  it('list the open area first among the pins, and which pins are large', () => {
+    const open = area('open', 20, at(100, 100))
+    const { shown, large } = layout([area('big', 400, at(500, 280)), open], { open })
+    expect([...shown]).toEqual(['open', 'big'])
+    expect([...large]).toEqual(['big'])
   })
 
   it('wrap a long name onto short lines', () => {
@@ -180,8 +210,8 @@ describe('names', () => {
 
 describe('pickPin', () => {
   const pins = [
-    { id: 'big', at: { x: 100, y: 100 }, radius: 12 },
-    { id: 'small', at: { x: 120, y: 100 }, radius: 2 },
+    { id: 'big', x: 100, y: 100, radius: 12 },
+    { id: 'small', x: 120, y: 100, radius: 2 },
   ]
 
   it('picks the pin pointed at, even with another one nearby', () => {
@@ -200,6 +230,6 @@ describe('pickPin', () => {
   })
 
   it('picks the first of two pins that overlap', () => {
-    expect(pickPin([{ id: 'open', at: { x: 105, y: 100 }, radius: 10 }, ...pins], { x: 104, y: 100 }, 6)).toBe('open')
+    expect(pickPin([{ id: 'open', x: 105, y: 100, radius: 10 }, ...pins], { x: 104, y: 100 }, 6)).toBe('open')
   })
 })

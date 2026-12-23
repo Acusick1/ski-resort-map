@@ -8,7 +8,7 @@ export const OUTLINE_FILL = 'outline-fill'
 export const OUTLINE_LINE = 'outline-line'
 // Non-matching areas: faint grey context, with a tooltip but no highlight or click.
 export const CONTEXT = 'area-context'
-// Matching areas, less the ones a larger pin would overlap.
+// Matching areas, less the ones a larger pin would overlap, plus the open area.
 export const PINS = 'area-pins'
 // The hovered and selected areas.
 export const ACTIVE = 'area-active'

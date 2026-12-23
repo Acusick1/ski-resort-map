@@ -28,7 +28,6 @@
     PIN_SCALE,
     pickPin,
     pinRadius,
-    SMALL_PIN,
     type PinArea,
   } from './pins'
   import PinTooltip from './PinTooltip.svelte'
@@ -170,7 +169,7 @@
     void viewVersion
     if (!map || !pointed) return null
     const { x, y } = map.project(lngLat(pointed))
-    // A grey dot is no larger than the smallest pins.
+    // Grey dots grow to 4 px.
     const radius = matchIds.has(pointed.properties.id)
       ? pinRadius(pointed.properties.piste_km, map.getZoom())
       : 4
@@ -256,6 +255,8 @@
         paint: {
           'circle-color': '#e8472f',
           'circle-radius': pinRadiusByZoom(),
+          // The same size all over a tilted map, so sizes still compare.
+          'circle-pitch-scale': 'viewport',
           'circle-stroke-width': 1.25,
           'circle-stroke-color': '#fff',
         },
@@ -268,6 +269,7 @@
         paint: {
           'circle-color': '#f08c00',
           'circle-radius': pinRadiusByZoom(),
+          'circle-pitch-scale': 'viewport',
           'circle-stroke-width': 3,
           'circle-stroke-color': '#1b2430',
         },
@@ -290,7 +292,8 @@
           'icon-padding': 0,
         },
       })
-      // Already placed clear of each other and the pins. On top, so the basemap's names give way.
+      // `layoutPins` has already placed these clear of each other and the large pins, for the view the
+      // map came to rest in. On top, so the basemap's names give way.
       instance.addLayer({
         id: PIN_LABELS,
         type: 'symbol',
@@ -306,7 +309,9 @@
           'text-anchor': ['get', 'anchor'],
           'text-offset': ['get', 'offset'],
           'text-justify': 'auto',
-          'text-allow-overlap': true,
+          // While zooming out they close in on each other, and the later ones give way.
+          'symbol-sort-key': ['get', 'order'],
+          'text-padding': 0,
         },
         paint: {
           'text-color': '#1b2430',
@@ -320,10 +325,14 @@
     const pinAt = (point: maplibregl.Point): string | null => {
       if (!styled || !layout) return null
       const zoom = instance.getZoom()
-      // The open area comes first, as it is drawn in front.
+      const { lng: pointed } = instance.unproject(point)
       const pins = [...layout.shown].flatMap((id) => {
         const f = featureById.get(id)
-        return f ? [{ id, at: instance.project(lngLat(f)), radius: pinRadius(f.properties.piste_km, zoom) }] : []
+        if (!f) return []
+        const [lng, lat] = lngLat(f)
+        // On the copy of the world that is pointed at.
+        const { x, y } = instance.project([lng + 360 * Math.round((pointed - lng) / 360), lat])
+        return [{ id, x, y, radius: pinRadius(f.properties.piste_km, zoom) }]
       })
       return pickPin(pins, point, byMouse ? MOUSE_REACH : TOUCH_REACH)
     }
@@ -493,18 +502,16 @@
 
   $effect(() => {
     if (!map || !styled || !layout) return
-    const zoom = map.getZoom()
     const at = (id: string, properties: object): GeoJSON.Feature[] => {
       const f = featureById.get(id)
       return f ? [{ type: 'Feature', geometry: f.geometry, properties }] : []
     }
-    const guards = [...layout.shown].flatMap((id) => {
-      const piste_km = featureById.get(id)?.properties.piste_km ?? 0
-      return pinRadius(piste_km, zoom) > SMALL_PIN ? at(id, { id, piste_km }) : []
-    })
-    const names = layout.names.flatMap(({ id, text, side, gap }) => {
+    const guards = [...layout.large].flatMap((id) =>
+      at(id, { id, piste_km: featureById.get(id)?.properties.piste_km }),
+    )
+    const names = layout.names.flatMap(({ id, text, side, gap }, order) => {
       const { anchor, offset } = NAME_PLACES[side]
-      return at(id, { id, text, anchor, offset: offset.map((o) => (o * gap) / NAME_SIZE) })
+      return at(id, { id, text, order, anchor, offset: offset.map((o) => (o * gap) / NAME_SIZE) })
     })
     map
       .getSource<maplibregl.GeoJSONSource>(LABEL_SOURCE)

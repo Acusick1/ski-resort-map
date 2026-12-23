@@ -5,11 +5,13 @@ const PIN_GAP = 9
 const EDGE_GAP = 8
 
 export type Point = { x: number; y: number }
+// A pin on screen, or a grey dot.
+export type Circle = Point & { radius: number }
 
 // Where a pin's tooltip goes: centred above the pin, or below it when the top has no room, and
 // inside the visible map. Null when the pin itself is out of sight.
 export const placeTooltip = (
-  pin: Point & { radius: number },
+  pin: Circle,
   size: { width: number; height: number },
   visible: ScreenRect,
 ): { left: number; top: number } | null => {
