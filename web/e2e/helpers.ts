@@ -37,6 +37,19 @@ export const stubTiles = async (page: Page) => {
   })
 }
 
+export const DATA = '**/data/linked-areas.geojson'
+
+// Holds the area data back until the returned function is called.
+export const holdData = async (page: Page) => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(DATA, async (route) => {
+    await held
+    await route.continue()
+  })
+  return release
+}
+
 export const waitForMapIdle = (page: Page) =>
   page.waitForFunction((source) => {
     const map = window.__map
@@ -44,6 +57,8 @@ export const waitForMapIdle = (page: Page) =>
   }, SOURCE)
 
 export const heading = (page: Page) => page.getByTestId('match-count')
+// Exact, as the list inside it is named "Loading ski areas…" at first.
+export const skiPanel = (page: Page) => page.getByRole('region', { name: 'Ski areas', exact: true })
 export const card = (page: Page) => page.getByRole('complementary', { name: 'Area details' })
 export const row = (page: Page, name: RegExp) => page.getByRole('button', { name })
 
@@ -124,7 +139,7 @@ export const expectFramedBesidePanel = async (page: Page, bounds: [[number, numb
 export const expectBesidePanel = async (page: Page, bounds: [[number, number], [number, number]]) => {
   const corners = await page.evaluate((b) => b.map((c) => window.__map.project(c as [number, number])), bounds)
   const map = await page.locator('.map').boundingBox()
-  const panel = await page.getByRole('region', { name: 'Ski areas', exact: true }).boundingBox()
+  const panel = await skiPanel(page).boundingBox()
   if (!map || !panel) throw new Error('map or panel not visible')
   const [sw, ne] = corners as unknown as [{ x: number; y: number }, { x: number; y: number }]
   const coversLeft = panel.width < map.width / 2

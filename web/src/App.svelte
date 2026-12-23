@@ -305,7 +305,9 @@
       try {
         const response = await fetch(DATA_URL)
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        areas = (await response.json()) as AreaCollection
+        const data = (await response.json()) as AreaCollection | null
+        if (!Array.isArray(data?.features)) throw new Error('not a set of areas')
+        areas = data
         filters.countries = filters.countries.filter((c) => countryCodes.includes(c))
         // A deep link frames its area over the link's map view; a stale id is dropped silently.
         const linked = readArea()

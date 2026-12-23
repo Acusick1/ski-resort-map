@@ -1,5 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
-import { card, clickLngLat, hoverLngLat, jumpTo, pagePoint, row, settled, stubTiles, waitForMapIdle } from './helpers'
+import {
+  card,
+  clickLngLat,
+  hoverLngLat,
+  jumpTo,
+  pagePoint,
+  row,
+  settled,
+  skiPanel,
+  stubTiles,
+  waitForMapIdle,
+} from './helpers'
 
 test.beforeEach(({ page }) => stubTiles(page))
 
@@ -67,7 +78,7 @@ test.describe('with a mouse', () => {
 
   test('stays in the visible map for a pin beside the panel or in a corner', async ({ page }) => {
     await load(page)
-    const panel = (await page.getByRole('region', { name: 'Ski areas', exact: true }).boundingBox())!
+    const panel = (await skiPanel(page).boundingBox())!
     const map = (await page.locator('.map').boundingBox())!
     const right = panel.x + panel.width
     for (const [x, y] of [

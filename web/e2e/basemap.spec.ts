@@ -1,6 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ACTIVE, DOTS, OUTLINE_LINE, PINS } from '../src/lib/layers'
-import { card, chamonixBounds, expectBesidePanel, heading, row, STUB_STYLE, stubTiles, view } from './helpers'
+import {
+  card,
+  chamonixBounds,
+  expectBesidePanel,
+  heading,
+  row,
+  skiPanel,
+  STUB_STYLE,
+  stubTiles,
+  view,
+} from './helpers'
 
 const HANGING_TILES_STYLE = {
   ...STUB_STYLE,
@@ -75,7 +85,7 @@ test('the first view leaves out what the panel covers, without easing there', as
   })
   await page.goto(ALL_FOUR)
   await expect(heading(page)).toHaveText('4 in map view of 4 matching')
-  const panel = (await page.getByRole('region', { name: 'Ski areas', exact: true }).boundingBox())!
+  const panel = (await skiPanel(page).boundingBox())!
   const padding = await page.evaluate(() => window.__map.getPadding())
   if (isMobile) expect(padding.bottom).toBe(Math.round(panel.height))
   else expect(padding.left).toBe(panel.x + panel.width)

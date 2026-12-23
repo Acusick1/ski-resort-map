@@ -6,9 +6,11 @@ import {
   filtersHeading,
   filtersSection,
   heading,
+  holdData,
   jumpTo,
   row,
   settled,
+  skiPanel,
   stubTiles,
   view,
   waitForMapIdle,
@@ -20,13 +22,12 @@ test.beforeEach(({ page }) => stubTiles(page))
 
 const HEIGHTS = { peek: 144, half: 406, full: 747 }
 
-const sheet = (page: Page) => page.getByRole('region', { name: 'Ski areas', exact: true })
 const grabber = (page: Page) => page.getByRole('button', { name: /^Panel height/ })
 const searchBox = (page: Page) => page.getByRole('searchbox', { name: 'Search areas and villages' })
 
 const expectSnap = async (page: Page, snap: keyof typeof HEIGHTS) => {
   await expect(grabber(page)).toHaveAccessibleName(`Panel height: ${snap}`)
-  await expect.poll(async () => (await sheet(page).boundingBox())?.height).toBe(HEIGHTS[snap])
+  await expect.poll(async () => (await skiPanel(page).boundingBox())?.height).toBe(HEIGHTS[snap])
 }
 
 const dragFrom = async (page: Page, x: number, y: number, toY: number) => {
@@ -38,7 +39,7 @@ const dragFrom = async (page: Page, x: number, y: number, toY: number) => {
 
 // Drags the header until the sheet's top edge is near `height` above the bottom of the screen.
 const dragTo = async (page: Page, height: number) => {
-  const box = await sheet(page).boundingBox()
+  const box = await skiPanel(page).boundingBox()
   if (!box) throw new Error('sheet not visible')
   await dragFrom(page, 100, box.y + 30, 812 - height + 30)
 }
@@ -242,12 +243,7 @@ test('moving the sheet while the map flies to an area still frames it', async ({
 })
 
 test('a sheet already full when the data loads holds the first scope', async ({ page }) => {
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/data/linked-areas.geojson', async (route) => {
-    await held
-    await route.continue()
-  })
+  const release = await holdData(page)
   await page.goto('/#map=9/47.1/10.25')
   await searchBox(page).tap()
   await expectSnap(page, 'full')
@@ -259,12 +255,7 @@ test('a sheet already full when the data loads holds the first scope', async ({ 
 })
 
 test('a link to an area brings a sheet raised during the load back to half', async ({ page }) => {
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/data/linked-areas.geojson', async (route) => {
-    await held
-    await route.continue()
-  })
+  const release = await holdData(page)
   await page.goto('/?area=chamonix')
   await searchBox(page).tap()
   await expectSnap(page, 'full')
@@ -363,7 +354,7 @@ test('the download link and attribution sit above the sheet at every snap point'
   for (const snap of ['half', 'full', 'peek']) {
     await expect(grabber(page)).toHaveAccessibleName(`Panel height: ${snap}`)
     await expect(async () => {
-      const top = (await sheet(page).boundingBox())!.y
+      const top = (await skiPanel(page).boundingBox())!.y
       const d = (await download.boundingBox())!
       const a = (await attribution.boundingBox())!
       for (const box of [d, a]) {
