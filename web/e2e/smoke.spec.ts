@@ -346,6 +346,23 @@ test('the filters heading stands apart from the filters it holds', async ({ page
     expect(row.size).toBeLessThan(title.size)
     expect(row.weight).toBeLessThan(title.weight)
   }
+
+  // The rows' arrows are nested too, whether or not "Clear all" and a row's × show.
+  const right = async (button: Locator) => {
+    const { x, width } = (await button.locator('.chevron').boundingBox())!
+    return x + width
+  }
+  const expectNested = async () => {
+    const edges = []
+    for (const label of ['Altitude', 'Size', 'Snow', 'Country']) edges.push(await right(filterRow(page, label)))
+    expect(new Set(edges).size).toBe(1)
+    expect(edges[0]).toBeLessThan(await right(filtersHeading(page)))
+  }
+  await expectNested()
+  await expandFilter(page, 'Country')
+  await filtersSection(page).getByRole('checkbox').first().check()
+  await expect(filtersSection(page).getByRole('button', { name: 'Clear all' })).toBeVisible()
+  await expectNested()
 })
 
 test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page }) => {

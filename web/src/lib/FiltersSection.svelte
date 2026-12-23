@@ -77,7 +77,7 @@
     <h2>
       <button
         type="button"
-        class="toggle"
+        class={['toggle', { clearable: applied.length > 0 }]}
         bind:this={heading}
         aria-expanded={open}
         aria-controls="filter-rows"
@@ -161,6 +161,7 @@
   }
 
   header {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
@@ -205,7 +206,7 @@
   .expand {
     flex: 1;
     min-height: 36px;
-    padding: 0 16px 0 28px;
+    padding: 0 28px;
     font-size: 0.85rem;
   }
 
@@ -246,6 +247,10 @@
     color: #465160;
   }
 
+  .toggle.clearable .value {
+    margin-right: 4rem;
+  }
+
   .toggle .value.set {
     color: #174fb0;
   }
@@ -254,9 +259,14 @@
     flex: 1;
   }
 
+  .expand .value.set {
+    margin-right: 32px;
+  }
+
+  /* Lies over the heading's button, in the room .clearable leaves, so the arrow stays at the edge. */
   .clear-all {
-    flex: none;
-    margin-right: 16px;
+    position: absolute;
+    right: 54px;
     min-height: 36px;
     padding: 0;
     border: 0;
@@ -275,6 +285,7 @@
   }
 
   .row {
+    position: relative;
     display: flex;
     align-items: center;
     min-height: 36px;
@@ -287,11 +298,12 @@
     font-weight: 500;
   }
 
+  /* Before the arrow too, so the rows' arrows stay in line. */
   .clear {
-    flex: none;
+    position: absolute;
+    right: 58px;
     width: 36px;
     height: 36px;
-    margin-right: 8px;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -331,7 +343,7 @@
   }
 
   .controls {
-    padding: 6px 16px 4px 28px;
+    padding: 6px 28px 4px;
   }
 
   /* Taller rows for touch. */
@@ -339,6 +351,10 @@
     .row,
     .expand {
       min-height: 44px;
+    }
+
+    .expand .value.set {
+      margin-right: 40px;
     }
 
     .clear {
