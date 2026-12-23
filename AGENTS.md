@@ -2,6 +2,18 @@
 
 A map-first finder for European ski resorts. An offline Python pipeline in `pipeline/` (managed with `uv`) turns OpenSkiMap data into one static GeoJSON of linked areas; a Svelte + TypeScript + MapLibre GL single-page app in `web/` loads that file, and GitHub Pages hosts it. The product spec, domain terms and test seams are in [issue #1](https://github.com/Acusick1/ski-resort-map/issues/1); the tickets that build it are its sub-issues. Documentation is indexed in [README.md](README.md#documentation).
 
+## Documentation
+
+Docs follow [Diátaxis](https://diataxis.fr). Each page has one purpose, and its folder says which:
+
+- `docs/how-to/`: steps to reach a goal.
+- `docs/reference/`: facts to look up. UI behaviour goes in `docs/reference/app.md`.
+- `docs/explanation/`: how something works and why.
+
+Keep `README.md` to the introduction, quick start, docs index and data licence, and add each new page to its index. Keep its `Dataset` heading: the live map's credits link to it.
+
+Write paragraphs of at most three sentences, and use a list or table for parallel facts. Name a setting and link to the file that holds its value.
+
 ## Agent skills
 
 ### Issue tracker
