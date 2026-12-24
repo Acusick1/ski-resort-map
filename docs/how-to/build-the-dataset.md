@@ -23,3 +23,11 @@ You need [uv](https://docs.astral.sh/uv/). Run every command from `pipeline/`.
    ```sh
    uv run ski-pipeline build --input ../data/openskimap --output ../web/public/data/linked-areas.geojson
    ```
+
+## Regenerate the snow cover
+
+The build reads each piste's April snow cover from `snow-cover.csv`, which is committed. Regenerate it when many pistes have been added or remapped since. This downloads about 300 MB of satellite images, which it doesn't keep:
+
+```sh
+uv run ski-pipeline snow-cover --input ../data/openskimap
+```

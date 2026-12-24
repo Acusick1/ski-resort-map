@@ -8,7 +8,24 @@ SnowKind = Literal["estimate"]
 class SnowConfig:
     reference_latitude: float
     latitude_m_per_degree: float
-    bands_m: tuple[float, ...]
+    min_cover_fraction: float
+    bands: tuple[float, ...]
+    blend_intercept: float
+    blend_per_elevation_km: float
+    blend_april_cover: float
+    elevation_only_intercept: float
+    elevation_only_per_elevation_km: float
+
+
+@dataclass(frozen=True)
+class SnowInputs:
+    lat: float
+    # Mean elevation of the pistes, weighted by length.
+    elevation_m: float
+    # Share of clear April satellite observations of the pistes that show snow.
+    april_cover: float | None
+    # Share of the piste km that april_cover describes.
+    cover_fraction: float
 
 
 @dataclass(frozen=True)
@@ -18,18 +35,25 @@ class SnowMetric:
 
 
 class SnowSource(Protocol):
-    def metric(self, lat: float, summit_m: float, base_m: float) -> SnowMetric: ...
+    def metric(self, area: SnowInputs) -> SnowMetric: ...
 
 
-class ElevationSnowReliability:
+class SnowReliability:
     def __init__(self, config: SnowConfig) -> None:
         self._config = config
 
-    def adjusted_mid_elevation_m(self, lat: float, summit_m: float, base_m: float) -> float:
+    def score(self, area: SnowInputs) -> float:
         c = self._config
-        return (summit_m + base_m) / 2 + c.latitude_m_per_degree * (lat - c.reference_latitude)
+        adjusted_m = area.elevation_m + c.latitude_m_per_degree * (area.lat - c.reference_latitude)
+        elevation_km = adjusted_m / 1000
+        if area.april_cover is None or area.cover_fraction < c.min_cover_fraction:
+            return c.elevation_only_intercept + c.elevation_only_per_elevation_km * elevation_km
+        return (
+            c.blend_intercept
+            + c.blend_per_elevation_km * elevation_km
+            + c.blend_april_cover * area.april_cover
+        )
 
-    def metric(self, lat: float, summit_m: float, base_m: float) -> SnowMetric:
-        elevation = self.adjusted_mid_elevation_m(lat, summit_m, base_m)
-        rating = 1 + sum(elevation >= band for band in self._config.bands_m)
-        return SnowMetric(rating, "estimate")
+    def metric(self, area: SnowInputs) -> SnowMetric:
+        score = self.score(area)
+        return SnowMetric(1 + sum(score >= band for band in self._config.bands), "estimate")

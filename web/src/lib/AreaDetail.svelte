@@ -80,7 +80,7 @@
     {/each}
   </dl>
   {#if area.snow}
-    <p class="note">Snow reliability is estimated from elevation and latitude. It is not snow depth.</p>
+    <p class="note">Snow reliability is estimated from elevation, latitude and past April snow cover. It is about natural snow, not snow depth or piste conditions.</p>
   {/if}
 
   <h3>Altitude profile</h3>

@@ -3,8 +3,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from ski_pipeline.build import BuildError, build
+from ski_pipeline.build import BuildError, build, piste_midpoints
 from ski_pipeline.config import load_config, load_overrides
+from ski_pipeline.snow_cover import SnowCover, cells
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -31,25 +32,62 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         help="previously published dataset; the build fails if it emits far fewer areas",
     )
+    bd.add_argument(
+        "--snow-cover",
+        type=Path,
+        default=Path("snow-cover.csv"),
+        help="April snow cover written by the snow-cover command",
+    )
+
+    sc = commands.add_parser(
+        "snow-cover",
+        help="download satellite data to rewrite the April snow cover that build reads",
+    )
+    sc.add_argument(
+        "--input",
+        type=Path,
+        required=True,
+        help="folder with ski_areas and runs .geojson files",
+    )
+    sc.add_argument("--output", type=Path, default=Path("snow-cover.csv"))
+    sc.add_argument("--config", type=Path, default=Path("config.toml"))
     return parser
+
+
+def _build(args: argparse.Namespace) -> None:
+    summary = build(
+        args.input,
+        args.output,
+        load_config(args.config),
+        args.previous,
+        load_overrides(args.overrides),
+        snow_cover=SnowCover.read(args.snow_cover),
+    )
+    print(
+        f"read {summary.areas_read} ski areas ({summary.areas_kept} kept); "
+        f"{summary.linked_emitted} linked areas emitted, "
+        f"{summary.linked_excluded} excluded by threshold",
+        file=sys.stderr,
+    )
+
+
+def _snow_cover(args: argparse.Namespace) -> None:
+    # Only this command needs the raster library, which is slow to import.
+    from ski_pipeline.modis import april_snow_cover
+
+    pistes = piste_midpoints(args.input, load_config(args.config).countries)
+    cover = april_snow_cover(cells(pistes))
+    cover.write(args.output)
+    print(f"{len(cover.counts)} cells written to {args.output}", file=sys.stderr)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        summary = build(
-            args.input,
-            args.output,
-            load_config(args.config),
-            args.previous,
-            load_overrides(args.overrides),
-        )
-        print(
-            f"read {summary.areas_read} ski areas ({summary.areas_kept} kept); "
-            f"{summary.linked_emitted} linked areas emitted, "
-            f"{summary.linked_excluded} excluded by threshold",
-            file=sys.stderr,
-        )
+        if args.command == "build":
+            _build(args)
+        else:
+            _snow_cover(args)
     except (OSError, ValueError, KeyError, BuildError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

@@ -31,13 +31,32 @@ outline_buffer_m = 200
 outline_simplify_m = 50
 max_outlines_mb = 0.8
 
-# Snow reliability 1-5: banded latitude-adjusted mean elevation, (summit + base) / 2 plus
-# latitude_m_per_degree for each degree north of reference_latitude. An elevation reaching the
-# n-th band rates n + 1.
+# Snow reliability 1-5. An area's score is roughly its days with 30 cm of natural snow from December
+# to April: intercept + per_elevation_km x elevation + april_cover x cover. A score reaching the n-th
+# band rates n + 1.
+#
+# elevation  Mean of the pistes in km, weighted by length, plus latitude_m_per_degree for each degree
+#            north of reference_latitude.
+# cover      Share (0 to 1) of clear April satellite observations of the pistes that show snow, from
+#            snow-cover.csv.
+#
+# [snow.elevation_only] scores an area when less than min_cover_fraction of its piste km has cover.
+# Both formulas were fitted on Alpine weather stations, and the bands split the areas of December
+# 2026 into fifths: https://github.com/Acusick1/ski-resort-map/issues/57
 [snow]
 reference_latitude = 46.0
 latitude_m_per_degree = 95
-bands_m = [1400, 1600, 1800, 2100]
+min_cover_fraction = 0.5
+bands = [76.5, 100.9, 116.3, 130.3]
+
+[snow.blend]
+intercept = 6.7
+per_elevation_km = 20.1
+april_cover = 87.1
+
+[snow.elevation_only]
+intercept = -50.0
+per_elevation_km = 82.4
 
 # An area is good for a level when its piste km at the listed difficulties reach min_km.
 [good_for.beginner]
