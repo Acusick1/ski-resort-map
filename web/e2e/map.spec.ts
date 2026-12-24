@@ -190,6 +190,17 @@ test('while the outlines hang an area opens at its centre, and is framed once th
   await expectFramedBesidePanel(page, await chamonixBounds(page))
 })
 
+test('resizing the window while the map zooms to an area still frames it', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'A phone’s map is resized with its sheet.')
+  await load(page, '/#map=4/45/5.6')
+  await row(page, /^Chamonix Valley/).click()
+  await expect.poll(() => page.evaluate(() => window.__map.isMoving() && window.__map.getZoom() > 4.5)).toBe(true)
+  // Nothing but the size changes, as the panel stays as wide.
+  await page.setViewportSize({ width: 900, height: 500 })
+  await settled(page)
+  await expectFramedBesidePanel(page, await chamonixBounds(page))
+})
+
 test('turning the map with the compass counts as the user moving it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Drags the compass with a mouse.')
   await load(page, '/#map=4/45/5.6')

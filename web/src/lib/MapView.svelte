@@ -87,7 +87,7 @@
   // Whether the style has loaded and the app's layers are on it. Until then the map draws nothing,
   // but it still moves and projects.
   let styled = $state(false)
-  // The frame whose flight is under way, to redo if the padding changes before it lands.
+  // The frame whose flight is under way, to redo if the padding or size changes before it lands.
   let flyingFrame: (() => void) | null = null
   // The same, for the moment after something ends the flight early.
   let cutShort: (() => void) | null = null
@@ -311,10 +311,11 @@
     // Nor do the compass's moves, but only the user turns or tilts the map.
     instance.on('rotatestart', () => onusermove())
     instance.on('pitchstart', () => onusermove())
-    // A resize changes the view without a move, and ends any flight just before this.
+    // A resize changes the view without a move. A flight it finds under way goes on to where the old
+    // size put the area, or has ended just before this.
     instance.on('resize', () =>
       untrack(() => {
-        const frameAgain = cutShort
+        const frameAgain = cutShort ?? flyingFrame
         cutShort = null
         frameAgain?.()
         restVersion++
