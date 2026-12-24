@@ -166,10 +166,8 @@ export const clickAt = async (page: Page, x: number, y: number) => {
 
 // Two clicks or taps on one spot, too close together for the map to have settled between them.
 export const doubleClickAt = async (page: Page, x: number, y: number) => {
-  if (await isTouch(page)) {
-    await page.touchscreen.tap(x, y)
-    await page.touchscreen.tap(x, y)
-  } else await page.mouse.dblclick(x, y)
+  if (await isTouch(page)) await slowDoubleTapAt(page, x, y, async () => {})
+  else await page.mouse.dblclick(x, y)
 }
 
 // A double tap whose second tap waits for `between`. The browser is told they were 250 ms apart, so

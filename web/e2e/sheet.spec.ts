@@ -458,6 +458,7 @@ test('an area tapped a while ago has no say in a double tap on the sheet', async
   const at = await pagePoint(page, CHAMONIX)
   await page.touchscreen.tap(at.x, at.y)
   await expectSnap(page, 'half')
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
   await settled(page)
   // Away from it, where zooming to it would show. Closing it would also come back to this zoom.
   await jumpTo(page, CHAMONIX, 5)
