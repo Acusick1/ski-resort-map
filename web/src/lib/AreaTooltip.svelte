@@ -39,18 +39,20 @@
     display: flex;
     box-sizing: border-box;
     flex-direction: column;
-    gap: 2px;
-    width: 240px;
-    padding: 10px 12px;
-    border-radius: 8px;
+    gap: 1px;
+    width: max-content;
+    max-width: 180px;
+    padding: 6px 8px;
+    border-radius: 6px;
     background: #fff;
-    box-shadow: 0 2px 12px rgb(0 0 0 / 0.3);
-    font-size: 0.85rem;
+    box-shadow: 0 1px 8px rgb(0 0 0 / 0.3);
+    font-size: 0.7rem;
+    line-height: 1.3;
     pointer-events: none;
   }
 
   .name {
-    font-size: 1rem;
+    font-size: 0.8rem;
     font-weight: 600;
   }
 
@@ -60,7 +62,7 @@
 
   .stats {
     display: flex;
-    gap: 12px;
+    gap: 8px;
     color: #33404d;
     font-variant-numeric: tabular-nums;
   }

@@ -207,7 +207,8 @@ export const addAreas = (m: maplibregl.Map): void => {
     type: 'symbol',
     source: SOURCE,
     filter: NONE,
-    paint: { 'text-color': '#14202e', 'text-halo-color': 'rgba(255, 255, 255, 0.85)', 'text-halo-width': 1.6 },
+    // The reverse of the basemap's place names, which are dark on white.
+    paint: { 'text-color': '#ffffff', 'text-halo-color': '#14202e', 'text-halo-width': 1.4 },
   }
   const layout: maplibregl.SymbolLayerSpecification['layout'] = {
     'text-field': ['coalesce', ['get', 'name'], UNNAMED],
