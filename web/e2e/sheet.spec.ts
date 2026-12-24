@@ -459,13 +459,14 @@ test('an area tapped a while ago has no say in a double tap on the sheet', async
   await page.touchscreen.tap(at.x, at.y)
   await expectSnap(page, 'half')
   await settled(page)
-  const before = await view(page)
+  // Away from it, where zooming to it would show. Closing it would also come back to this zoom.
+  await jumpTo(page, CHAMONIX, 5)
   await page.waitForTimeout(700)
   // On the grabber: from half to full, then to peek.
   await doubleClickAt(page, at.x, at.y)
   await expect(grabber(page)).not.toHaveAccessibleName('Panel height: half')
   await page.waitForTimeout(400)
-  expect((await view(page)).zoom).toBeCloseTo(before.zoom, 5)
+  expect((await view(page)).zoom).toBeCloseTo(5, 5)
 })
 
 test('a double tap on the grabber that ends on the map does not reopen a closed area', async ({ page }) => {

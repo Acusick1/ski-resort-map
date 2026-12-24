@@ -97,6 +97,7 @@ class NetworkFeature:
     snow: SnowTerrain = field(default_factory=SnowTerrain)
     # Runs and lifts in metres, kept only until the outline stage has used them.
     outline_lines: list[LineString] = field(default_factory=list)
+    # The same in lon/lat, for the area's piste file.
     pistes: list[PisteLine] = field(default_factory=list)
 
 

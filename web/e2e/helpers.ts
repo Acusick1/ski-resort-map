@@ -25,7 +25,7 @@ export const STUB_STYLE = {
   ],
 }
 
-export const ELEVATION = 'https://tiles.mapterhorn.com'
+export const ELEVATION_URL = 'https://tiles.mapterhorn.com'
 
 export const stubTiles = async (page: Page) => {
   await page.route('**/*', (route) => {
@@ -36,7 +36,7 @@ export const stubTiles = async (page: Page) => {
       return route.fulfill({ status: 200, body: '' })
     }
     // No elevation, which the map takes as sea level.
-    if (url.origin === ELEVATION) return route.fulfill({ status: 204 })
+    if (url.origin === ELEVATION_URL) return route.fulfill({ status: 204 })
     return route.abort()
   })
 }

@@ -1,14 +1,13 @@
 <script lang="ts">
   // What the colours of the land mean.
+  import type { Altitude } from './filters'
   import { count } from './format'
   import { landRamp } from './land'
 
-  let { altitude }: { altitude: number } = $props()
+  let { altitude }: { altitude: Altitude } = $props()
 
   const ramp = $derived(landRamp(altitude))
-  const gradient = $derived(
-    ramp.length > 1 ? `linear-gradient(to right, ${ramp.map(([, colour]) => colour).join(', ')})` : ramp[0]?.[1],
-  )
+  const gradient = $derived(`linear-gradient(to right, ${ramp.map(([, colour]) => colour).join(', ')})`)
 </script>
 
 <figure class="key" aria-label="Land colours by altitude">

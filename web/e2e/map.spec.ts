@@ -8,9 +8,10 @@ import {
   clickLngLat,
   DATA,
   drawnIds,
-  ELEVATION,
+  ELEVATION_URL,
   expandFilter,
   expectFramedBesidePanel,
+  expectView,
   filledIds,
   heading,
   hoverLngLat,
@@ -19,6 +20,7 @@ import {
   pagePoint,
   pisteColours,
   row,
+  settled,
   stubTiles,
   view,
   waitForMapIdle,
@@ -128,7 +130,7 @@ test('where names collide the larger area’s shows, and the open one’s always
 })
 
 test('on raised land an area opens from where it is drawn, and is framed', async ({ page, isMobile }) => {
-  await page.route(`${ELEVATION}/**`, (route) => route.fulfill({ path: 'e2e/fixtures/elevation-2500m.png' }))
+  await page.route(`${ELEVATION_URL}/**`, (route) => route.fulfill({ path: 'e2e/fixtures/elevation-2500m.png' }))
   await load(page)
   await jumpTo(page, [6.95, 45.96], 9.5)
   await expect
@@ -149,7 +151,7 @@ test('on raised land an area opens from where it is drawn, and is framed', async
 })
 
 for (const [what, pattern] of [
-  ['elevation tiles', `${ELEVATION}/**`],
+  ['elevation tiles', `${ELEVATION_URL}/**`],
   ['piste files', '**/data/pistes/**'],
   ['outlines', '**/data/outlines.geojson'],
 ] as const) {
@@ -169,6 +171,36 @@ for (const [what, pattern] of [
     expect(errors).toEqual([])
   })
 }
+
+test('while the outlines hang an area still opens and zooms to its centre', async ({ page }) => {
+  await page.route('**/data/outlines.geojson', () => {})
+  await page.goto('/#map=4/45/5.6')
+  await expect.poll(() => namedIds(page)).toContain('chamonix')
+  await clickLngLat(page, CHAMONIX)
+  await expect(card(page)).toBeVisible()
+  await expectView(page, { lng: 6.87, lat: 45.92, zoom: 10 })
+})
+
+test('turning the map with the compass counts as the user moving it', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Drags the compass with a mouse.')
+  await load(page, '/#map=4/45/5.6')
+  await row(page, /^Chamonix Valley/).click()
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(9)
+  await settled(page)
+  const box = (await page.getByRole('button', { name: /rotate map/ }).boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + 6)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + 6, { steps: 5 })
+  await page.mouse.up()
+  await settled(page)
+  const turned = await page.evaluate(() => window.__map.getBearing())
+  expect(Math.abs(turned)).toBeGreaterThan(5)
+  await page.keyboard.press('Escape')
+  await expect(card(page)).toHaveCount(0)
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => window.__map.getBearing())).toBeCloseTo(turned, 1)
+  expect((await view(page)).zoom).toBeGreaterThan(9)
+})
 
 test('the land’s colours lie under the shading and the areas', async ({ page }) => {
   await load(page)

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import MapView, { type View } from './lib/MapView.svelte'
+  import MapView from './lib/MapView.svelte'
+  import type { Camera } from './lib/mapHash'
   import FiltersSection from './lib/FiltersSection.svelte'
   import MatchCount from './lib/MatchCount.svelte'
   import ResultsList from './lib/ResultsList.svelte'
@@ -36,7 +37,7 @@
   let outlines = $state.raw<OutlineCollection | null>(null)
   // To restore on close: the map view from before zooming to the area, and the control focused
   // before it opened.
-  let returnView: View | null = null
+  let returnView: Camera | null = null
   let opener: Element | null = null
 
   // On a narrow screen the panel is a bottom sheet. Matches the media query in the styles.
@@ -124,13 +125,16 @@
     return loaded
   }
 
+  // The outlines, or null if they are taking too long to keep a zoom waiting.
+  const outlinesSoon = (): Promise<OutlineCollection | null> =>
+    Promise.race([requestOutlines(), new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000))])
+
   const onHover = (id: string | null): void => {
     hoverId = id
   }
 
   // Fits the area's outline beside the panel, or centres its point when there is no outline.
-  const frame = async (id: string, animate: boolean): Promise<void> => {
-    const loaded = await requestOutlines()
+  const frame = (id: string, loaded: OutlineCollection | null, animate: boolean): void => {
     const point = feature(id)
     if (selectedId !== id || !point) return
     const outline = loaded?.features.find((f) => f.properties.id === id)
@@ -173,12 +177,12 @@
   const zoomToOpen = async (): Promise<void> => {
     const id = selectedId
     // The view to return to is the one the flight leaves, which starts once the outlines load.
-    await requestOutlines()
+    const loaded = await outlinesSoon()
     if (id === null || selectedId !== id) return
     returnView ??= mapView.getView()
     if (snap === 'full') moveSheet('half')
     heldIds = null
-    void frame(id, true)
+    frame(id, loaded, true)
   }
 
   // Closing then leaves the map where the user put it.
@@ -307,7 +311,7 @@
           else {
             selectedId = linked
             lowerForOpen()
-            void frame(linked, false)
+            frame(linked, await outlinesSoon(), false)
           }
         }
       } catch (e) {
