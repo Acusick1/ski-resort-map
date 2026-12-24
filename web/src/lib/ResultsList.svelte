@@ -75,8 +75,9 @@
   }
 
   // An area that opens goes to the top of the list, as does the open area when the layout changes
-  // what scrolls, or when it gains a row and its detail was outside the scroll. Otherwise the open area stays where it was on screen
-  // as things come and go above it, and so does its row when it closes.
+  // what scrolls, or when it gains a row and its detail was outside the scroll. Otherwise the open
+  // area stays where it was on screen as things come and go above it, and so does its row when it
+  // closes.
   let shown: { id: string; listed: boolean; scroller?: HTMLElement } | null = null
   let lastInputs: { matches: AreaFeature[]; sort: SortKey } | null = null
   // The list can change again before the hold takes effect.
