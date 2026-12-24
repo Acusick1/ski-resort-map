@@ -16,8 +16,8 @@ import {
   heading,
   holdData,
   jumpTo,
+  moveTo,
   listScroller,
-  outlineIds,
   pagePoint,
   row,
   rowOffset,
@@ -185,15 +185,13 @@ test('search expands to full, and picking a result goes to half', async ({ page 
 
   await searchBox(page).fill('argentiere')
   await page.keyboard.press('Enter')
-  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
+  await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
   await expectSnap(page, 'half')
   await settled(page)
 
   // Closing doesn't refocus the search box, which would expand the sheet again.
-  await card(page).getByRole('button', { name: 'Close' }).tap()
+  await row(page, /^Chamonix Valley/).tap()
   await expect(card(page)).toBeHidden()
-  // The map panned to it, so now it has a row.
-  await expect(row(page, /^Chamonix Valley/)).toBeFocused()
   await expect(searchBox(page)).toBeVisible()
   await expectSnap(page, 'half')
 })
@@ -240,21 +238,17 @@ test('moving the sheet while the map flies to an area still frames it', async ({
   await searchBox(page).fill('argentiere')
   await page.keyboard.press('Enter')
   await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
-  // So the move seen below is the zoom, not the pan to the pin or a zoom waiting for the outlines.
-  await expect.poll(() => outlineIds(page)).toContain('chamonix')
-  await settled(page)
-  await page.keyboard.press('z')
   await page.waitForFunction(() => window.__map.isMoving())
   await grabber(page).focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
   await expectSnap(page, 'peek')
   await settled(page)
-  const pin = await page.evaluate(() => window.__map.project([6.87, 45.92]))
-  expect(pin.x).toBeGreaterThan(0)
-  expect(pin.x).toBeLessThan(375)
-  expect(pin.y).toBeGreaterThan(0)
-  expect(pin.y).toBeLessThan(812 - HEIGHTS.peek)
+  const at = await page.evaluate(() => window.__map.project([6.87, 45.92]))
+  expect(at.x).toBeGreaterThan(0)
+  expect(at.x).toBeLessThan(375)
+  expect(at.y).toBeGreaterThan(0)
+  expect(at.y).toBeLessThan(812 - HEIGHTS.peek)
   expect((await view(page)).zoom).toBeGreaterThan(8)
 })
 
@@ -343,6 +337,8 @@ test('dismissing the search with the filters and an area open rests at peek', as
   await expandFilter(page, 'Size')
   const west = row(page, /^Arlberg West/)
   await west.tap()
+  await expectSnap(page, 'half')
+  await settled(page)
   await listScroller(page).evaluate((el) => (el.scrollTop = 0))
   await searchBox(page).tap()
   await searchBox(page).pressSequentially('a')
@@ -382,31 +378,29 @@ test('a search result in a short list goes to the top once the sheet is at half'
   await expect.poll(async () => Math.abs((await card(page).boundingBox())!.y - top)).toBeLessThan(2)
 })
 
-test('a row opened at full stays there, and the filters come back open', async ({ page }) => {
+test('a row opened at full lowers the sheet to show the map, and the filters come back with full', async ({ page }) => {
   await load(page)
   await jumpTo(page, [10.25, 47.1], 9)
   await expandFilter(page, 'Size')
   await expectSnap(page, 'full')
   await row(page, /^Arlberg East/).tap()
   await expect(card(page)).toBeVisible()
-  await expectSnap(page, 'full')
+  await expectSnap(page, 'half')
   await row(page, /^Arlberg East/).tap()
   await expect(card(page)).toBeHidden()
+  await grabber(page).tap()
   await expectSnap(page, 'full')
   await expect(filterRow(page, 'Size')).toHaveAttribute('aria-expanded', 'true')
 })
 
-test('a pin opened at peek raises the sheet to half and stays in sight', async ({ page }) => {
+test('an area opened at peek raises the sheet to half and stays in sight', async ({ page }) => {
   await load(page)
   await dragTo(page, HEIGHTS.peek)
   await expectSnap(page, 'peek')
   await settled(page)
   await jumpTo(page, CHAMONIX, 8)
   // Near the top, where raising the sheet would push it off the map.
-  await page.evaluate((c) => {
-    const map = window.__map
-    map.panBy([0, map.project(c).y - 60], { animate: false })
-  }, CHAMONIX)
+  await moveTo(page, CHAMONIX, 187, 60)
   await clickLngLat(page, CHAMONIX)
   await expect(card(page)).toBeVisible()
   await expectSnap(page, 'half')
@@ -414,10 +408,10 @@ test('a pin opened at peek raises the sheet to half and stays in sight', async (
   const y = () => page.evaluate((c) => (window.__map.isMoving() ? -1 : window.__map.project(c).y), CHAMONIX)
   await expect.poll(y).toBeGreaterThan(0)
   expect(await y()).toBeLessThan(812 - HEIGHTS.half)
-  expect((await view(page)).zoom).toBeCloseTo(8, 5)
+  await expectFramedBesidePanel(page, await chamonixBounds(page))
 })
 
-test('a double tap on a pin at peek zooms to it, though the first tap moves the map', async ({ page }) => {
+test('a double tap on an area at peek zooms to it, though the first tap moves the map', async ({ page }) => {
   await load(page)
   await dragTo(page, HEIGHTS.peek)
   await expectSnap(page, 'peek')
@@ -434,7 +428,7 @@ test('a double tap on a pin at peek zooms to it, though the first tap moves the 
 for (const [what, y] of [
   ['the grabber', 430],
   ['the open row', 480],
-  ['the detail', 620],
+  ['the detail', 590],
 ] as const) {
   test(`a double tap at peek zooms though the sheet rises under it, to ${what}`, async ({ page }) => {
     await load(page)
@@ -442,10 +436,7 @@ for (const [what, y] of [
     await expectSnap(page, 'peek')
     await settled(page)
     await jumpTo(page, CHAMONIX, 5)
-    await page.evaluate(
-      ([c, to]) => window.__map.panBy([0, window.__map.project(c).y - to], { animate: false }),
-      [CHAMONIX, y] as const,
-    )
+    await moveTo(page, CHAMONIX, 187, y)
     const pin = await pagePoint(page, CHAMONIX)
     const sheetIsUp = () =>
       expect.poll(async () => (await skiPanel(page).boundingBox())!.height, { intervals: [10] }).toBe(HEIGHTS.half)
@@ -457,12 +448,12 @@ for (const [what, y] of [
   })
 }
 
-test('a pin tapped a while ago has no say in a double tap on the sheet', async ({ page }) => {
+test('an area tapped a while ago has no say in a double tap on the sheet', async ({ page }) => {
   await load(page)
   await dragTo(page, HEIGHTS.peek)
   await settled(page)
   await jumpTo(page, CHAMONIX, 5)
-  await page.evaluate((c) => window.__map.panBy([0, window.__map.project(c).y - 430], { animate: false }), CHAMONIX)
+  await moveTo(page, CHAMONIX, 187, 430)
   const pin = await pagePoint(page, CHAMONIX)
   await page.touchscreen.tap(pin.x, pin.y)
   await expectSnap(page, 'half')
@@ -538,7 +529,7 @@ test('the in-view count leaves out what the sheet covers at peek and half', asyn
   const y = () => page.evaluate(() => window.__map.project([6.87, 45.92]).y)
   await dragTo(page, HEIGHTS.peek)
   await expectSnap(page, 'peek')
-  // The map's centre moves down with the sheet, so the pin does too; it stays above the peek sheet.
+  // The map's centre moves down with the sheet, so the area does too; it stays above the peek sheet.
   await expect.poll(async () => Math.round(await y())).toBe(631)
   await expect(heading(page)).toHaveText('1 in map view of 4 matching')
 })

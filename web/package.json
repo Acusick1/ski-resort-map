@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p tsconfig.e2e.json",
-    "build:e2e": "vite build --mode e2e && mkdir -p dist/data && cp e2e/fixtures/linked-areas.geojson e2e/fixtures/outlines.geojson dist/data/",
+    "build:e2e": "vite build --mode e2e && mkdir -p dist/data && cp -R e2e/fixtures/linked-areas.geojson e2e/fixtures/outlines.geojson e2e/fixtures/pistes dist/data/",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },

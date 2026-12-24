@@ -1,16 +1,16 @@
 <script lang="ts">
-  // An area at a glance, beside its hovered pin.
+  // An area at a glance, beside the mouse.
   import DifficultyBar from './DifficultyBar.svelte'
   import { countryNames, km, verticalLabel } from './format'
   import type { ScreenRect } from './results'
-  import { placeTooltip, type Circle } from './tooltip'
+  import { placeTooltip, type Point } from './tooltip'
   import { UNNAMED, type AreaProperties } from './types'
 
-  let { area, pin, visible }: { area: AreaProperties; pin: Circle; visible: ScreenRect } = $props()
+  let { area, at, visible }: { area: AreaProperties; at: Point; visible: ScreenRect } = $props()
 
   let width = $state(0)
   let height = $state(0)
-  const place = $derived(placeTooltip(pin, { width, height }, visible))
+  const place = $derived(placeTooltip(at, { width, height }, visible))
 </script>
 
 <div

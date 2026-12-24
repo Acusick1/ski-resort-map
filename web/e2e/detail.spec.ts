@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  areaBounds,
+  borderedIds,
   card,
   CHAMONIX,
   chamonixBounds,
@@ -15,8 +17,8 @@ import {
   jumpTo,
   listScroller,
   openFilters,
-  outlineIds,
   pagePoint,
+  raiseSheet,
   row,
   rowOffset,
   settled,
@@ -49,10 +51,17 @@ const dragMap = async (page: Page, dx: number, dy: number) => {
   await settled(page)
 }
 
-const gridPoint = (i: number): [number, number] => [9 + (i % 12) * 0.2, 46 + Math.floor(i / 12) * 0.15]
+// Close enough together that all stay in view at the zoom that opening one ends on.
+const CLOSE = 0.01
+// Far enough apart that each has room for its name.
+const APART = 0.2
+const gridPoint = (i: number, spacing: number): [number, number] => [
+  9 + (i % 12) * spacing,
+  46 + Math.floor(i / 12) * spacing * 0.75,
+]
 
-// 120 areas in a grid, largest first, so the last 20 have no row.
-const routeManyAreas = (page: Page) =>
+// 120 areas in a grid, without outlines, largest first, so the last 20 have no row.
+const routeManyAreas = (page: Page, spacing: number) =>
   page.route('**/data/linked-areas.geojson', async (route) => {
     const fixture = (await (await route.fetch()).json()) as {
       features: { properties: Record<string, unknown>; geometry: object }[]
@@ -67,20 +76,21 @@ const routeManyAreas = (page: Page) =>
         piste_km: 200 - i,
         piste_km_by_band: { '2000': 136.9, '2250': 104.2 },
       },
-      geometry: { type: 'Point', coordinates: gridPoint(i) },
+      geometry: { type: 'Point', coordinates: gridPoint(i, spacing) },
     }))
     await route.fulfill({ json: { type: 'FeatureCollection', features } })
   })
 
-const openManyAreas = async (page: Page) => {
-  await routeManyAreas(page)
+const openManyAreas = async (page: Page, spacing = CLOSE) => {
+  await routeManyAreas(page, spacing)
   await page.goto('/')
   await waitForMapIdle(page)
-  await jumpTo(page, [10.1, 46.7], isPhone(page) ? 6.8 : 7.5)
-  await expect(heading(page)).toHaveText('120 in map view of 120 matching')
+  const middle: [number, number] = [9 + 5.5 * spacing, 46 + 3.4 * spacing]
+  await jumpTo(page, middle, spacing === APART ? 7.5 : 10 - Math.log2(spacing / CLOSE))
+  if (spacing !== APART) await expect(heading(page)).toHaveText('120 in map view of 120 matching')
 }
 
-test('rows open in turn under themselves, without moving the map or the list', async ({ page }) => {
+test('areas open in turn under their rows and up close on the map, and Back returns', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
@@ -89,7 +99,6 @@ test('rows open in turn under themselves, without moving the map or the list', a
   expect(ids).toHaveLength(4)
 
   const west = row(page, /^Arlberg West/)
-  const chamonix = row(page, /^Chamonix Valley/)
   await expect(west).toHaveAttribute('aria-expanded', 'false')
   await west.click()
   await expect(west).toHaveAttribute('aria-expanded', 'true')
@@ -99,24 +108,27 @@ test('rows open in turn under themselves, without moving the map or the list', a
   await expect(card(page).getByRole('heading', { name: 'Arlberg West' })).toHaveCount(0)
   await expect(card(page).getByRole('button', { name: /Close|Back to results/ })).toHaveCount(0)
   expect(areaParam(page)).toBe('arlberg-west')
-  await expect.poll(() => outlineIds(page)).toContain('arlberg-west')
+  await expect.poll(() => borderedIds(page)).toEqual(['arlberg-west'])
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(8)
+  await expectFramedBesidePanel(page, await areaBounds(page, 'arlberg-west'))
 
-  await chamonix.click()
-  await expect(chamonix).toHaveAttribute('aria-expanded', 'true')
-  await expect(west).toHaveAttribute('aria-expanded', 'false')
+  // Straight to a neighbour, on the map.
+  await jumpTo(page, [10.25, 47.1], 9.5)
+  await clickLngLat(page, [10.29, 47.1])
+  const east = row(page, /^Arlberg East/)
+  await expect(east).toHaveAttribute('aria-expanded', 'true')
   await expect(card(page)).toHaveCount(1)
-  await expect(card(page)).toContainText('77.8 km of pistes above 2,000 m')
-  expect(areaParam(page)).toBe('chamonix')
-  await settled(page)
-  expect(await view(page)).toEqual(before)
-  expect(await rowIds(page)).toEqual(ids)
+  expect(areaParam(page)).toBe('arlberg-east')
+  await expect.poll(() => borderedIds(page)).toEqual(['arlberg-east'])
+  await expectFramedBesidePanel(page, await areaBounds(page, 'arlberg-east'))
 
   // The second area replaced the first one's history entry.
   await page.goBack()
   await expect(card(page)).toHaveCount(0)
   expect(areaParam(page)).toBeNull()
-  await expect(chamonix).toBeFocused()
+  await expect(east).toBeFocused()
   await expectView(page, before)
+  await expect.poll(() => rowIds(page)).toEqual(ids)
 })
 
 test('Enter opens and closes a row, and Escape closes it', async ({ page }) => {
@@ -179,15 +191,14 @@ test('altitude profile values stay on one line', async ({ page }) => {
   expect(lines).toBeLessThan(2)
 })
 
-test('a pin opens its row, scrolled into sight and focused', async ({ page }) => {
-  await openManyAreas(page)
-  const before = await view(page)
-  await clickLngLat(page, gridPoint(70))
-  const opened = row(page, /^Area 70\D/)
+test('an area clicked on the map opens in the list, in sight and focused', async ({ page }) => {
+  await openManyAreas(page, APART)
+  await clickLngLat(page, gridPoint(30, APART))
+  const opened = row(page, /^Area 30\D/)
   await expect(opened).toHaveAttribute('aria-expanded', 'true')
   await expect(opened).toBeFocused()
-  await expect.poll(() => rowOffset(page, 'area-70')).toBe(0)
-  expect(await view(page)).toEqual(before)
+  await expectView(page, { lng: 9 + 6 * APART, lat: 46 + 1.5 * APART, zoom: 10 })
+  await expect(opened).toBeInViewport({ ratio: 1 })
 })
 
 test('an area past the row limit opens above the list, which keeps its place', async ({ page }) => {
@@ -196,7 +207,8 @@ test('an area past the row limit opens above the list, which keeps its place', a
   const scrolled = await listScroll(page)
   expect(scrolled).toBeGreaterThan(0)
 
-  await clickLngLat(page, gridPoint(110))
+  await search(page).fill('Area 110')
+  await page.keyboard.press('Enter')
   await expect(card(page).getByRole('heading', { name: 'Area 110' })).toBeFocused()
   await expect(row(page, /^Area 110\D/)).toHaveCount(0)
   // The row would show these.
@@ -222,6 +234,7 @@ test('an open area moves above the list when it stops matching, and back', async
   await jumpTo(page, [10.25, 47.1], 9)
   await openFilters(page)
   await row(page, /^Arlberg East/).click()
+  await raiseSheet(page)
   const expert = page.getByRole('button', { name: 'Expert', exact: true })
   await expert.click()
   await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
@@ -257,30 +270,28 @@ test('Enter on a search result already in the list opens it and leaves it open',
   await expect(chamonix).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('a search result out of view pans to its pin, and the list waits for the user to move the map', async ({ page }) => {
+test('a search result out of view zooms to it, and closing returns unless the user moved the map', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
   const before = await view(page)
-  await search(page).fill('argentiere')
-  await page.keyboard.press('Enter')
-  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
-  await expectView(page, { lng: 6.87, lat: 45.92, zoom: before.zoom })
-  expect(await rowIds(page)).toEqual(['arlberg-west', 'arlberg-east'])
+  const openChamonix = async () => {
+    await search(page).fill('argentiere')
+    await page.keyboard.press('Enter')
+    await expect(card(page)).toBeVisible()
+    await expect.poll(() => rowIds(page)).toEqual(['chamonix'])
+    await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
+    await expect(card(page)).toHaveCount(1)
+    await expectFramedBesidePanel(page, await chamonixBounds(page))
+  }
+  await openChamonix()
+  await page.keyboard.press('Escape')
+  await expect(card(page)).toHaveCount(0)
+  await expectView(page, before)
+  await expect.poll(() => rowIds(page)).toEqual(['arlberg-west', 'arlberg-east'])
 
-  // A row from the held list still leaves the list as it is, and pans back to its pin.
-  await row(page, /^Arlberg East/).click()
-  await expectView(page, { lng: 10.3, lat: 47.1, zoom: before.zoom })
-  expect(await rowIds(page)).toEqual(['arlberg-west', 'arlberg-east'])
-
-  await search(page).fill('argentiere')
-  await page.keyboard.press('Enter')
-  await expectView(page, { lng: 6.87, lat: 45.92, zoom: before.zoom })
+  await openChamonix()
   await dragMap(page, 60, 30)
-  await expect.poll(() => rowIds(page)).toEqual(['chamonix'])
-  await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
-  await expect(card(page)).toHaveCount(1)
-
   const moved = await view(page)
   await page.keyboard.press('Escape')
   await expect(card(page)).toHaveCount(0)
@@ -288,13 +299,13 @@ test('a search result out of view pans to its pin, and the list waits for the us
   await expectView(page, moved)
 })
 
-test('clicking the open pin frames the outline, and closing goes back to the view before it', async ({ page }) => {
+test('one click on an area’s name opens it and frames its outline', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   const before = await view(page)
-  await row(page, /^Chamonix Valley/).click()
   await clickLngLat(page, CHAMONIX)
+  await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(8)
   await expectFramedBesidePanel(page, await chamonixBounds(page))
   await expect.poll(() => rowIds(page)).toEqual(['chamonix'])
@@ -310,7 +321,6 @@ test('closing after zooming leaves the map where the user moved it', async ({ pa
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
-  await clickLngLat(page, CHAMONIX)
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(8)
   await settled(page)
   const framed = await view(page)
@@ -328,11 +338,10 @@ test('closing after zooming leaves the map where the user moved it', async ({ pa
   expect(lat).toBeCloseTo(moved.lat, 2)
   expect(lng).toBeCloseTo(moved.lng, 2)
 
-  // Forward opens it again, still without moving the map.
+  // Forward opens it again, up close.
   await page.goForward()
   await expect(card(page)).toHaveCount(1)
-  await page.waitForTimeout(500)
-  expect(await view(page)).toEqual(moved)
+  await expectView(page, framed)
 })
 
 test('a deep link opens zoomed to the outline, and closing keeps that view', async ({ page }) => {
@@ -351,13 +360,13 @@ test('a deep link opens zoomed to the outline, and closing keeps that view', asy
   await expectView(page, framed)
 })
 
-test('without outlines clicking the open pin centres the area', async ({ page }) => {
+test('without outlines an area still opens from its name, centred', async ({ page }) => {
   await page.route('**/data/outlines.geojson', (route) => route.fulfill({ status: 404 }))
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
-  await row(page, /^Chamonix Valley/).click()
   await clickLngLat(page, CHAMONIX)
+  await expect(card(page)).toBeVisible()
   await expectView(page, { lng: 6.87, lat: 45.92, zoom: 10 })
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
@@ -368,7 +377,6 @@ test('a single notch of the mouse wheel counts as the user moving the map', asyn
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
-  await clickLngLat(page, CHAMONIX)
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(8)
   await settled(page)
   const framed = await view(page)
@@ -396,34 +404,6 @@ test('searching for the open area brings back its row and the focus', async ({ p
   await expect.poll(() => rowOffset(page, 'area-40')).toBe(0)
 })
 
-test('an area opened while the map moves holds its list, or the one the map settles on if it has no row', async ({
-  page,
-}) => {
-  await page.goto('/')
-  await waitForMapIdle(page)
-  await jumpTo(page, [10.25, 47.1], 9)
-  // Ends on a view with all four areas.
-  const zoomOut = () =>
-    page.evaluate(() => void window.__map.easeTo({ center: [5.6, 45], zoom: 4, duration: 1500 }))
-  await zoomOut()
-  await row(page, /^Arlberg East/).click()
-  await settled(page)
-  expect(await rowIds(page)).toEqual(['arlberg-west', 'arlberg-east'])
-  await page.keyboard.press('Escape')
-  await expect.poll(() => rowIds(page)).toHaveLength(4)
-
-  await jumpTo(page, [10.25, 47.1], 9)
-  await expect.poll(() => rowIds(page)).toHaveLength(2)
-  await search(page).fill('argentiere')
-  await zoomOut()
-  await page.keyboard.press('Enter')
-  await expect.poll(() => rowIds(page)).toHaveLength(4)
-  // Then holds it.
-  await settled(page)
-  await jumpTo(page, [10.25, 47.1], 9)
-  expect(await rowIds(page)).toHaveLength(4)
-})
-
 test('closing twice in quick succession goes back only once', async ({ page }) => {
   await page.goto('/?sort=name')
   await waitForMapIdle(page)
@@ -443,18 +423,20 @@ test('closing twice in quick succession goes back only once', async ({ page }) =
   await expect(card(page)).toHaveCount(0)
 })
 
-test('zooming during a pan returns to where the pan was going', async ({ page }) => {
+test('opening another area mid-flight still returns to the view before the first', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
-  await jumpTo(page, [10.25, 47.1], 9)
-  await search(page).fill('argentiere')
+  await jumpTo(page, [5.6, 45], 4)
+  const before = await view(page)
+  await row(page, /^Chamonix Valley/).click()
+  await page.waitForFunction(() => window.__map.isMoving())
+  await search(page).fill('arlberg west')
   await page.keyboard.press('Enter')
-  await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
-  await page.keyboard.press('z')
-  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(9.5)
-  await settled(page)
+  await expect.poll(() => areaParam(page)).toBe('arlberg-west')
+  await expect.poll(() => borderedIds(page)).toEqual(['arlberg-west'])
+  await expectFramedBesidePanel(page, await areaBounds(page, 'arlberg-west'))
   await page.keyboard.press('Escape')
-  await expectView(page, { lng: 6.87, lat: 45.92, zoom: 9 })
+  await expectView(page, before)
 })
 
 test('closing on desktop an area opened in the phone layout leaves the map alone', async ({ page, isMobile }) => {
@@ -464,7 +446,6 @@ test('closing on desktop an area opened in the phone layout leaves the map alone
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
-  await clickLngLat(page, CHAMONIX)
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(6)
   await settled(page)
   await page.setViewportSize({ width: 1280, height: 720 })
@@ -477,34 +458,29 @@ test('closing on desktop an area opened in the phone layout leaves the map alone
   await expectView(page, before)
 })
 
-test('one click on a pin only opens it; another, much later, zooms and brings back its row', async ({ page }) => {
-  await openManyAreas(page)
+test('clicking the open area zooms back to it and brings back its row', async ({ page }) => {
+  await openManyAreas(page, APART)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  const before = await view(page)
-  await clickLngLat(page, gridPoint(70))
-  await expect(row(page, /^Area 70\D/)).toHaveAttribute('aria-expanded', 'true')
-  // Past any double click.
-  await page.waitForTimeout(800)
-  expect(await view(page)).toEqual(before)
-
-  await listScroller(page).evaluate((el) => (el.scrollTop = 0))
-  await clickLngLat(page, gridPoint(70))
-  await expect.poll(async () => (await view(page)).zoom).toBeCloseTo(10, 5)
+  await clickLngLat(page, gridPoint(30, APART))
+  await expectView(page, { lng: 9 + 6 * APART, lat: 46 + 1.5 * APART, zoom: 10 })
   await settled(page)
-  await expect(row(page, /^Area 70\D/)).toHaveAttribute('aria-expanded', 'true')
-  await expect.poll(() => rowOffset(page, 'area-70')).toBe(0)
+  const opened = await view(page)
+  await dragMap(page, 50, 30)
+  await listScroller(page).evaluate((el) => (el.scrollTop = 0))
+  // Past any double click.
+  await page.waitForTimeout(600)
+  await clickLngLat(page, gridPoint(30, APART))
+  await expectView(page, opened)
+  await expect(row(page, /^Area 30\D/)).toHaveAttribute('aria-expanded', 'true')
+  await expect(row(page, /^Area 30\D/)).toBeInViewport({ ratio: 1 })
 
   // Already there.
-  const zoomed = await view(page)
   await page.waitForTimeout(600)
-  await clickLngLat(page, gridPoint(70))
+  await clickLngLat(page, gridPoint(30, APART))
   await page.waitForTimeout(500)
-  await expectView(page, zoomed)
+  await expectView(page, opened)
   expect(errors).toEqual([])
-
-  await page.keyboard.press('Escape')
-  await expectView(page, before)
 })
 
 test('zooming to an outline the map already fits does nothing', async ({ page }) => {
@@ -521,7 +497,7 @@ test('zooming to an outline the map already fits does nothing', async ({ page })
   expect(errors).toEqual([])
 })
 
-test('a double click on a pin opens and zooms to it; elsewhere it zooms the map a step', async ({ page }) => {
+test('a double click on an area opens and zooms to it; elsewhere it zooms the map a step', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
@@ -543,7 +519,7 @@ test('a double click on a pin opens and zooms to it; elsewhere it zooms the map 
   await expect(card(page)).toHaveCount(0)
 })
 
-test('Z zooms from the open row or detail, and nowhere else', async ({ page }) => {
+test('Z zooms back from the open row or detail, and nowhere else', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
@@ -556,6 +532,9 @@ test('Z zooms from the open row or detail, and nowhere else', async ({ page }) =
 
   await page.keyboard.press('Enter')
   await expect(chamonix).toHaveAttribute('aria-keyshortcuts', 'Z')
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(8)
+  await settled(page)
+  await jumpTo(page, [5.6, 45], 4)
   await page.keyboard.press('Control+z')
   await row(page, /^Arlberg West/).focus()
   await page.keyboard.press('z')
@@ -578,38 +557,43 @@ test('Z still zooms after a click on the detail’s text', async ({ page }) => {
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
+  await settled(page)
+  await jumpTo(page, [5.6, 45], 4)
   await card(page).getByText('Les Houches').click()
   await page.keyboard.press('z')
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
 })
 
-test('zooming on a rotated map turns it north up and fits the whole outline', async ({ page }) => {
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
+test('opening on a turned and tilted map keeps it so, and closing brings the view back', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
-  await page.evaluate(() => window.__map.jumpTo({ bearing: 45 }))
+  await page.evaluate(() => window.__map.jumpTo({ bearing: 45, pitch: 40 }))
+  const facing = () => page.evaluate(() => [window.__map.getBearing(), window.__map.getPitch()].map(Math.round))
+  const before = await view(page)
   await row(page, /^Chamonix Valley/).click()
-  await page.keyboard.press('z')
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
   await expectFramedBesidePanel(page, await chamonixBounds(page))
-  expect(await page.evaluate(() => window.__map.getBearing())).toBeCloseTo(0, 5)
+  expect(await facing()).toEqual([45, 40])
 
-  // Turning it alone is enough to zoom again.
-  await page.evaluate(() => window.__map.jumpTo({ bearing: 45 }))
-  await page.keyboard.press('z')
-  await expect.poll(() => page.evaluate(() => window.__map.getBearing())).toBeCloseTo(0, 5)
-  expect(errors).toEqual([])
+  await page.goBack()
+  await expectView(page, before)
+  expect(await facing()).toEqual([45, 40])
+  // For the link to share.
+  await expect.poll(() => new URL(page.url()).hash).toMatch(/\/45(\.0)?\/40$/)
+  await page.reload()
+  await waitForMapIdle(page)
+  expect(await facing()).toEqual([45, 40])
 })
 
 test('a second click soon after one that closes an area opens nothing, though the map has moved back', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
-  await jumpTo(page, [5.6, 45], 4)
+  // Chamonix is high up the map, clear of the area that opens in the middle.
+  await jumpTo(page, [6.87, 39.5], 5)
   const pin = await pagePoint(page, CHAMONIX)
-  await row(page, /^Arlberg East/).click()
-  await page.keyboard.press('z')
+  await row(page, /^Arlberg West/).click()
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
   await settled(page)
   await clickAt(page, pin.x, pin.y)
@@ -617,30 +601,6 @@ test('a second click soon after one that closes an area opens nothing, though th
   await clickAt(page, pin.x, pin.y)
   await page.waitForTimeout(400)
   await expect(card(page)).toHaveCount(0)
-})
-
-test('a pin clicked right after a near miss closed the last area still opens', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'There the map takes the two as a double tap, and zooms.')
-  await page.goto('/')
-  await waitForMapIdle(page)
-  await jumpTo(page, [5.6, 45], 4)
-  await row(page, /^Arlberg East/).click()
-  await expect(card(page)).toHaveCount(1)
-  const pin = await pagePoint(page, CHAMONIX)
-  const both = page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        const times: number[] = []
-        window.__map.on('click', (e) => {
-          times.push(e.originalEvent.timeStamp)
-          if (times.length === 2) resolve(times[1]! - times[0]!)
-        })
-      }),
-  )
-  await clickAt(page, pin.x + 28, pin.y)
-  await clickAt(page, pin.x, pin.y)
-  expect(await both).toBeLessThan(500)
-  await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
 })
 
 test('closing keeps the row where it was on screen', async ({ page }) => {
@@ -660,8 +620,11 @@ test('Z typed in the search box with an area open does not zoom', async ({ page 
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
-  const before = await view(page)
   await row(page, /^Chamonix Valley/).click()
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(7)
+  await settled(page)
+  await jumpTo(page, [5.6, 45], 4)
+  const before = await view(page)
   await search(page).pressSequentially('zz')
   await expect(search(page)).toHaveValue('zz')
   await page.waitForTimeout(400)
@@ -715,10 +678,12 @@ test('the detail groups its facts under headings, in order', async ({ page }) =>
   await expect(card(page)).not.toContainText(/Good for|112.3 km|2,807 m|not snow depth/)
   await expect(card(page).locator('.bar')).toHaveCount(0)
 
+  await page.keyboard.press('Escape')
   await row(page, /^Arlberg East/).click()
   await expect(card(page)).toContainText('St. Anton')
   await expect(card(page)).not.toContainText(/Freeride|Glacier/)
 
+  await page.keyboard.press('Escape')
   await row(page, /^Unnamed ski area/).click()
   await expect(card(page)).toContainText('No piste altitude data')
   expect(await sectionNames(page)).toEqual(['Difficulty', 'Snow and lifts', 'Altitude'])
@@ -769,13 +734,15 @@ test('an area with no graded pistes has no difficulty section', async ({ page })
 })
 
 test('a map move keeps an open area in place as the rows above it change', async ({ page }) => {
-  await openManyAreas(page)
+  await openManyAreas(page, 0.04)
   await row(page, /^Area 3\D/).click()
+  await expect.poll(async () => (await view(page)).zoom).toBeCloseTo(10, 2)
+  await settled(page)
   // On a phone, with the sort in view above the list.
   await listScroller(page).evaluate((el, phone) => (el.scrollTop = phone ? 110 : 100), isPhone(page))
   const before = await rowOffset(page, 'area-3')
   // Off to the right, so the areas in the first column, Area 0 among them, leave the view.
-  await dragMap(page, isPhone(page) ? -60 : -200, 0)
+  await dragMap(page, isPhone(page) ? -50 : -300, 0)
   await expect(row(page, /^Area 0\D/)).toHaveCount(0)
   await expect(card(page)).toBeVisible()
   expect(Math.abs((await rowOffset(page, 'area-3')) - before)).toBeLessThan(2)
@@ -810,6 +777,7 @@ test('lowering and raising the sheet with the filters open keeps the place in th
   await openManyAreas(page)
   await expandFilter(page, 'Size')
   await row(page, /^Area 5\D/).tap()
+  await raiseSheet(page)
   await listScroller(page).evaluate((el) => (el.scrollTop += 100))
   // The detail, as its row sticks to the top.
   const place = async () => (await card(page).boundingBox())!.y - (await listScroller(page).boundingBox())!.y
@@ -842,6 +810,7 @@ test('lowering the sheet with the filters partly in view keeps the place in the 
   await expandFilter(page, 'Size')
   const size = page.getByRole('button', { name: /^Size/ })
   await row(page, /^Area 0\D/).tap()
+  await raiseSheet(page)
   await listScroller(page).evaluate((el) => {
     // Leaves the last of the filters showing.
     const list = el.querySelector('.results')!
@@ -860,9 +829,9 @@ test('a map move leaves the controls in view when the open area is below them, o
   await openManyAreas(page)
   await row(page, /^Area 10\D/).tap()
   await listScroller(page).evaluate((el) => (el.scrollTop = 0))
-  await dragMap(page, -60, 0)
+  await dragMap(page, -90, 0)
   await expect(row(page, /^Area 0\D/)).toHaveCount(0)
-  await dragMap(page, 60, 0)
+  await dragMap(page, 90, 0)
   await expect(row(page, /^Area 0\D/)).toHaveCount(1)
   expect(await listScroll(page)).toBe(0)
 })

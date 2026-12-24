@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const launchOptions = { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }
+// Drawing the 3D map in software, as CI must, takes many times longer than on a Mac's GPU.
+const angle = process.platform === 'darwin' ? 'metal' : 'swiftshader'
+const launchOptions = { args: ['--use-gl=angle', `--use-angle=${angle}`, '--enable-unsafe-swiftshader'] }
 
 export default defineConfig({
   testDir: './e2e',
