@@ -1,6 +1,6 @@
 import json
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TypedDict, cast
@@ -15,6 +15,7 @@ from ski_pipeline.geo import band_km, line_km, segment_midpoints
 from ski_pipeline.glacier import GlacierIndex
 from ski_pipeline.network import VertexSet
 from ski_pipeline.outline import Outline, outline, outline_line
+from ski_pipeline.pistes import PisteFeature, PisteLine, piste_coordinates, piste_features
 from ski_pipeline.snow import SnowInputs, SnowKind, SnowReliability, SnowSource
 from ski_pipeline.snow_cover import SnowCover
 from ski_pipeline.stats import Centroid, Component, ElevationRange, NetworkFeature, SnowTerrain
@@ -29,6 +30,7 @@ DIFFICULTY_COLOURS = {
 }
 FREERIDE_DIFFICULTIES = frozenset({"freeride", "extreme"})
 OUTLINES_FILENAME = "outlines.geojson"
+PISTES_DIRNAME = "pistes"
 BYTES_PER_MB = 1_000_000
 # An override point farther than this from any run or lift has probably gone stale.
 MAX_OVERRIDE_DISTANCE_M = 1000.0
@@ -266,7 +268,8 @@ def _read_network(
     features: list[NetworkFeature],
     glaciers: GlacierIndex,
     band_m: int,
-    simplify_m: float,
+    outline_simplify_m: float,
+    piste_simplify_m: float,
     snow_cover: SnowCover,
 ) -> None:
     for feature in _features(path):
@@ -327,8 +330,15 @@ def _read_network(
                 snow=snow,
                 outline_lines=[
                     line
-                    for line in (outline_line(lonlat, simplify_m) for lonlat in lines)
+                    for line in (outline_line(lonlat, outline_simplify_m) for lonlat in lines)
                     if line is not None
+                ],
+                pistes=[
+                    PisteLine(coordinates, colour, is_lift)
+                    for coordinates in (
+                        piste_coordinates(lonlat, piste_simplify_m) for lonlat in lines
+                    )
+                    if coordinates is not None
                 ],
             )
         )
@@ -432,12 +442,28 @@ def _outline_feature(area_id: str, shape: Outline) -> OutlineFeature:
     }
 
 
-def _collection(features: Sequence[LinkedAreaFeature] | Sequence[OutlineFeature]) -> str:
+def _collection(
+    features: Sequence[LinkedAreaFeature] | Sequence[OutlineFeature] | Sequence[PisteFeature],
+) -> str:
     return json.dumps(
         {"type": "FeatureCollection", "features": features},
         ensure_ascii=False,
         separators=(",", ":"),
     )
+
+
+def _megabytes(texts: Iterable[str]) -> float:
+    return sum(len(text.encode("utf-8")) for text in texts) / BYTES_PER_MB
+
+
+def _write_pistes(folder: Path, texts: dict[str, str]) -> None:
+    folder.mkdir(exist_ok=True)
+    names = {f"{area_id}.geojson" for area_id in texts}
+    for stale in folder.glob("*.geojson"):
+        if stale.name not in names:
+            stale.unlink()
+    for area_id, text in texts.items():
+        (folder / f"{area_id}.geojson").write_text(text, encoding="utf-8")
 
 
 def _previous_count(previous: Path) -> int:
@@ -517,7 +543,8 @@ def build(
             features=network,
             glaciers=glaciers,
             band_m=config.altitude_band_m,
-            simplify_m=config.outline_simplify_m,
+            outline_simplify_m=config.outline_simplify_m,
+            piste_simplify_m=config.piste_simplify_m,
             snow_cover=snow_cover or SnowCover({}),
         )
     bridging = np.fromiter((not f.off_piste for f in network), dtype=np.bool_, count=len(network))
@@ -541,9 +568,11 @@ def build(
 
     features: list[LinkedAreaFeature] = []
     outlines: list[OutlineFeature] = []
+    pistes: dict[str, str] = {}
     for group, component in components.items():
         if round(component.km, 1) < config.min_piste_km:
             component.outline_lines.clear()
+            component.pistes.clear()
             continue
         override = by_key.get(group) if isinstance(group, str) else None
         emitted = _feature(component, kept, totals, config, snow, override)
@@ -558,7 +587,9 @@ def build(
             if not shape.is_valid:
                 raise BuildError(f"linked area {area_id} has an invalid outline after rounding")
             outlines.append(_outline_feature(area_id, shape))
+            pistes[area_id] = _collection(piste_features(component.pistes))
         component.outline_lines.clear()
+        component.pistes.clear()
     features.sort(key=lambda f: f["properties"]["id"])
     outlines.sort(key=lambda f: f["properties"]["id"])
     missing = by_key.keys() - {f["properties"]["id"] for f in features}
@@ -582,15 +613,22 @@ def build(
             )
 
     outlines_text = _collection(outlines)
-    outlines_mb = len(outlines_text.encode("utf-8")) / BYTES_PER_MB
+    outlines_mb = _megabytes([outlines_text])
     if outlines_mb > config.max_outlines_mb:
         raise BuildError(
             f"outlines are {outlines_mb:.2f} MB, over max_outlines_mb = {config.max_outlines_mb}"
         )
 
+    pistes_mb = _megabytes(pistes.values())
+    if pistes_mb > config.max_pistes_mb:
+        raise BuildError(
+            f"piste files are {pistes_mb:.2f} MB, over max_pistes_mb = {config.max_pistes_mb}"
+        )
+
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(_collection(features), encoding="utf-8")
     (output.parent / OUTLINES_FILENAME).write_text(outlines_text, encoding="utf-8")
+    _write_pistes(output.parent / PISTES_DIRNAME, pistes)
     return BuildSummary(
         areas_read=read,
         areas_kept=len(kept),

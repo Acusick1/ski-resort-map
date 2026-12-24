@@ -33,6 +33,8 @@ class Config:
     outline_buffer_m: float
     outline_simplify_m: float
     max_outlines_mb: float
+    piste_simplify_m: float
+    max_pistes_mb: float
 
 
 def _altitude_band(raw: Any) -> int:
@@ -91,6 +93,8 @@ def load_config(path: Path) -> Config:
         outline_buffer_m=float(raw["outline_buffer_m"]),
         outline_simplify_m=float(raw["outline_simplify_m"]),
         max_outlines_mb=float(raw["max_outlines_mb"]),
+        piste_simplify_m=float(raw["piste_simplify_m"]),
+        max_pistes_mb=float(raw["max_pistes_mb"]),
     )
 
 

@@ -31,6 +31,11 @@ outline_buffer_m = 200
 outline_simplify_m = 50
 max_outlines_mb = 0.8
 
+# Each linked area's pistes and lifts, simplified by piste_simplify_m, are written beside the main
+# output as pistes/<id>.geojson. The build fails when those files total more than max_pistes_mb.
+piste_simplify_m = 3
+max_pistes_mb = 12
+
 # Snow reliability 1-5. An area's score is roughly its days with 30 cm of natural snow from December
 # to April: intercept + per_elevation_km x elevation + april_cover x cover. A score reaching the n-th
 # band rates n + 1.

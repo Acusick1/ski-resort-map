@@ -1607,3 +1607,115 @@ class TestOutlineRounding:
         assert result is not None and result.is_valid
         coords = shapely.get_coordinates(result)
         assert np.array_equal(coords, np.round(coords, 4))
+
+
+def piste_file(tmp_path: Path, area_id: str) -> dict[str, list[list[list[float]]]]:
+    """The lines in an area's piste file by colour, "ungraded" or "lift"."""
+    path = tmp_path / "out" / "pistes" / f"{area_id}.geojson"
+    collection = json.loads(path.read_text(encoding="utf-8"))
+    assert collection["type"] == "FeatureCollection"
+    lines: dict[str, list[list[list[float]]]] = {}
+    for feature in collection["features"]:
+        assert feature["geometry"]["type"] == "MultiLineString"
+        coords = feature["geometry"]["coordinates"]
+        for line in coords:
+            assert len(line) >= 2
+            assert np.array_equal(line, np.round(line, 5))
+        properties = feature["properties"]
+        key = "lift" if properties["lift"] else properties["difficulty"] or "ungraded"
+        assert key not in lines
+        lines[key] = coords
+    return lines
+
+
+def total_km(lines: list[list[list[float]]]) -> float:
+    return sum(line_km(np.asarray(line)) for line in lines)
+
+
+class TestPistes:
+    def test_lines_match_the_km_by_difficulty_and_include_lifts_and_ungraded_runs(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [
+            run("easy", ["a"], meridian(6), difficulty="easy"),
+            run("easy2", ["a"], meridian(5), difficulty="easy"),
+            run("expert", ["a"], meridian(4), difficulty="expert"),
+            run("plain", ["a"], meridian(3)),
+        ]
+        dataset.lifts = [lift("l", ["a"], meridian(2, z0=2000))]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        lines = piste_file(tmp_path, "a")
+        assert sorted(lines) == ["black", "blue", "lift", "ungraded"]
+        by_difficulty = props(feature)["piste_km_by_difficulty"]
+        assert isinstance(by_difficulty, dict)
+        for colour in ("blue", "black"):
+            assert total_km(lines[colour]) == pytest.approx(by_difficulty[colour], abs=0.1)
+        assert total_km(lines["ungraded"]) == pytest.approx(3, abs=0.1)
+        assert total_km(lines["lift"]) == pytest.approx(2, abs=0.1)
+
+    def test_runs_that_do_not_count_as_piste_km_are_left_out(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        ring = [[LON, LAT0], [LON + 0.01, LAT0], [LON, LAT0 + 0.01], [LON, LAT0]]
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [
+            run("r", ["a"], meridian(12), difficulty="easy"),
+            run("free", ["a"], meridian(5), difficulty="freeride"),
+            run("route", ["a"], meridian(5), difficulty="advanced", grooming="backcountry"),
+            run("link", ["a"], meridian(5), difficulty="intermediate", uses=["connection"]),
+            run("area", ["a"], {"type": "Polygon", "coordinates": [ring]}, difficulty="novice"),
+        ]
+        emit(dataset, tmp_path, make_config())
+        assert sorted(piste_file(tmp_path, "a")) == ["blue"]
+
+    def test_an_override_splits_the_pistes_with_the_area(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        make_overrides: MakeOverrides,
+    ) -> None:
+        first = meridian(12)
+        dataset.ski_areas = [ski_area("a", "A"), ski_area("b", "B")]
+        dataset.runs = [
+            run("r1", ["a"], first, difficulty="easy"),
+            run("r2", ["b"], meridian(12, lat0=end_lat(first)), difficulty="novice"),
+        ]
+        emit(dataset, tmp_path, make_config(), make_overrides('[b-side]\nski_areas = ["b"]\n'))
+        assert sorted(piste_file(tmp_path, "a")) == ["blue"]
+        assert sorted(piste_file(tmp_path, "b-side")) == ["green"]
+
+    def test_a_rebuild_removes_files_of_areas_no_longer_emitted(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        two_separate_areas(dataset)
+        emit(dataset, tmp_path, make_config())
+        folder = tmp_path / "out" / "pistes"
+        assert sorted(p.name for p in folder.iterdir()) == ["a.geojson", "b.geojson"]
+        dataset.runs = dataset.runs[:1]
+        emit(dataset, tmp_path, make_config())
+        assert [p.name for p in folder.iterdir()] == ["a.geojson"]
+
+    def test_simplifying_drops_vertices_within_the_tolerance_but_keeps_the_ends(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        off = 10 / (KM_PER_DEG_LON * 1000)
+        top = km_to_lat(12)
+        wobbly = lonlat_line((LON, LAT0), (LON + off, km_to_lat(6)), (LON, top))
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], wobbly, difficulty="easy")]
+        emit(dataset, tmp_path, make_config(piste_simplify_m=3))
+        assert len(piste_file(tmp_path, "a")["blue"][0]) == 3
+        emit(dataset, tmp_path, make_config(piste_simplify_m=20))
+        (line,) = piste_file(tmp_path, "a")["blue"]
+        assert line == [[LON, LAT0], [LON, round(top, 5)]]
+
+    def test_oversized_piste_files_fail_the_build_writing_nothing(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], meridian(12))]
+        with pytest.raises(BuildError, match="max_pistes_mb"):
+            emit(dataset, tmp_path, make_config(max_pistes_mb=0.0001))
+        assert not (tmp_path / "out").exists()
