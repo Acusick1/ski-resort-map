@@ -45,6 +45,8 @@
     onhover,
     onview,
     onusermove,
+    onready,
+    onlayout,
   }: {
     areas: AreaCollection | null
     outlines: OutlineCollection | null
@@ -58,6 +60,9 @@
     onview: (scope: Scope) => void
     // Called when the user starts to move the map, as opposed to the app.
     onusermove: () => void
+    // PROTOTYPE
+    onready: (map: maplibregl.Map) => void
+    onlayout: (shown: Set<string>) => void
   } = $props()
 
   maplibregl.setWorkerUrl(new URL(workerUrl, document.baseURI).href)
@@ -216,6 +221,7 @@
       zoom: 4.5,
       attributionControl: false,
       hash: 'map',
+      maxPitch: 78, // PROTOTYPE: a hash with a steeper pitch is ignored
     })
     instance.addControl(
       new maplibregl.AttributionControl({
@@ -225,7 +231,7 @@
           '(<a href="https://github.com/Acusick1/ski-resort-map#dataset" target="_blank" rel="noopener">ODbL</a>), including glacier outlines',
       }),
     )
-    instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+    instance.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right')
 
     // Not 'load', which also waits for every basemap tile in view.
     instance.once('style.load', () => {
@@ -331,6 +337,7 @@
         },
       })
       styled = true
+      onready(instance) // PROTOTYPE
     })
 
     const pinAt = (point: maplibregl.Point): string | null => {
@@ -565,6 +572,8 @@
     if (!map || !styled) return
     map.setFilter(CONTEXT, not(idIn(matchIds)))
     map.setFilter(PINS, idIn(layout?.shown ?? []))
+    const shown = layout?.shown
+    if (shown) untrack(() => onlayout(shown)) // PROTOTYPE
   })
 
   $effect(() => {

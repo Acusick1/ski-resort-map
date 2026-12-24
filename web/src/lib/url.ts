@@ -1,6 +1,7 @@
 // The single owner of the query string. MapLibre's `hash: 'map'` owns the `#map=` hash;
 // writes here keep that hash and `history.state` intact.
 import { fromSearchParams, toSearchParams, type FilterState } from './filters'
+import { proto } from './prototype/state.svelte'
 import { DEFAULT_SORT, parseSort, type SortKey } from './results'
 
 export type QueryState = { filters: FilterState; sort: SortKey }
@@ -31,9 +32,9 @@ export const readQuery = (env: UrlEnv = window): QueryState => decodeQuery(env.l
 
 // The area always goes last, after the filters and sort.
 const withArea = (query: string, area: string | null): string => {
-  if (area === null) return query
   const params = new URLSearchParams(query)
-  params.set(AREA_PARAM, area)
+  params.set('variant', proto.variant) // PROTOTYPE
+  if (area !== null) params.set(AREA_PARAM, area)
   return `?${params}`
 }
 

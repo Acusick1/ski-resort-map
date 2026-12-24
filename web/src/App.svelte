@@ -15,11 +15,16 @@
   import { snapHeights, type Snap } from './lib/sheet'
   import { closeArea, dropArea, openArea, readArea, readQuery, writeQuery } from './lib/url'
   import type { AreaCollection } from './lib/types'
+  import type { Map as LibreMap } from 'maplibre-gl'
+  import AltitudeLab from './lib/prototype/AltitudeLab.svelte'
 
   const initial = readQuery()
 
   let areas = $state<AreaCollection | null>(null)
   let error = $state<string | null>(null)
+  // PROTOTYPE
+  let libre = $state.raw<LibreMap | null>(null)
+  let shownPins = $state.raw<Set<string>>(new Set())
   let filters = $state(initial.filters)
   let sort = $state(initial.sort)
   let selectedId = $state<string | null>(null)
@@ -354,7 +359,10 @@
     onhover={onHover}
     onview={(s) => (scope = s)}
     onusermove={onUserMove}
+    onready={(m) => (libre = m)}
+    onlayout={(s) => (shownPins = s)}
   />
+  {#if libre}<AltitudeLab map={libre} {areas} bind:filters shown={shownPins} />{/if}
 
   <section
     class="panel"
