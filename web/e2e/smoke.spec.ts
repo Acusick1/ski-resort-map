@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ACTIVE_FILLS, PISTES } from '../src/lib/layers'
 import {
+  altitudeSlider,
   card,
   chamonixBounds,
   clickLngLat,
@@ -21,6 +22,7 @@ import {
   openFilters,
   pisteColours,
   row,
+  setAltitude,
   settled,
   skiPanel,
   stubTiles,
@@ -503,16 +505,16 @@ test('the altitude filter counts km of piste above the chosen altitude', async (
   await page.goto('/')
   await waitForMapIdle(page)
   await expandFilter(page, 'Altitude')
-  await expect(page.getByLabel('Km of piste above')).toHaveValue('2000')
+  // The map's slider sets the altitude.
+  await expect(page.locator('#filter-altitude').getByRole('combobox')).toHaveCount(0)
   const group = rangeGroup(page, 'Km above 2,000 m')
-  // The dropdown names the altitude, so nothing beside it repeats it.
-  await expect(group).not.toContainText('2,000')
+  await expect(group).toContainText(/Km above 2,000 m\s*Any/)
 
   await group.getByRole('spinbutton', { name: /^At least/ }).fill('50')
   await group.getByRole('spinbutton', { name: /^At least/ }).press('Enter')
   await expectMatching(page, 2)
 
-  await page.getByLabel('Km of piste above').selectOption('2500')
+  await setAltitude(page, 2500)
   await expectMatching(page, 0)
   await expect.poll(() => new URL(page.url()).searchParams.get('altitude')).toBe('2500')
   expect(new URL(page.url()).searchParams.get('km_above_min')).toBe('50')
@@ -531,7 +533,7 @@ test('the km-above filter starts at Any and leaves areas with nothing above out 
   await expandFilter(page, 'Altitude')
   const group = rangeGroup(page, 'Km above 2,000 m')
   const min = slider(page, 'Minimum Km above 2,000 m')
-  const box = group.getByRole('spinbutton', { name: 'At least, Km above 2,000 m', exact: true })
+  const box = group.getByRole('spinbutton', { name: /^At least/ })
   const altitude = filterRow(page, 'Altitude')
 
   await expectMatching(page, 4)
@@ -600,7 +602,8 @@ test('each set filter clears from its row, and Clear all resets the rest', async
   await expect(filtersHeading(page)).toHaveText(/None set/)
   await expect(page.getByRole('button', { name: 'Clear all' })).toHaveCount(0)
   await expectMatching(page, 4)
-  await expect.poll(() => new URL(page.url()).search).toBe('')
+  // The altitude is the map's setting.
+  await expect.poll(() => new URL(page.url()).search).toBe('?altitude=2500')
 })
 
 test('glacier and snow filters narrow the count and the URL', async ({ page }) => {
@@ -619,12 +622,12 @@ test('glacier and snow filters narrow the count and the URL', async ({ page }) =
 
 test('filters and the sort are restored from the URL', async ({ page }) => {
   await page.goto('/?good_for=expert&country=AT&altitude=3000&km_above_min=0&sort=km_above')
+  await expect(altitudeSlider(page)).toHaveValue('3000')
   await openFilters(page)
   await expect(pill(page, 'Expert')).toHaveAttribute('aria-pressed', 'true')
   await expect(pill(page, 'Beginner')).toHaveAttribute('aria-pressed', 'false')
   await expect(filterRow(page, 'Country')).toHaveText(/Austria/)
-  await expandFilter(page, 'Altitude')
-  await expect(page.getByLabel('Km of piste above')).toHaveValue('3000')
+  await expect(filterRow(page, 'Altitude')).toHaveText(/Any km above 3,000 m/)
   await expectMatching(page, 1)
   await expect(page.getByLabel('Sort')).toHaveValue('km_above')
 })

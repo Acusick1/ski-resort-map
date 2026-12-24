@@ -92,6 +92,21 @@ export const raiseSheet = async (page: Page) => {
   await page.waitForTimeout(400)
 }
 
+export const altitudeSlider = (page: Page) => page.getByRole('slider', { name: 'Altitude', exact: true })
+
+// Lowers a phone's full sheet meanwhile, as it hides the slider.
+export const setAltitude = async (page: Page, metres: number) => {
+  const grabber = page.getByRole('button', { name: /^Panel height/ })
+  const full = isPhone(page) && (await grabber.getAttribute('aria-label')) === 'Panel height: full'
+  if (full) {
+    await grabber.click()
+    await expect(grabber).toHaveAccessibleName('Panel height: peek')
+    await grabber.click()
+  }
+  await altitudeSlider(page).fill(String(metres))
+  if (full) await raiseSheet(page)
+}
+
 export const jumpTo = async (page: Page, center: [number, number], zoom: number) => {
   await page.evaluate(([c, z]) => window.__map.jumpTo({ center: c as [number, number], zoom: z as number }), [
     center,

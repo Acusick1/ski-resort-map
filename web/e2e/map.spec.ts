@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ACTIVE_NAMES, BORDER, FILLS, HILLSHADE, LAND, LIFTS } from '../src/lib/layers'
 import {
+  altitudeSlider,
   borderedIds,
   card,
   CHAMONIX,
@@ -9,14 +10,15 @@ import {
   DATA,
   drawnIds,
   ELEVATION_URL,
-  expandFilter,
   expectFramedBesidePanel,
   expectView,
   filledIds,
+  filterRow,
   heading,
   hoverLngLat,
   jumpTo,
   namedIds,
+  openFilters,
   pagePoint,
   pisteColours,
   row,
@@ -29,7 +31,6 @@ import {
 test.beforeEach(({ page }) => stubTiles(page))
 
 const ARLBERG: [number, number] = [10.25, 47.1]
-const key = (page: Page) => page.getByRole('figure', { name: 'Land colours by altitude' })
 
 const load = async (page: Page, url = '/') => {
   await page.goto(url)
@@ -80,18 +81,29 @@ test('the fills and the border fade from amber to white together', async ({ page
   expect(border).toEqual(fill)
 })
 
-test('the altitude filter recolours the land and the key', async ({ page, isMobile }) => {
+test('the altitude slider recolours the land and sets the filter’s altitude', async ({ page }) => {
   await load(page)
   const land = () =>
     page.evaluate((l) => JSON.stringify(window.__map.getPaintProperty(l, 'color-relief-color')), LAND)
-  await expect(key(page)).toHaveText(/Below 2,000 m\s*2,000 m\s*3,500 m/)
+  const slider = altitudeSlider(page)
+  await expect(slider).toHaveAttribute('aria-valuetext', '2,000 m')
   expect(await land()).toContain('1999')
-  await expandFilter(page, 'Altitude')
-  await page.getByLabel('Km of piste above').selectOption('3000')
-  // Hidden while a phone's sheet covers most of the map.
-  if (isMobile) await page.getByRole('button', { name: /^Panel height/ }).tap()
-  await expect(key(page)).toHaveText(/Below 3,000 m\s*3,000 m\s*3,500 m/)
-  expect(await land()).toContain('2999')
+
+  const before = await view(page)
+  const bar = (await slider.boundingBox())!
+  await page.mouse.move(bar.x + bar.width / 3, bar.y + bar.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(bar.x + bar.width, bar.y + bar.height / 2, { steps: 5 })
+  await page.mouse.up()
+  await expect(slider).toHaveAttribute('aria-valuetext', '3,000 m')
+  await expect(page.getByText('Above 3,000 m', { exact: true })).toBeVisible()
+  await expect.poll(land).toContain('2999')
+  await expect.poll(() => new URL(page.url()).searchParams.get('altitude')).toBe('3000')
+  expect(await view(page)).toEqual(before)
+
+  await slider.press('ArrowLeft')
+  await openFilters(page)
+  await expect(filterRow(page, 'Altitude')).toHaveText(/Any km above 2,500 m/)
 })
 
 test('an area too small to see still opens from close beside it, but not from further away', async ({ page, isMobile }) => {
@@ -190,13 +202,22 @@ test('while the outlines hang an area opens at its centre, and is framed once th
   await expectFramedBesidePanel(page, await chamonixBounds(page))
 })
 
-test('resizing the window while the map zooms to an area still frames it', async ({ page, isMobile }) => {
+test('resizing the map while it zooms to an area still frames it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A phone’s map is resized with its sheet.')
   await load(page, '/#map=4/45/5.6')
+  // From in the page, as on a slow machine a resized window can reach the map after the flight.
+  await page.evaluate(() => {
+    const m = window.__map
+    const resize = () => {
+      if (!m.isMoving() || m.getZoom() < 4.5) return
+      m.off('move', resize)
+      Object.assign(m.getContainer().style, { right: 'auto', bottom: 'auto', width: '900px', height: '500px' })
+      m.resize()
+    }
+    m.on('move', resize)
+  })
   await row(page, /^Chamonix Valley/).click()
-  await expect.poll(() => page.evaluate(() => window.__map.isMoving() && window.__map.getZoom() > 4.5)).toBe(true)
-  // Nothing but the size changes, as the panel stays as wide.
-  await page.setViewportSize({ width: 900, height: 500 })
+  await expect.poll(() => page.evaluate(() => window.__map.getCanvas().clientWidth)).toBe(900)
   await settled(page)
   await expectFramedBesidePanel(page, await chamonixBounds(page))
 })

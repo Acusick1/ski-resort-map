@@ -3,6 +3,8 @@ import type { ExpressionSpecification } from 'maplibre-gl'
 import type { Altitude } from './filters'
 
 export const BELOW = 'rgba(255, 255, 255, 0.45)'
+// How that looks over the basemap.
+export const BELOW_KEY = '#d5d9dc'
 
 type Stop = readonly [metres: number, colour: string]
 

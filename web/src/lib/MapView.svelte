@@ -6,7 +6,6 @@
   import * as maplibregl from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
   import type { Altitude } from './filters'
-  import AltitudeKey from './AltitudeKey.svelte'
   import { landColour } from './land'
   import { addAreas, addLand, EMPTY, NONE, PISTE_ZOOM } from './mapLayers'
   import {
@@ -475,7 +474,6 @@
 </script>
 
 <div class="map" bind:this={container}></div>
-<AltitudeKey {altitude} />
 {#if mouse && pointed}<AreaTooltip area={pointed} at={mouse} visible={visibleRect()} />{/if}
 
 <style>

@@ -4,7 +4,7 @@ import { LEVELS, type AreaFeature, type AreaProperties, type Level } from './typ
 
 export type Range = { min: number | null; max: number | null }
 
-// Altitudes the km-above filter offers; each is a multiple of 500 m, so a band edge.
+// Altitudes the map's slider offers; each is a multiple of 500 m, so a band edge.
 export const ALTITUDES = [1500, 2000, 2500, 3000] as const
 export type Altitude = (typeof ALTITUDES)[number]
 export const DEFAULT_ALTITUDE: Altitude = 2000

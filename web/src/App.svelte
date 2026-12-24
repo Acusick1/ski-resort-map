@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
+  import AltitudeSlider from './lib/AltitudeSlider.svelte'
   import MapView from './lib/MapView.svelte'
   import type { Camera } from './lib/mapHash'
   import FiltersSection from './lib/FiltersSection.svelte'
@@ -370,6 +371,7 @@
     onview={(s) => (scope = s)}
     onusermove={onUserMove}
   />
+  <AltitudeSlider bind:altitude={filters.altitude} />
 
   <section
     class="panel"
@@ -546,7 +548,7 @@
     }
 
     .full :global(.maplibregl-ctrl-top-right),
-    .full :global(.key) {
+    .full :global(.altitude-slider) {
       visibility: hidden;
     }
 

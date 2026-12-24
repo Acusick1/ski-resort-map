@@ -21,6 +21,7 @@ import {
   raiseSheet,
   row,
   rowOffset,
+  setAltitude,
   settled,
   skiPanel,
   stubTiles,
@@ -74,7 +75,7 @@ const routeManyAreas = (page: Page, spacing: number) =>
         id: `area-${i}`,
         name: `Area ${i}`,
         piste_km: 200 - i,
-        piste_km_by_band: { '2000': 136.9, '2250': 104.2 },
+        piste_km_by_band: { '2000': 136.9, '2500': 104.2 },
       },
       geometry: { type: 'Point', coordinates: gridPoint(i, spacing) },
     }))
@@ -689,13 +690,12 @@ test('the detail groups its facts under headings, in order', async ({ page }) =>
   expect(await sectionNames(page)).toEqual(['Difficulty', 'Snow and lifts', 'Altitude'])
 })
 
-test('the altitude line follows the altitude filter', async ({ page }) => {
+test('the altitude line follows the altitude slider', async ({ page }) => {
   await page.goto('/#map=9/47.1/10.25')
   await waitForMapIdle(page)
   await row(page, /^Arlberg East/).click()
   await expect(card(page)).toContainText('44.5 km of pistes above 2,000 m')
-  await expandFilter(page, 'Altitude')
-  await page.getByRole('region', { name: 'Filters', exact: true }).getByRole('combobox').selectOption('3000')
+  await setAltitude(page, 3000)
   await expect(card(page)).toContainText('No pistes above 3,000 m')
 })
 
@@ -712,13 +712,13 @@ test('the altitude chart highlights only the bands above the altitude, with or w
       .evaluateAll((els) => els.map((el) => getComputedStyle(el).borderBottomWidth))
   const [blue, grey] = ['rgb(29, 95, 209)', 'rgb(197, 205, 216)']
   await expect(row(page, /^Arlberg East/)).toHaveAttribute('aria-expanded', 'true')
-  expect(await colours()).toEqual([blue, blue, blue, grey, grey, grey])
+  expect(await colours()).toEqual([blue, blue, grey, grey])
   expect(new Set(await borders())).toEqual(new Set(['0px']))
 
   await page.goto('/?good_for=expert&area=arlberg-east#map=9/47.1/10.25')
   await waitForMapIdle(page)
   await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
-  expect(await colours()).toEqual([blue, blue, blue, grey, grey, grey])
+  expect(await colours()).toEqual([blue, blue, grey, grey])
 })
 
 test('an area with no graded pistes has no difficulty section', async ({ page }) => {

@@ -66,9 +66,10 @@
     clearGroup(filters, group)
   }
 
+  // The altitude stays: it is the map's setting, and filters nothing by itself.
   const clearAll = (): void => {
     heading.focus()
-    filters = emptyFilters()
+    filters = { ...emptyFilters(), altitude: filters.altitude }
   }
 </script>
 
