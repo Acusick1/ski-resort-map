@@ -36,9 +36,9 @@ const DEM: maplibregl.RasterDEMSourceSpecification = {
 }
 const EXAGGERATION = 1.3
 
-// Stands out from afar; white lets the pistes stand out close up.
-const AREA_COLOUR: Expression = ['interpolate', ['linear'], ['zoom'], 9, '#ffb000', 10.5, '#ffffff']
 export const PISTE_ZOOM = 9
+// Stands out from afar; white by the time the pistes show, so that they stand out.
+const AREA_COLOUR: Expression = ['interpolate', ['linear'], ['zoom'], PISTE_ZOOM - 1, '#ffb000', PISTE_ZOOM, '#ffffff']
 const LIFT_ZOOM = 10.5
 
 // Each area fades in over the zoom level after it stops being a speck. Close up the fill thins out,

@@ -77,7 +77,7 @@ test('the fills and the border fade from amber to white together', async ({ page
     ],
     [FILLS, BORDER] as const,
   )
-  expect(fill).toEqual(['interpolate', ['linear'], ['zoom'], 9, '#ffb000', 10.5, '#ffffff'])
+  expect(fill).toEqual(['interpolate', ['linear'], ['zoom'], 8, '#ffb000', 9, '#ffffff'])
   expect(border).toEqual(fill)
 })
 
