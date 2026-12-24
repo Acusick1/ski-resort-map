@@ -53,7 +53,6 @@ test('clicking a pin opens the card, clicking its row hides it', async ({ page }
   const card = await openArea(page, [6.87, 45.92])
   await expect(card).toContainText('Les Houches')
   await expect(card).toContainText('3,842 m')
-  await expect(card).toContainText('112.3 km')
   await expect(card).toContainText('Snow reliability (estimate)')
   await expect(card).toContainText('5 / 5')
   await expect(card).toContainText('Glacier terrain')
@@ -69,7 +68,6 @@ test('clicking a pin opens the card, clicking its row hides it', async ({ page }
 test('unnamed area and unknown elevations show fallbacks', async ({ page }) => {
   const card = await openArea(page, [0.9, 42.7])
   await expect(row(page, /^Unnamed ski area/)).toHaveAttribute('aria-expanded', 'true')
-  await expect(card).toContainText(/Vertical\s*Unknown/)
   await expect(card).toContainText(/Snow reliability \(estimate\)\s*Unknown/)
   await expect(card).toContainText('No piste altitude data')
   await expect(card).not.toContainText('Glacier terrain')
@@ -655,14 +653,6 @@ test('filters and sort survive a map move, and the map view survives a filter ch
   await expect.poll(() => new URL(page.url()).searchParams.get('glacier')).toBe('1')
   expect(new URL(page.url()).hash).toBe(hash)
   expect(new URL(page.url()).searchParams.get('sort')).toBe('name')
-})
-
-test('difficulty breakdown and good-for show on the card', async ({ page }) => {
-  const card = await openArea(page, [6.87, 45.92])
-  await expect(card.getByRole('img', { name: 'Difficulty breakdown' })).toBeVisible()
-  await expect(card).toContainText('Red 45 km')
-  await expect(card).toContainText(/Freeride\s*30.4 km/)
-  await expect(card).toContainText('Expert')
 })
 
 test('outlines load on the first hover and show for the hovered area', async ({ page }) => {

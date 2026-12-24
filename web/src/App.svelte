@@ -32,6 +32,7 @@
   let panel: HTMLElement
   let list: HTMLElement
   let results: ResultsList
+  let content = $state<HTMLElement>()
   let outlines = $state.raw<OutlineCollection | null>(null)
   // To restore on close: the map view from before zooming to the area, and the control focused
   // before it opened.
@@ -41,6 +42,8 @@
   // On a narrow screen the panel is a bottom sheet. Matches the media query in the styles.
   const phone = new MediaQuery('max-width: 640px')
   let snap = $state<Snap>('half')
+  // An area opened while the sheet lowers may not reach the top until it is down.
+  let showOnRest = false
   // Whether the user has the filters open. Below full, the phone sheet has room for only their heading.
   let filtersOpen = $state(!phone.current)
   const filtersShown = $derived(filtersOpen && (!phone.current || snap === 'full'))
@@ -99,9 +102,13 @@
     if (snap === 'peek' && target.matches(':focus-visible')) moveSheet('half')
   }
 
-  // A row focused while the sheet was rising was scrolled into a shorter list. Not the detail itself,
-  // which a click on its text focuses.
-  const revealFocus = (): void => {
+  const onSheetRest = (): void => {
+    // The end of an earlier move can come after the next has started.
+    if (Math.abs(panel.offsetHeight - sheetHeight) > 1) return
+    if (showOnRest) results.scrollToOpen()
+    showOnRest = false
+    // A row focused while the sheet was rising was scrolled into a shorter list. Not the detail
+    // itself, which a click on its text focuses.
     if (snap !== 'peek') list.querySelector(':focus:not([tabindex="-1"])')?.scrollIntoView({ block: 'nearest' })
   }
 
@@ -167,6 +174,7 @@
   }
 
   const onResult = (id: string): void => {
+    showOnRest = phone.current && snap === 'full'
     moveSheet('half')
     open(id)
   }
@@ -361,7 +369,7 @@
     bind:this={panel}
     aria-label="Ski areas"
     ontransitionend={(e) => {
-      if (e.target === panel) revealFocus()
+      if (e.target === panel) onSheetRest()
     }}
   >
     {#if phone.current}
@@ -370,23 +378,21 @@
       </SheetHeader>
     {/if}
 
-    <div class="content">
-      <!-- On a phone an open area has their space. -->
-      <div class={['controls', { hidden: phone.current && selected }]}>
-        <SearchBox
-          {search}
-          onselect={(result) => onResult(result.areaId)}
-          onengage={() => moveSheet('full')}
-          showResults={!phone.current || snap === 'full'}
-        />
-        <FiltersSection
-          bind:filters
-          features={areas?.features ?? []}
-          {countryCodes}
-          open={filtersShown}
-          ontoggle={toggleFilters}
-        />
-      </div>
+    <!-- On a phone this scrolls as one, so the search and filters are above an open area. -->
+    <div class="content" bind:this={content}>
+      <SearchBox
+        {search}
+        onselect={(result) => onResult(result.areaId)}
+        onengage={() => moveSheet('full')}
+        showResults={!phone.current || snap === 'full'}
+      />
+      <FiltersSection
+        bind:filters
+        features={areas?.features ?? []}
+        {countryCodes}
+        open={filtersShown}
+        ontoggle={toggleFilters}
+      />
 
       <div
         class="list"
@@ -399,7 +405,7 @@
           {inView}
           matching={matches.length}
           showCount={!phone.current}
-          showSort={!phone.current || !selected}
+          pane={phone.current ? content : undefined}
           altitude={filters.altitude}
           bind:sort
           {hoverId}
@@ -446,10 +452,6 @@
     min-height: 0;
   }
 
-  .controls {
-    display: contents;
-  }
-
   /* Keeps 200px while the filters, which shrink a thousand times faster, still have height to give;
     the extra pixel covers the sliver it gives up meanwhile. */
   .list {
@@ -493,8 +495,11 @@
       transition: height 0.2s ease;
     }
 
-    .controls.hidden {
-      display: none;
+    .content {
+      display: block;
+      overflow-y: auto;
+      /* ResultsList keeps the open area in place. */
+      overflow-anchor: none;
     }
 
     .error {
