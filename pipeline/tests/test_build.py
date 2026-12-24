@@ -1,8 +1,14 @@
+import io
 import json
-from collections.abc import Callable
+import urllib.request
+from collections.abc import Callable, Iterator
+from datetime import date, timedelta
+from http.client import IncompleteRead
 from pathlib import Path
+from typing import Any
 
 import numpy as np
+import pyproj
 import pytest
 import shapely
 from helpers import (
@@ -21,24 +27,34 @@ from helpers import (
     run,
     ski_area,
 )
+from rasterio import Affine
+from rasterio.io import MemoryFile
 from shapely.geometry import Point, Polygon, shape
 from shapely.geometry.base import BaseGeometry
 from shapely.validation import explain_validity
 
 from ski_pipeline import build as build_module
-from ski_pipeline import cli
+from ski_pipeline import cli, modis
 from ski_pipeline.build import BuildError, build
 from ski_pipeline.config import SNOW_RATINGS, load_config, load_overrides
 from ski_pipeline.geo import band_km, line_km
 from ski_pipeline.outline import rounded
-from ski_pipeline.snow import ElevationSnowReliability, SnowMetric
+from ski_pipeline.snow import SnowInputs, SnowMetric, SnowReliability
+from ski_pipeline.snow_cover import SnowCover, cells
 
+SHIPPED = Path(__file__).parents[1]
+# Any scale will do: rasterio warns about images without one.
+CELL = Affine.scale(463)
 MakeConfig = Callable[..., Path]
 MakeOverrides = Callable[[str], Path]
 
 
 def emit(
-    dataset: Dataset, tmp_path: Path, config_path: Path, overrides: Path | None = None
+    dataset: Dataset,
+    tmp_path: Path,
+    config_path: Path,
+    overrides: Path | None = None,
+    snow_cover: SnowCover | None = None,
 ) -> list[Json]:
     output = tmp_path / "out" / "linked.geojson"
     build(
@@ -46,10 +62,18 @@ def emit(
         output,
         load_config(config_path),
         overrides=load_overrides(overrides) if overrides else (),
+        snow_cover=snow_cover,
     )
     collection = json.loads(output.read_text(encoding="utf-8"))
     assert collection["type"] == "FeatureCollection"
     return collection["features"]
+
+
+@pytest.fixture
+def snow_cover_file(tmp_path: Path) -> Path:
+    path = tmp_path / "snow-cover.csv"
+    cover_at(midpoints(meridian(12)), 1, 0).write(path)
+    return path
 
 
 def props(feature: Json) -> Json:
@@ -413,6 +437,7 @@ class TestCompletenessGuard:
         tmp_path: Path,
         make_config: MakeConfig,
         make_overrides: MakeOverrides,
+        snow_cover_file: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         dataset.ski_areas = [ski_area("a", "A")]
@@ -429,6 +454,8 @@ class TestCompletenessGuard:
                 str(make_config(min_linked_areas=5)),
                 "--overrides",
                 str(make_overrides("")),
+                "--snow-cover",
+                str(snow_cover_file),
             ]
         )
         assert code == 1
@@ -443,6 +470,7 @@ class TestCli:
         tmp_path: Path,
         make_config: MakeConfig,
         make_overrides: MakeOverrides,
+        snow_cover_file: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         dataset.ski_areas = [ski_area("big", "Big"), ski_area("small", "Small")]
@@ -463,6 +491,8 @@ class TestCli:
                 str(make_config()),
                 "--overrides",
                 str(make_overrides("")),
+                "--snow-cover",
+                str(snow_cover_file),
             ]
         )
         assert code == 0
@@ -616,6 +646,7 @@ class TestPreviousDatasetGuard:
         tmp_path: Path,
         make_config: MakeConfig,
         make_overrides: MakeOverrides,
+        snow_cover_file: Path,
         previous_count: int,
     ) -> tuple[int, Path]:
         dataset.ski_areas = [ski_area(f"a{i}", f"A{i}") for i in range(4)]
@@ -636,6 +667,8 @@ class TestPreviousDatasetGuard:
                 str(make_config(max_linked_area_drop=0.2)),
                 "--overrides",
                 str(make_overrides("")),
+                "--snow-cover",
+                str(snow_cover_file),
                 "--previous",
                 str(previous),
             ]
@@ -648,9 +681,10 @@ class TestPreviousDatasetGuard:
         tmp_path: Path,
         make_config: MakeConfig,
         make_overrides: MakeOverrides,
+        snow_cover_file: Path,
     ) -> None:
         code, output = self.build_with_previous(
-            dataset, tmp_path, make_config, make_overrides, previous_count=5
+            dataset, tmp_path, make_config, make_overrides, snow_cover_file, previous_count=5
         )
         assert code == 0
         assert output.exists()
@@ -661,10 +695,11 @@ class TestPreviousDatasetGuard:
         tmp_path: Path,
         make_config: MakeConfig,
         make_overrides: MakeOverrides,
+        snow_cover_file: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         code, output = self.build_with_previous(
-            dataset, tmp_path, make_config, make_overrides, previous_count=6
+            dataset, tmp_path, make_config, make_overrides, snow_cover_file, previous_count=6
         )
         assert code == 1
         assert "previous dataset" in capsys.readouterr().err
@@ -846,38 +881,134 @@ class TestStableIds:
             assert props(feature)["id"] == "my-area"
 
 
+def cover_at(points: list[tuple[float, float]], snow: int, no_snow: int) -> SnowCover:
+    """Cover with the same counts in every cell holding one of the lon/lat points."""
+    found = {(int(row), int(col)) for row, col in cells(np.asarray(points, dtype=np.float64))}
+    return SnowCover({cell: (snow, no_snow) for cell in found})
+
+
+def midpoints(geometry: Json) -> list[tuple[float, float]]:
+    coords = geometry["coordinates"]
+    assert isinstance(coords, list)
+    return [
+        ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(coords, coords[1:], strict=False)
+    ]
+
+
 class TestSnowReliability:
+    # The test config scores 10 per km of elevation plus 100 x April cover, or 50 per km of
+    # elevation alone without cover, with bands at 70, 80, 90 and 100.
     @pytest.mark.parametrize(
-        ("lat", "summit_m", "rating"),
+        ("lat", "top_m", "rating"),
         [
             (46.0, 1599, 1),
-            (46.0, 1600, 2),
+            (46.0, 1601, 2),
             (46.0, 1799, 2),
-            (46.0, 1800, 3),
+            (46.0, 1801, 3),
             (46.0, 1999, 3),
-            (46.0, 2000, 4),
-            (46.0, 2299, 4),
-            (46.0, 2300, 5),
+            (46.0, 2001, 4),
+            (46.0, 2199, 4),
+            (46.0, 2201, 5),
             (47.0, 1504, 1),
-            (47.0, 1505, 2),
+            (47.0, 1506, 2),
             (45.0, 1694, 1),
-            (45.0, 1695, 2),
+            (45.0, 1696, 2),
             (60.0, 1000, 5),
         ],
     )
-    def test_rating_follows_bands_of_latitude_adjusted_mid_elevation(
+    def test_without_cover_the_rating_follows_latitude_adjusted_elevation(
         self,
         dataset: Dataset,
         tmp_path: Path,
         make_config: MakeConfig,
         lat: float,
-        summit_m: int,
+        top_m: int,
         rating: int,
     ) -> None:
-        # The run drops 400 m, so the mid elevation is summit - 200.
+        # The run drops 400 m evenly, so its mean elevation is its top - 200.
         dataset.ski_areas = [ski_area("a", "A", center=(7.0, lat))]
-        dataset.runs = [run("r", ["a"], meridian(12, z0=summit_m))]
+        dataset.runs = [run("r", ["a"], meridian(12, z0=top_m))]
         (feature,) = emit(dataset, tmp_path, make_config())
+        assert props(feature)["snow"] == {"value": rating, "kind": "estimate"}
+
+    @pytest.mark.parametrize(
+        ("snow", "no_snow", "rating"),
+        [(49, 51, 1), (50, 50, 2), (59, 41, 2), (60, 40, 3), (70, 30, 4), (80, 20, 5), (100, 0, 5)],
+    )
+    def test_april_cover_and_elevation_are_blended(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        snow: int,
+        no_snow: int,
+        rating: int,
+    ) -> None:
+        # Mean elevation 2010 m scores 20.1.
+        piste = meridian(12, z0=2210)
+        dataset.ski_areas = [ski_area("a", "A", center=(7.0, 46.0))]
+        dataset.runs = [run("r", ["a"], piste)]
+        cover = cover_at(midpoints(piste), snow, no_snow)
+        (feature,) = emit(dataset, tmp_path, make_config(), snow_cover=cover)
+        assert props(feature)["snow"] == {"value": rating, "kind": "estimate"}
+
+    def test_elevation_is_weighted_by_piste_km_and_ignores_lifts_and_freeride(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        # 18 km averaging 1500 m and 6 km averaging 2300 m: 1700 m, rating 3. The unweighted mean,
+        # 1900 m, would rate 4, and either the lift or the freeride run would move it too.
+        low = meridian(18, z0=1700)
+        high = meridian(6, lat0=end_lat(low), z0=2500)
+        top = end_lat(high)
+        dataset.ski_areas = [ski_area("a", "A", center=(7.0, 46.0))]
+        dataset.runs = [
+            run("low", ["a"], low),
+            run("high", ["a"], high),
+            run("steep", ["a"], meridian(20, lat0=top, z0=4000), difficulty="freeride"),
+        ]
+        dataset.lifts = [lift("l", ["a"], meridian(20, lat0=top, z0=4000))]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert props(feature)["snow"] == {"value": 3, "kind": "estimate"}
+
+    def test_cover_is_averaged_over_cells_by_piste_km_and_observations(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        # 3 km seen 40 times, always with snow, and 9 km seen 10 times, never with snow: 57% cover,
+        # which with 20.1 for elevation rates 2. Ignoring length, 80%, would rate 5, and ignoring
+        # how often each was seen, 25%, would rate 1.
+        first = meridian(3, z0=2210)
+        second = meridian(9, lat0=end_lat(first), z0=2210)
+        dataset.ski_areas = [ski_area("a", "A", center=(7.0, 46.0))]
+        dataset.runs = [run("r1", ["a"], first), run("r2", ["a"], second)]
+        counts = {(int(r), int(c)): (40, 0) for r, c in cells(np.array(midpoints(first)))}
+        counts |= {(int(r), int(c)): (0, 10) for r, c in cells(np.array(midpoints(second)))}
+        (feature,) = emit(dataset, tmp_path, make_config(), snow_cover=SnowCover(counts))
+        assert props(feature)["snow"] == {"value": 2, "kind": "estimate"}
+
+    @pytest.mark.parametrize(
+        ("covered_km", "rating"),
+        [
+            # 50% cover where seen and 20.1 for elevation rate 2. Counting the missing cells as
+            # bare would rate 1, and as snowy 3.
+            (8, 2),
+            # Too little of the area is seen, so elevation alone: 100.5 rates 5.
+            (4, 5),
+        ],
+    )
+    def test_missing_cells_are_left_out_until_they_are_most_of_the_area(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        covered_km: float,
+        rating: int,
+    ) -> None:
+        seen = meridian(covered_km, z0=2210)
+        unseen = meridian(12 - covered_km, lat0=end_lat(seen), z0=2210)
+        dataset.ski_areas = [ski_area("a", "A", center=(7.0, 46.0))]
+        dataset.runs = [run("seen", ["a"], seen), run("unseen", ["a"], unseen)]
+        cover = cover_at(midpoints(seen), 20, 20)
+        (feature,) = emit(dataset, tmp_path, make_config(), snow_cover=cover)
         assert props(feature)["snow"] == {"value": rating, "kind": "estimate"}
 
     def test_unknown_when_the_area_has_no_elevations(
@@ -888,9 +1019,183 @@ class TestSnowReliability:
         (feature,) = emit(dataset, tmp_path, make_config())
         assert props(feature)["snow"] is None
 
-    def test_estimate_satisfies_the_snow_source_interface(self, make_config: MakeConfig) -> None:
-        source = ElevationSnowReliability(load_config(make_config()).snow)
-        assert source.metric(46.0, 2200.0, 1800.0) == SnowMetric(4, "estimate")
+    @pytest.mark.parametrize(
+        ("name", "elevation_m", "latitude", "april_cover", "rating"),
+        [
+            ("SkiWelt", 1297.3, 47.459, 0.48, 2),
+            ("Alta Badia", 1937.2, 46.565, 0.78, 3),
+            ("Portes du Soleil", 1742.6, 46.219, 0.89, 4),
+            ("Hintertux", 2637.9, 47.082, 0.99, 5),
+        ],
+    )
+    def test_shipped_config_gives_the_prototype_ratings(
+        self, name: str, elevation_m: float, latitude: float, april_cover: float, rating: int
+    ) -> None:
+        source = SnowReliability(load_config(SHIPPED / "config.toml").snow)
+        area = SnowInputs(latitude, elevation_m, april_cover, cover_fraction=1.0)
+        assert source.metric(area) == SnowMetric(rating, "estimate"), name
+
+    def test_shipped_config_rates_on_elevation_alone_when_under_half_is_covered(self) -> None:
+        source = SnowReliability(load_config(SHIPPED / "config.toml").snow)
+        # Elevation alone scores 114.8. The blend would score 134.
+        area = SnowInputs(46.0, 2000.0, april_cover=1.0, cover_fraction=0.49)
+        assert source.metric(area) == SnowMetric(3, "estimate")
+
+    def test_a_score_on_a_band_and_cover_on_the_threshold_count_as_reached(
+        self, make_config: MakeConfig
+    ) -> None:
+        source = SnowReliability(load_config(make_config()).snow)
+        on_band = SnowInputs(46.0, 2000.0, april_cover=None, cover_fraction=0.0)
+        assert source.metric(on_band) == SnowMetric(5, "estimate")
+        half_covered = SnowInputs(46.0, 2000.0, april_cover=0.0, cover_fraction=0.5)
+        assert source.metric(half_covered) == SnowMetric(1, "estimate")
+
+
+class TestSnowCover:
+    def test_cells_match_the_modis_sinusoidal_grid(self) -> None:
+        points = np.array([[7.0, 46.0], [25.5, 67.8], [-3.4, 37.1], [-21.7, 65.6]])
+        x, y = pyproj.Proj("+proj=sinu +R=6371007.181 +units=m")(points[:, 0], points[:, 1])
+        size = 463.312716528
+        expected = np.column_stack(
+            (np.floor((10007554.677 - y) / size), np.floor((x + 20015109.354) / size))
+        )
+        assert cells(points).tolist() == expected.astype(int).tolist()
+
+    def test_survives_a_round_trip_through_its_file(self, tmp_path: Path) -> None:
+        path = tmp_path / "snow-cover.csv"
+        cover = SnowCover({(10, 20): (3, 1), (9, 21): (0, 4)})
+        cover.write(path)
+        assert SnowCover.read(path).counts == cover.counts
+
+    def test_an_empty_file_is_rejected(self, tmp_path: Path) -> None:
+        path = tmp_path / "snow-cover.csv"
+        SnowCover({}).write(path)
+        with pytest.raises(ValueError, match="no cells"):
+            SnowCover.read(path)
+
+    def test_shipped_file_covers_a_well_known_piste_area(self) -> None:
+        cover = SnowCover.read(SHIPPED / "snow-cover.csv")
+        # Val Thorens and Zermatt-Cervinia.
+        for lon, lat in ((6.58, 45.29), (7.71, 45.94)):
+            near = [
+                counts
+                for cell, counts in cover.counts.items()
+                if max(abs(np.array(cell) - cells(np.array([[lon, lat]]))[0])) <= 5
+            ]
+            snow, no_snow = np.sum(near, axis=0)
+            assert snow / (snow + no_snow) > 0.8
+
+    def test_command_counts_piste_cells_and_writes_the_file(
+        self,
+        dataset: Dataset,
+        tmp_path: Path,
+        make_config: MakeConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        piste = meridian(12)
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [
+            run("r", ["a"], piste),
+            run("free", ["a"], meridian(12, lon=8.0), difficulty="freeride"),
+            run("skiway", ["a"], meridian(12, lon=9.0), uses=["connection"]),
+        ]
+        wanted: list[tuple[int, int]] = []
+
+        def fake_tiles(tiles: set[tuple[int, int]]) -> Iterator[tuple[tuple[int, int], Any]]:
+            wanted.extend(tiles)
+            for tile in tiles:
+                for value in (200, 200, 25, 50):
+                    yield tile, np.full((2400, 2400), value, dtype=np.uint8)
+
+        monkeypatch.setattr(modis, "april_tiles", fake_tiles)
+        output = tmp_path / "cover.csv"
+        args = ["--input", str(dataset.write(tmp_path / "in")), "--output", str(output)]
+        assert cli.main(["snow-cover", *args, "--config", str(make_config())]) == 0
+        # 46 N 7 E is in MODIS tile h18v04.
+        assert wanted == [(18, 4)]
+        assert SnowCover.read(output).counts == cover_at(midpoints(piste), 2, 1).counts
+
+
+class FakeCatalogue:
+    """Serves 8-day composites of tile h18v04 that show snow only in April, from Terra and Aqua."""
+
+    def __init__(self, missing: str | None = None) -> None:
+        self.missing = missing
+        self.images = {value: self.image(value) for value in (modis.SNOW, modis.NO_SNOW)}
+
+    @staticmethod
+    def image(value: int) -> bytes:
+        shape = {"width": 2400, "height": 2400, "count": 1, "dtype": "uint8", "transform": CELL}
+        with MemoryFile() as memory:
+            with memory.open(driver="GTiff", compress="deflate", **shape) as image:
+                image.write(np.full((1, 2400, 2400), value, dtype=np.uint8))
+            return memory.read()
+
+    def items(self, year: int) -> list[Json]:
+        items: list[Json] = []
+        for day in range(0, 365, 8):
+            start = date(year, 1, 1) + timedelta(day)
+            for platform in ("MOD", "MYD"):
+                name = f"{platform}10A2.A{start:%Y%j}.h18v04.061"
+                in_april = platform == "MOD" and start.month == 4
+                url = f"https://account.example/files/{modis.SNOW if in_april else modis.NO_SNOW}"
+                if name.split(".")[1] != self.missing:
+                    items.append({"id": name, "assets": {modis.ASSET: {"href": url}}})
+        return items
+
+    def urlopen(self, request: str | urllib.request.Request, timeout: float) -> io.BytesIO:
+        if not isinstance(request, str):
+            assert isinstance(request.data, bytes)
+            body = json.loads(request.data)
+            items = self.items(int(body["datetime"][:4]))
+            # Two pages, so a search that stops at the first misses April.
+            page = {"features": items[:12], "links": []}
+            if "token" in body:
+                page = {"features": items[12:], "links": []}
+            else:
+                following = {"rel": "next", "href": request.full_url, "body": body | {"token": 1}}
+                page["links"] = [following]
+            return io.BytesIO(json.dumps(page).encode())
+        if "/sas/" in request:
+            assert request.endswith("/account/files")
+            return io.BytesIO(b'{"token": "signed"}')
+        url, _, query = request.partition("?")
+        assert query == "signed"
+        return io.BytesIO(self.images[int(url.rsplit("/", 1)[1])])
+
+
+class TestModisDownload:
+    def test_counts_only_terra_composites_starting_in_the_ten_aprils(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(urllib.request, "urlopen", FakeCatalogue().urlopen)
+        wanted = cells(np.array([[7.0, 46.0]]))
+        # Days 97, 105 and 113 of each year, and day 121 in the leap years 2012 and 2016.
+        (seen,) = modis.april_snow_cover(wanted).counts.values()
+        assert seen == (32, 0)
+
+    def test_a_dropped_connection_is_retried(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        catalogue = FakeCatalogue()
+        requests = 0
+
+        def drop_every_fifth(request: str | urllib.request.Request, timeout: float) -> io.BytesIO:
+            nonlocal requests
+            requests += 1
+            if requests % 5 == 0:
+                raise IncompleteRead(b"")
+            return catalogue.urlopen(request, timeout)
+
+        monkeypatch.setattr(urllib.request, "urlopen", drop_every_fifth)
+        monkeypatch.setattr(modis, "RETRY_WAIT_S", 0)
+        monkeypatch.setattr(modis, "WORKERS", 1)
+        (seen,) = modis.april_snow_cover(cells(np.array([[7.0, 46.0]]))).counts.values()
+        assert seen == (32, 0)
+
+    @pytest.mark.parametrize("missing", ["A2010097", "A2019113"])
+    def test_a_missing_composite_fails(self, monkeypatch: pytest.MonkeyPatch, missing: str) -> None:
+        monkeypatch.setattr(urllib.request, "urlopen", FakeCatalogue(missing).urlopen)
+        with pytest.raises(ValueError, match=missing[1:]):
+            modis.april_snow_cover(cells(np.array([[7.0, 46.0]])))
 
 
 class TestGlacier:
@@ -988,7 +1293,7 @@ class TestSnowSourceSeam:
         self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
     ) -> None:
         class FakeSnow:
-            def metric(self, lat: float, summit_m: float, base_m: float) -> SnowMetric:
+            def metric(self, area: SnowInputs) -> SnowMetric:
                 return SnowMetric(2, "estimate")
 
         dataset.ski_areas = [ski_area("a", "A")]
@@ -1006,7 +1311,7 @@ class TestSnowSourceSeam:
     def test_band_count_must_match_the_rating_scale(
         self, tmp_path: Path, make_config: MakeConfig
     ) -> None:
-        text = make_config().read_text().replace("[1400, 1600, 1800, 2100]", "[1400, 1600]")
+        text = make_config().read_text().replace("[70, 80, 90, 100]", "[70, 80]")
         bad = tmp_path / "bad.toml"
         bad.write_text(text)
         with pytest.raises(ValueError, match=str(SNOW_RATINGS - 1)):

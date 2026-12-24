@@ -4,6 +4,9 @@ import numpy as np
 from numpy.typing import NDArray
 from shapely.geometry import LineString
 
+from ski_pipeline.geo import segment_km, segment_midpoints
+from ski_pipeline.snow_cover import SnowCover
+
 
 @dataclass(slots=True)
 class Centroid:
@@ -43,6 +46,42 @@ class ElevationRange:
 
 
 @dataclass(slots=True)
+class SnowTerrain:
+    """Length-weighted sums over piste segments: elevation, and April cover at their midpoints."""
+
+    elevation_km: float = 0.0
+    elevation_sum: float = 0.0
+    covered_km: float = 0.0
+    snow_sum: float = 0.0
+    observed_sum: float = 0.0
+
+    def add(self, lonlat: NDArray[np.float64], z: NDArray[np.float64], cover: SnowCover) -> None:
+        km = segment_km(lonlat)
+        mean_z = (z[:-1] + z[1:]) / 2
+        known = ~np.isnan(mean_z)
+        self.elevation_km += float(km[known].sum())
+        self.elevation_sum += float((km * mean_z)[known].sum())
+        seen = cover.at(segment_midpoints(lonlat))
+        observed = seen.sum(axis=1)
+        self.covered_km += float(km[observed > 0].sum())
+        self.snow_sum += float((km * seen[:, 0]).sum())
+        self.observed_sum += float((km * observed).sum())
+
+    def merge(self, other: "SnowTerrain") -> None:
+        self.elevation_km += other.elevation_km
+        self.elevation_sum += other.elevation_sum
+        self.covered_km += other.covered_km
+        self.snow_sum += other.snow_sum
+        self.observed_sum += other.observed_sum
+
+    def mean_elevation(self) -> float | None:
+        return self.elevation_sum / self.elevation_km if self.elevation_km else None
+
+    def april_cover(self) -> float | None:
+        return self.snow_sum / self.observed_sum if self.observed_sum else None
+
+
+@dataclass(slots=True)
 class NetworkFeature:
     id: str
     areas: tuple[str, ...]
@@ -54,6 +93,7 @@ class NetworkFeature:
     off_piste: bool = False
     glacier_km: float = 0.0
     band_km: dict[int, float] = field(default_factory=dict)
+    snow: SnowTerrain = field(default_factory=SnowTerrain)
     # Runs and lifts in metres, kept only until the outline stage has used them.
     outline_lines: list[LineString] = field(default_factory=list)
 
@@ -70,6 +110,7 @@ class Component:
     off_piste_km: float = 0.0
     glacier_km: float = 0.0
     band_km: dict[int, float] = field(default_factory=dict)
+    snow: SnowTerrain = field(default_factory=SnowTerrain)
     outline_lines: list[LineString] = field(default_factory=list)
 
     def add(self, feature: NetworkFeature) -> None:
@@ -89,6 +130,7 @@ class Component:
             )
         for band, km in feature.band_km.items():
             self.band_km[band] = self.band_km.get(band, 0.0) + km
+        self.snow.merge(feature.snow)
         self.outline_lines.extend(feature.outline_lines)
         for area in feature.areas:
             self.area_km[area] = self.area_km.get(area, 0.0) + feature.km

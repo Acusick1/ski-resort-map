@@ -81,7 +81,6 @@
       </div>
     {/if}
   </dl>
-
   <h3>Altitude</h3>
   {#if profile.length > 0}
     <p class="lead">
