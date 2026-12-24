@@ -1,7 +1,7 @@
 import type { PisteKmByBand } from './types'
 
 // The pipeline's `altitude_band_m` in pipeline/config.toml; the data carries band floors only.
-export const ALTITUDE_BAND_M = 250
+export const ALTITUDE_BAND_M = 500
 
 export type ProfileBand = { floor: number; km: number; above: boolean }
 

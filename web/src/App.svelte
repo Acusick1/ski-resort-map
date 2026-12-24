@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import MapView, { type View } from './lib/MapView.svelte'
+  import AltitudeSlider from './lib/AltitudeSlider.svelte'
+  import MapView from './lib/MapView.svelte'
+  import type { Camera } from './lib/mapHash'
   import FiltersSection from './lib/FiltersSection.svelte'
   import MatchCount from './lib/MatchCount.svelte'
   import ResultsList from './lib/ResultsList.svelte'
@@ -36,7 +38,7 @@
   let outlines = $state.raw<OutlineCollection | null>(null)
   // To restore on close: the map view from before zooming to the area, and the control focused
   // before it opened.
-  let returnView: View | null = null
+  let returnView: Camera | null = null
   let opener: Element | null = null
 
   // On a narrow screen the panel is a bottom sheet. Matches the media query in the styles.
@@ -70,11 +72,8 @@
   const liveIds = $derived(
     scope && areas ? new Set(scope(areas.features).map((f) => f.properties.id)) : null,
   )
-  // While an area is open, the scope it opened with, until the user moves the map or zooms to the
-  // area. While the phone sheet is full, the scope it went full with.
+  // While the phone sheet is full, the scope it went full with.
   let heldIds = $state.raw<Set<string> | null>(null)
-  // Whether to hold the open area's scope once the map comes to rest.
-  let holdAtRest = false
   const inViewIds = $derived(heldIds ?? liveIds)
   const inView = $derived(matches.filter((f) => inViewIds?.has(f.properties.id)))
 
@@ -120,21 +119,40 @@
     onRest = null
   }
 
-  // loadOutlines fetches once; this hands the result to the map once, so it isn't re-sent per hover.
+  // loadOutlines fetches once; this hands the result to the map once.
   const requestOutlines = async (): Promise<OutlineCollection | null> => {
     const loaded = await loadOutlines()
     if (outlines === null && loaded !== null) outlines = loaded
     return loaded
   }
 
+  const OUTLINES_WAIT_MS = 2000
+  let outlinesWait: Promise<null> | undefined
+  // Whether the user has moved the map since the last zoom to an area.
+  let userMoved = false
+
+  // The outlines, or null if they are taking too long to keep a zoom waiting. All zooms share one wait.
+  const outlinesSoon = (): Promise<OutlineCollection | null> => {
+    outlinesWait ??= new Promise((resolve) => setTimeout(() => resolve(null), OUTLINES_WAIT_MS))
+    return Promise.race([requestOutlines(), outlinesWait])
+  }
+
+  // Frames the area, and again if its outline comes too late for the first time.
+  const frameSoon = (id: string, loaded: OutlineCollection | null, animate: boolean): void => {
+    userMoved = false
+    frame(id, loaded, animate)
+    if (loaded) return
+    void requestOutlines().then((late) => {
+      if (late && !userMoved) frame(id, late, true)
+    })
+  }
+
   const onHover = (id: string | null): void => {
     hoverId = id
-    if (id !== null) void requestOutlines()
   }
 
   // Fits the area's outline beside the panel, or centres its point when there is no outline.
-  const frame = async (id: string, animate: boolean): Promise<void> => {
-    const loaded = await requestOutlines()
+  const frame = (id: string, loaded: OutlineCollection | null, animate: boolean): void => {
     const point = feature(id)
     if (selectedId !== id || !point) return
     const outline = loaded?.features.find((f) => f.properties.id === id)
@@ -145,37 +163,25 @@
     )
   }
 
-  // In the list, which takes the focus. The list and the map stay put: an area opened from the held
-  // list keeps that list, even after the map has panned elsewhere.
-  const show = async (id: string): Promise<void> => {
+  // In the list, which takes the focus, and up close on the map.
+  const show = (id: string): void => {
     if (id === selectedId) results?.showOpen()
-    if (!heldIds?.has(id)) {
-      // A row clicked mid-move stays; otherwise the list to hold is the one the map settles on.
-      holdAtRest = mapView.isMoving() && !liveIds?.has(id)
-      heldIds = holdAtRest ? null : liveIds
-    }
     selectedId = id
-    void requestOutlines()
-    // After a tick, so a sheet that is moving has started to move the map too.
-    await tick()
-    const point = feature(id)
-    if (selectedId === id && point) mapView.reveal(point.geometry.coordinates as [number, number])
+    void zoomToOpen()
   }
 
-  // Opening from a row, pin or search result. The first open remembers the focus to return to.
+  // Opening from a row, the map or a search result. The first open remembers the focus to return to.
   const open = (id: string): void => {
     if (selectedId === null) opener = document.activeElement
     openArea(id)
-    void show(id)
+    show(id)
   }
 
-  const onPin = (id: string | null): void => {
+  const onArea = (id: string | null): void => {
     if (id === null) {
       if (selected) close()
-    } else if (id === selectedId) {
-      results?.showOpen()
-      void zoomToOpen()
-    } else {
+    } else if (id === selectedId) show(id)
+    else {
       if (snap === 'peek') moveSheet('half')
       open(id)
     }
@@ -186,26 +192,20 @@
     open(id)
   }
 
-  // The list follows the map.
-  const releaseList = (): void => {
-    holdAtRest = false
-    heldIds = null
-  }
-
   const zoomToOpen = async (): Promise<void> => {
     const id = selectedId
-    // The view to return to is the one the flight leaves, which starts once the outlines load.
-    await requestOutlines()
+    // The view to return to is the one the flight leaves, which starts after this wait.
+    const loaded = await outlinesSoon()
     if (id === null || selectedId !== id) return
     returnView ??= mapView.getView()
     if (snap === 'full') moveSheet('half')
-    releaseList()
-    void frame(id, true)
+    heldIds = null
+    frameSoon(id, loaded, true)
   }
 
   // Closing then leaves the map where the user put it.
   const onUserMove = (): void => {
-    if (selectedId !== null) releaseList()
+    userMoved = true
     returnView = null
   }
 
@@ -215,7 +215,7 @@
     onRest = null
     if (restoreView && returnView) mapView.setView(returnView)
     returnView = null
-    releaseList()
+    heldIds = null
     // Back lands on the entry from before the open, which may predate filter changes made since.
     writeQuery({ filters, sort })
     const target = opener
@@ -255,7 +255,7 @@
     if (id !== null && feature(id)) {
       // Forward to an open area. Its entry may predate filter changes made since.
       writeQuery({ filters, sort })
-      void show(id)
+      show(id)
       return
     }
     if (id === null) {
@@ -268,7 +268,7 @@
     else writeQuery({ filters, sort })
   }
 
-  // For the keyboard, which can't reach a pin. Without modifiers, so it leaves Undo alone.
+  // For the keyboard, which can't reach the map's areas. Without modifiers, so it leaves Undo alone.
   const isZoomKey = (e: KeyboardEvent): boolean =>
     e.key.toLowerCase() === 'z' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
 
@@ -289,27 +289,19 @@
 
   $effect(() => writeQuery({ filters, sort }))
 
-  const holdOpenList = (ids: Set<string> | null): void => {
-    if (!holdAtRest || !ids || mapView.isMoving()) return
-    holdAtRest = false
-    heldIds = ids
-  }
-
-  // Holds the scope when the sheet goes full, or for an open area once the map rests; otherwise the
-  // list follows the map. While the data loads or the map is still moving, it waits for the view
-  // that results: a move's end updates `scope`, which re-runs this.
+  // Holds the scope when the sheet goes full; otherwise the list follows the map. While the data loads
+  // or the map is still moving, it waits for the view that results: a move's end updates `scope`,
+  // which re-runs this.
   $effect(() => {
-    if (phone.current && snap === 'full') {
-      if (liveIds && !mapView.isMoving()) heldIds ??= liveIds
-    } else if (selectedId === null) heldIds = null
-    else holdOpenList(liveIds)
+    if (!phone.current || snap !== 'full') heldIds = null
+    else if (liveIds && !mapView.isMoving()) heldIds ??= liveIds
   })
 
   // Changing layout starts the filters as that layout does, with the list following the map. Leaving
   // the phone layout also resets the sheet for the next time it shows.
   $effect(() => {
     filtersOpen = !phone.current
-    releaseList()
+    heldIds = null
     returnView = null
     if (phone.current) return
     snap = restingSnap = 'half'
@@ -317,6 +309,7 @@
   })
 
   onMount(() => {
+    void requestOutlines()
     measurePanel()
     const observer = new ResizeObserver(measurePanel)
     observer.observe(main)
@@ -337,7 +330,7 @@
           else {
             selectedId = linked
             lowerForOpen()
-            void frame(linked, false)
+            frameSoon(linked, await outlinesSoon(), false)
           }
         }
       } catch (e) {
@@ -371,12 +364,14 @@
     {matchIds}
     {selectedId}
     {hoverId}
+    altitude={filters.altitude}
     {obscured}
-    onselect={onPin}
+    onselect={onArea}
     onhover={onHover}
     onview={(s) => (scope = s)}
     onusermove={onUserMove}
   />
+  <AltitudeSlider bind:altitude={filters.altitude} />
 
   <section
     class="panel"
@@ -552,7 +547,8 @@
       font-size: 0.85rem;
     }
 
-    .full :global(.maplibregl-ctrl-top-right) {
+    .full :global(.maplibregl-ctrl-top-right),
+    .full :global(.altitude-slider) {
       visibility: hidden;
     }
 

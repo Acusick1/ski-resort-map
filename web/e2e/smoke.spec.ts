@@ -1,23 +1,28 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ACTIVE, CONTEXT, PINS } from '../src/lib/layers'
+import { ACTIVE_FILLS, PISTES } from '../src/lib/layers'
 import {
+  altitudeSlider,
   card,
   chamonixBounds,
   clickLngLat,
+  drawnIds,
   collapseFilters,
   credits,
   expandFilter,
   expectFramedBesidePanel,
   expectView,
+  filledIds,
   filterRow,
   filtersHeading,
   filtersSection,
   heading,
   hoverLngLat,
   jumpTo,
+  namedIds,
   openFilters,
-  outlineIds,
+  pisteColours,
   row,
+  setAltitude,
   settled,
   skiPanel,
   stubTiles,
@@ -27,29 +32,25 @@ import {
 
 test.beforeEach(({ page }) => stubTiles(page))
 
-const rendered = (page: Page, layers: string[]) =>
-  page.evaluate((ids) => window.__map.queryRenderedFeatures(undefined, { layers: ids }).length, layers)
-
 const openArea = async (page: Page, lngLat: [number, number]) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await page.evaluate((c) => window.__map.jumpTo({ center: c, zoom: 9 }), lngLat)
   await page.waitForFunction(() => window.__map.loaded())
-  await expect.poll(() => rendered(page, [PINS])).toBeGreaterThan(0)
+  await expect.poll(() => filledIds(page)).not.toEqual([])
   await clickLngLat(page, lngLat)
   return page.getByRole('complementary', { name: 'Area details' })
 }
 
-test('loads the page and renders pins, with no cluster layers', async ({ page }) => {
+test('loads the page with the areas’ names on a tilted map', async ({ page }) => {
   await page.goto('/')
   await expect(page).toHaveTitle(/ski areas/i)
   await waitForMapIdle(page)
-  await expect.poll(() => rendered(page, [PINS])).toBeGreaterThan(0)
-  const layerIds = await page.evaluate(() => window.__map.getStyle().layers.map((l) => l.id))
-  expect(layerIds.filter((id) => id.includes('cluster'))).toEqual([])
+  await expect.poll(() => namedIds(page)).toContain('chamonix')
+  expect(await page.evaluate(() => [window.__map.getPitch(), window.__map.getTerrain() !== null])).toEqual([62, true])
 })
 
-test('clicking a pin opens the card, clicking its row hides it', async ({ page }) => {
+test('clicking an area opens the card, clicking its row hides it', async ({ page }) => {
   const card = await openArea(page, [6.87, 45.92])
   await expect(card).toContainText('Les Houches')
   await expect(card).toContainText('3,842 m')
@@ -134,13 +135,19 @@ test('the sort control reorders the list and lives in the URL', async ({ page })
 
 const pill = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
-const activeIds = (page: Page) =>
+// The pistes drawn within 40 px of a point.
+const pistesAt = (page: Page, lngLat: [number, number]) =>
   page.evaluate(
-    (layer) => window.__map.queryRenderedFeatures(undefined, { layers: [layer] }).map((f) => f.properties['id']),
-    ACTIVE,
+    ([c, layer]) => {
+      const { x, y } = window.__map.project(c)
+      return window.__map.queryRenderedFeatures([[x - 40, y - 40], [x + 40, y + 40]], { layers: [layer] }).length
+    },
+    [lngLat, PISTES] as const,
   )
 
-test('hovering a row highlights its pin, and hovering a pin highlights its row', async ({ page }) => {
+const activeIds = (page: Page) => drawnIds(page, ACTIVE_FILLS)
+
+test('hovering a row highlights its area, and hovering an area highlights its row', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
@@ -153,22 +160,25 @@ test('hovering a row highlights its pin, and hovering a pin highlights its row',
   await expect(row(page, /^Arlberg West/)).toHaveClass(/hover/)
 })
 
-test('non-matching areas stay as grey dots that never highlight or open', async ({ page }) => {
+test('areas that do not match are not on the map, and come back with the filter cleared', async ({ page }) => {
   await page.goto('/?good_for=expert')
   await waitForMapIdle(page)
-  await jumpTo(page, [10.25, 47.1], 9)
+  await jumpTo(page, [10.25, 47.1], 9.5)
   await expect(heading(page)).toHaveText('1 in map view of 2 matching')
-  await expect.poll(() => rendered(page, [CONTEXT])).toBe(1)
-  await expect.poll(() => rendered(page, [PINS])).toBe(1)
+  await expect.poll(() => filledIds(page)).toEqual(['arlberg-west'])
+  await expect.poll(() => namedIds(page)).toEqual(['arlberg-west'])
+  await expect.poll(() => pisteColours(page)).not.toEqual([])
+  await expect.poll(() => pistesAt(page, [10.3, 47.1])).toBe(0)
 
-  await hoverLngLat(page, [10.3, 47.1])
-  await page.mouse.down()
-  await page.mouse.up()
-  await expect.poll(() => activeIds(page)).toEqual([])
-  await expect(page.getByRole('complementary', { name: 'Area details' })).toBeHidden()
+  await clickLngLat(page, [10.3, 47.1])
+  await expect(card(page)).toBeHidden()
+
+  await page.getByRole('button', { name: 'Clear all' }).click()
+  await expect.poll(() => filledIds(page)).toEqual(['arlberg-east', 'arlberg-west'])
+  await expect.poll(() => pistesAt(page, [10.3, 47.1])).toBeGreaterThan(0)
 })
 
-test('an open area that stops matching stays open with its selected pin', async ({ page, isMobile }) => {
+test('an open area that stops matching stays open and on the map', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A phone hides the filters while an area is open; the next test covers it by link.')
   await page.goto('/')
   await waitForMapIdle(page)
@@ -188,7 +198,7 @@ test('an open area that stops matching stays open with its selected pin', async 
   expect(new URL(page.url()).searchParams.get('area')).toBeNull()
 })
 
-test('a link to an area its filters exclude opens it with its selected pin', async ({ page }) => {
+test('a link to an area its filters exclude opens it, on the map', async ({ page }) => {
   await page.goto('/?good_for=expert&area=arlberg-east')
   await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
   await waitForMapIdle(page)
@@ -342,6 +352,10 @@ test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page })
   await page.goto('/')
   await waitForMapIdle(page)
   await expect(credits(page)).toContainText('OpenSkiMap')
+  await expect(credits(page).getByRole('link', { name: '© Mapterhorn' })).toHaveAttribute(
+    'href',
+    'https://mapterhorn.com/attribution',
+  )
   await expect(credits(page)).toContainText('OpenStreetMap contributors')
   await expect(credits(page)).toContainText('ODbL')
   await expect(credits(page)).toContainText('glacier outlines')
@@ -491,16 +505,17 @@ test('the altitude filter counts km of piste above the chosen altitude', async (
   await page.goto('/')
   await waitForMapIdle(page)
   await expandFilter(page, 'Altitude')
-  await expect(page.getByLabel('Km of piste above')).toHaveValue('2000')
+  // The map's slider sets the altitude.
+  await expect(page.locator('#filter-altitude').getByRole('combobox')).toHaveCount(0)
   const group = rangeGroup(page, 'Km above 2,000 m')
-  // The dropdown names the altitude, so nothing beside it repeats it.
+  // The row names the altitude, so nothing under it repeats it.
   await expect(group).not.toContainText('2,000')
 
   await group.getByRole('spinbutton', { name: /^At least/ }).fill('50')
   await group.getByRole('spinbutton', { name: /^At least/ }).press('Enter')
   await expectMatching(page, 2)
 
-  await page.getByLabel('Km of piste above').selectOption('2500')
+  await setAltitude(page, 2500)
   await expectMatching(page, 0)
   await expect.poll(() => new URL(page.url()).searchParams.get('altitude')).toBe('2500')
   expect(new URL(page.url()).searchParams.get('km_above_min')).toBe('50')
@@ -588,7 +603,8 @@ test('each set filter clears from its row, and Clear all resets the rest', async
   await expect(filtersHeading(page)).toHaveText(/None set/)
   await expect(page.getByRole('button', { name: 'Clear all' })).toHaveCount(0)
   await expectMatching(page, 4)
-  await expect.poll(() => new URL(page.url()).search).toBe('')
+  // The altitude is the map's setting.
+  await expect.poll(() => new URL(page.url()).search).toBe('?altitude=2500')
 })
 
 test('glacier and snow filters narrow the count and the URL', async ({ page }) => {
@@ -607,12 +623,12 @@ test('glacier and snow filters narrow the count and the URL', async ({ page }) =
 
 test('filters and the sort are restored from the URL', async ({ page }) => {
   await page.goto('/?good_for=expert&country=AT&altitude=3000&km_above_min=0&sort=km_above')
+  await expect(altitudeSlider(page)).toHaveValue('3000')
   await openFilters(page)
   await expect(pill(page, 'Expert')).toHaveAttribute('aria-pressed', 'true')
   await expect(pill(page, 'Beginner')).toHaveAttribute('aria-pressed', 'false')
   await expect(filterRow(page, 'Country')).toHaveText(/Austria/)
-  await expandFilter(page, 'Altitude')
-  await expect(page.getByLabel('Km of piste above')).toHaveValue('3000')
+  await expect(filterRow(page, 'Altitude')).toHaveText(/Any km above 3,000 m/)
   await expectMatching(page, 1)
   await expect(page.getByLabel('Sort')).toHaveValue('km_above')
 })
@@ -629,7 +645,8 @@ test('the list sorts by km above the chosen altitude', async ({ page }) => {
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await page.getByLabel('Sort').selectOption('km_above')
-  await expect(rows(page).first()).toHaveText(/^Chamonix Valley.*39.6 km above 2,500 m/)
+  await expect(rows(page).first()).toHaveText(/^Chamonix Valley/)
+  await expect(rows(page).first()).not.toContainText('above')
   await expect.poll(() => new URL(page.url()).searchParams.get('sort')).toBe('km_above')
 })
 
@@ -643,6 +660,8 @@ test('filters and sort survive a map move, and the map view survives a filter ch
   await page.goto('/?good_for=expert&sort=name#map=6/46/8')
   await waitForMapIdle(page)
   expect(await page.evaluate(() => window.__map.getZoom())).toBeCloseTo(6, 0)
+  // A link from when the map was flat.
+  expect(await page.evaluate(() => window.__map.getPitch())).toBe(62)
   await page.evaluate(() => window.__map.jumpTo({ center: [10, 47], zoom: 7 }))
   await expect.poll(() => new URL(page.url()).hash).toMatch(/^#map=7\//)
   expect(new URL(page.url()).search).toBe('?good_for=expert&sort=name')
@@ -653,21 +672,6 @@ test('filters and sort survive a map move, and the map view survives a filter ch
   await expect.poll(() => new URL(page.url()).searchParams.get('glacier')).toBe('1')
   expect(new URL(page.url()).hash).toBe(hash)
   expect(new URL(page.url()).searchParams.get('sort')).toBe('name')
-})
-
-test('outlines load on the first hover and show for the hovered area', async ({ page }) => {
-  const requested: string[] = []
-  page.on('request', (r) => requested.push(new URL(r.url()).pathname))
-  await page.goto('/')
-  await waitForMapIdle(page)
-  await jumpTo(page, [10.25, 47.1], 9)
-  expect(requested.filter((p) => p.endsWith('/outlines.geojson'))).toEqual([])
-
-  await row(page, /^Arlberg West/).hover()
-  await expect.poll(() => outlineIds(page)).toEqual(['arlberg-west'])
-  await page.mouse.move(1, 1)
-  await expect.poll(() => outlineIds(page)).toEqual([])
-  expect(requested.filter((p) => p.endsWith('/outlines.geojson'))).toHaveLength(1)
 })
 
 test('a stale area id reached through history is dropped silently', async ({ page }) => {

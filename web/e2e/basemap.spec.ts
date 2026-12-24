@@ -1,19 +1,22 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ACTIVE, OUTLINE_LINE, PINS } from '../src/lib/layers'
 import {
+  borderedIds,
   card,
   chamonixBounds,
   expectBesidePanel,
+  filledIds,
   heading,
   row,
   skiPanel,
   STUB_STYLE,
   stubTiles,
+  namedIds,
   view,
 } from './helpers'
 
 const HANGING_TILES_STYLE = {
   ...STUB_STYLE,
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   sources: { tiles: { type: 'raster', tiles: ['https://tiles.openfreemap.org/{z}/{x}/{y}.png'], tileSize: 256 } },
   layers: [STUB_STYLE.layers[0], { id: 'tiles', type: 'raster', source: 'tiles' }],
 }
@@ -27,21 +30,16 @@ const hangBasemap = async (page: Page, hanging: 'tiles' | 'style') => {
   })
 }
 
-const rendered = (page: Page, layers: string[]) =>
-  page.evaluate(
-    (ids) => (window.__map.getLayer(ids[0]!) ? window.__map.queryRenderedFeatures(undefined, { layers: ids }).length : 0),
-    layers,
-  )
-
 const stopped = (page: Page) => page.waitForFunction(() => !window.__map.isMoving())
 
 const ALL_FOUR = '/#map=4/45/5.6'
 
-test('the list, count and pins appear while the tiles and label fonts hang', async ({ page }) => {
+test('the list, count and areas appear while the tiles and label fonts hang', async ({ page }) => {
   await hangBasemap(page, 'tiles')
   await page.goto(ALL_FOUR)
   await expect(heading(page)).toHaveText('4 in map view of 4 matching')
-  await expect.poll(() => rendered(page, [PINS])).toBeGreaterThan(0)
+  await page.evaluate(() => window.__map.jumpTo({ center: [10.25, 47.1], zoom: 9 }))
+  await expect.poll(() => filledIds(page)).toEqual(['arlberg-east', 'arlberg-west'])
   expect(await page.evaluate(() => window.__map.loaded())).toBe(false)
 })
 
@@ -103,12 +101,11 @@ for (const hanging of ['tiles', 'style'] as const) {
     await expectBesidePanel(page, await chamonixBounds(page))
     await expect(row(page, /^Chamonix Valley/)).toHaveCount(1)
     if (hanging === 'style') return
-    await expect.poll(() => rendered(page, [ACTIVE])).toBe(1)
-    await expect.poll(() => rendered(page, [OUTLINE_LINE])).toBeGreaterThan(0)
+    await expect.poll(() => borderedIds(page)).toEqual(['chamonix'])
   })
 }
 
-test('pins and an area opened before the style arrives show once it does', async ({ page }) => {
+test('names and an area opened before the style arrives show once it does', async ({ page }) => {
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
   await stubTiles(page)
@@ -120,6 +117,7 @@ test('pins and an area opened before the style arrives show once it does', async
   await row(page, /^Chamonix Valley/).click()
   await expect(card(page)).toBeVisible()
   release()
-  await expect.poll(() => rendered(page, [ACTIVE])).toBe(1)
-  await expect.poll(() => rendered(page, [OUTLINE_LINE])).toBeGreaterThan(0)
+  await expect.poll(() => borderedIds(page)).toEqual(['chamonix'])
+  await page.keyboard.press('Escape')
+  await expect.poll(() => namedIds(page)).toContain('chamonix')
 })

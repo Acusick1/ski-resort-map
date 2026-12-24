@@ -4,6 +4,7 @@ import {
   clickLngLat,
   hoverLngLat,
   jumpTo,
+  moveTo,
   pagePoint,
   row,
   settled,
@@ -25,7 +26,7 @@ const load = async (page: Page, url = '/') => {
 test.describe('with a mouse', () => {
   test.skip(({ isMobile }) => isMobile, 'Tooltips need a pointer that hovers.')
 
-  test('hovering a pin shows its details, and leaving it hides them', async ({ page }) => {
+  test('hovering an area shows its details, and leaving it hides them', async ({ page }) => {
     await load(page)
     await jumpTo(page, [6.87, 45.92], 9)
     await hoverLngLat(page, [6.87, 45.92])
@@ -50,12 +51,6 @@ test.describe('with a mouse', () => {
     await expect(tooltip(page)).toHaveText(/Unnamed ski area\s*Spain\s*12 km\s*Vertical unknown/)
   })
 
-  test('a grey dot that does not match the filters has a tooltip too', async ({ page }) => {
-    await load(page, '/?good_for=expert')
-    await hoverLngLat(page, [10.3, 47.1])
-    await expect(tooltip(page)).toContainText('Arlberg East')
-  })
-
   test('hovering a list row shows no tooltip', async ({ page }) => {
     await load(page)
     await row(page, /^Arlberg East/).hover()
@@ -70,13 +65,15 @@ test.describe('with a mouse', () => {
     await clickLngLat(page, [10.3, 47.1])
     await expect(card(page)).toBeVisible()
     await expect(tooltip(page)).toHaveCount(0)
+    await settled(page)
+    await jumpTo(page, [10.25, 47.1], 9)
     await hoverLngLat(page, [10.2, 47.13])
     await expect(tooltip(page)).toContainText('Arlberg West')
     await hoverLngLat(page, [10.3, 47.1])
     await expect(tooltip(page)).toHaveCount(0)
   })
 
-  test('stays in the visible map for a pin beside the panel or in a corner', async ({ page }) => {
+  test('stays in the visible map for an area beside the panel or in a corner', async ({ page }) => {
     await load(page)
     const panel = (await skiPanel(page).boundingBox())!
     const map = (await page.locator('.map').boundingBox())!
@@ -87,16 +84,7 @@ test.describe('with a mouse', () => {
       [map.width - 5, 5],
       [map.width - 5, map.height - 40],
     ] as const) {
-      // Moves the map so the pin lands on the target point.
-      await page.evaluate(
-        ([px, py]) => {
-          const m = window.__map
-          const at = m.project([10.3, 47.1])
-          m.panBy([at.x - px, at.y - py], { duration: 0 })
-        },
-        [x, y] as const,
-      )
-      await settled(page)
+      await moveTo(page, [10.3, 47.1], x, y)
       await hoverLngLat(page, [10.3, 47.1])
       await expect(tooltip(page)).toContainText('Arlberg East')
       const box = (await tooltip(page).boundingBox())!
@@ -107,23 +95,18 @@ test.describe('with a mouse', () => {
     }
   })
 
-  test('follows its pin through a drag, and goes when the map moves the pin away', async ({ page }) => {
+  test('follows the mouse, and goes when the map moves the area away', async ({ page }) => {
     await load(page)
     await hoverLngLat(page, [10.3, 47.1])
-    const pin = await pagePoint(page, [10.3, 47.1])
+    const at = await pagePoint(page, [10.3, 47.1])
     const before = (await tooltip(page).boundingBox())!
-    await page.mouse.down()
-    await page.mouse.move(pin.x + 60, pin.y + 40, { steps: 5 })
+    await page.mouse.move(at.x + 10, at.y + 5)
     await expect
       .poll(async () => {
         const box = await tooltip(page).boundingBox()
         return box && [Math.round(box.x - before.x), Math.round(box.y - before.y)]
       })
-      .toEqual([60, 40])
-    await page.waitForTimeout(200)
-    await page.mouse.up()
-    await settled(page)
-    await expect(tooltip(page)).toBeVisible()
+      .toEqual([10, 5])
 
     await page.evaluate(() => window.__map.panBy([200, 0], { duration: 300 }))
     await settled(page)
@@ -140,7 +123,7 @@ test.describe('with a mouse and another pointer', () => {
     const cdp = await page.context().newCDPSession(page)
     const pen = { ...at, pointerType: 'pen' } as const
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...pen })
-    // The pin highlights, so the pen did reach it.
+    // The area highlights, so the pen did reach it.
     await expect(row(page, /^Arlberg East/)).toHaveClass(/hover/)
     await expect(tooltip(page)).toHaveCount(0)
   })

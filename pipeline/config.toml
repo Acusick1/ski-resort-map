@@ -17,7 +17,7 @@ max_linked_area_drop = 0.2
 # Downhill piste km are split into elevation bands this many metres wide, by each segment's mean
 # elevation. Must divide 500, so every multiple of 500 m is a band edge. ALTITUDE_BAND_M in
 # web/src/lib/profile.ts must match.
-altitude_band_m = 250
+altitude_band_m = 500
 
 # An area has glacier terrain when its downhill runs and lifts together run this far over OSM
 # natural=glacier outlines. The build fails when fewer outlines than min_glacier_outlines are read.
@@ -30,6 +30,11 @@ min_glacier_outlines = 1000
 outline_buffer_m = 200
 outline_simplify_m = 50
 max_outlines_mb = 0.8
+
+# Each linked area's pistes and lifts, simplified by piste_simplify_m, are written beside the main
+# output as pistes/<id>.geojson. The build fails when those files total more than max_pistes_mb.
+piste_simplify_m = 3
+max_pistes_mb = 12
 
 # Snow reliability 1-5. An area's score is roughly its days with 30 cm of natural snow from December
 # to April: intercept + per_elevation_km x elevation + april_cover x cover. A score reaching the n-th

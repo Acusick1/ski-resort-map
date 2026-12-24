@@ -2,7 +2,8 @@
   // The controls of one filter group, shown when its row is expanded.
   import CountryChecklist from './CountryChecklist.svelte'
   import RangeFilter from './RangeFilter.svelte'
-  import { ALTITUDES, kmAbove, normaliseKmAbove, RANGE_DEFS, type FilterGroup, type FilterState } from './filters'
+  import { kmAbove, normaliseKmAbove, RANGE_DEFS, type FilterGroup, type FilterState } from './filters'
+  import { count } from './format'
   import { niceStops } from './stops'
   import type { AreaFeature } from './types'
 
@@ -32,16 +33,8 @@
 </script>
 
 {#if group === 'altitude'}
-  <label class="altitude">
-    Km of piste above
-    <select bind:value={filters.altitude}>
-      {#each ALTITUDES as a (a)}
-        <option value={a}>{a.toLocaleString('en')} m</option>
-      {/each}
-    </select>
-  </label>
   <RangeFilter
-    label="Km above {filters.altitude.toLocaleString('en')} m"
+    label="Km above {count(filters.altitude)} m"
     unit="km"
     stops={aboveStops}
     values={above}
@@ -85,21 +78,6 @@
 {/if}
 
 <style>
-  .altitude {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.9rem;
-  }
-
-  select {
-    min-height: 32px;
-    padding: 4px 6px;
-    border: 1px solid #c8ced5;
-    border-radius: 6px;
-    font: inherit;
-  }
-
   .check {
     display: flex;
     align-items: center;

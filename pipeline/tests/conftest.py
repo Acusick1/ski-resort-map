@@ -33,6 +33,8 @@ def make_config(tmp_path: Path) -> Callable[..., Path]:
         outline_buffer_m: float = 200,
         outline_simplify_m: float = 50,
         max_outlines_mb: float = 10,
+        piste_simplify_m: float = 3,
+        max_pistes_mb: float = 10,
     ) -> Path:
         path = tmp_path / "config.toml"
         quoted = ", ".join(f'"{c}"' for c in countries)
@@ -54,6 +56,8 @@ def make_config(tmp_path: Path) -> Callable[..., Path]:
             f"outline_buffer_m = {outline_buffer_m}\n"
             f"outline_simplify_m = {outline_simplify_m}\n"
             f"max_outlines_mb = {max_outlines_mb}\n"
+            f"piste_simplify_m = {piste_simplify_m}\n"
+            f"max_pistes_mb = {max_pistes_mb}\n"
             f"{rules}"
             "[snow]\n"
             "reference_latitude = 46.0\n"

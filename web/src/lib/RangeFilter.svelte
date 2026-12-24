@@ -33,7 +33,7 @@
     single?: boolean
     // What an unset minimum reads as, in the box and to screen readers.
     unset?: string
-    // Off when a control beside this one already names the filter.
+    // Off when the filter's row already says it.
     showHead?: boolean
   } = $props()
 

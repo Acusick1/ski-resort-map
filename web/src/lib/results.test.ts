@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSort, scopeToView, sortAreas, sortValueLabel, type ScreenRect } from './results'
+import { parseSort, scopeToView, sortAreas, type ScreenRect } from './results'
 import type { AreaFeature } from './types'
 
 const area = (
@@ -81,7 +81,6 @@ describe('sortAreas', () => {
     expect(ids(sortAreas(banded, 'km_above'))).toEqual(['mixed', 'high', 'low'])
     expect(ids(sortAreas(banded, 'km_above', 2500))).toEqual(['high', 'mixed', 'low'])
     expect(ids(sortAreas(banded, 'km_above', 1500))).toEqual(['low', 'mixed', 'high'])
-    expect(sortValueLabel(banded[2].properties, 'km_above', 2500)).toBe('15 km above 2,500 m')
   })
 
   it('sorts by name alphabetically, unnamed last', () => {

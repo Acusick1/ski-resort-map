@@ -5,6 +5,7 @@ from numpy.typing import NDArray
 from shapely.geometry import LineString
 
 from ski_pipeline.geo import segment_km, segment_midpoints
+from ski_pipeline.pistes import PisteLine
 from ski_pipeline.snow_cover import SnowCover
 
 
@@ -96,6 +97,8 @@ class NetworkFeature:
     snow: SnowTerrain = field(default_factory=SnowTerrain)
     # Runs and lifts in metres, kept only until the outline stage has used them.
     outline_lines: list[LineString] = field(default_factory=list)
+    # The same in lon/lat, for the area's piste file.
+    pistes: list[PisteLine] = field(default_factory=list)
 
 
 @dataclass
@@ -112,6 +115,7 @@ class Component:
     band_km: dict[int, float] = field(default_factory=dict)
     snow: SnowTerrain = field(default_factory=SnowTerrain)
     outline_lines: list[LineString] = field(default_factory=list)
+    pistes: list[PisteLine] = field(default_factory=list)
 
     def add(self, feature: NetworkFeature) -> None:
         if feature.off_piste:
@@ -132,5 +136,6 @@ class Component:
             self.band_km[band] = self.band_km.get(band, 0.0) + km
         self.snow.merge(feature.snow)
         self.outline_lines.extend(feature.outline_lines)
+        self.pistes.extend(feature.pistes)
         for area in feature.areas:
             self.area_km[area] = self.area_km.get(area, 0.0) + feature.km

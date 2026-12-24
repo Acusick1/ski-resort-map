@@ -1,16 +1,16 @@
 <script lang="ts">
-  // An area at a glance, beside its hovered pin.
+  // An area at a glance, beside the mouse.
   import DifficultyBar from './DifficultyBar.svelte'
   import { countryNames, km, verticalLabel } from './format'
   import type { ScreenRect } from './results'
-  import { placeTooltip, type Circle } from './tooltip'
+  import { placeTooltip, type Point } from './tooltip'
   import { UNNAMED, type AreaProperties } from './types'
 
-  let { area, pin, visible }: { area: AreaProperties; pin: Circle; visible: ScreenRect } = $props()
+  let { area, at, visible }: { area: AreaProperties; at: Point; visible: ScreenRect } = $props()
 
   let width = $state(0)
   let height = $state(0)
-  const place = $derived(placeTooltip(pin, { width, height }, visible))
+  const place = $derived(placeTooltip(at, { width, height }, visible))
 </script>
 
 <div
@@ -39,18 +39,20 @@
     display: flex;
     box-sizing: border-box;
     flex-direction: column;
-    gap: 2px;
-    width: 240px;
-    padding: 10px 12px;
-    border-radius: 8px;
+    gap: 1px;
+    width: max-content;
+    max-width: 180px;
+    padding: 6px 8px;
+    border-radius: 6px;
     background: #fff;
-    box-shadow: 0 2px 12px rgb(0 0 0 / 0.3);
-    font-size: 0.85rem;
+    box-shadow: 0 1px 8px rgb(0 0 0 / 0.3);
+    font-size: 0.7rem;
+    line-height: 1.3;
     pointer-events: none;
   }
 
   .name {
-    font-size: 1rem;
+    font-size: 0.8rem;
     font-weight: 600;
   }
 
@@ -60,7 +62,7 @@
 
   .stats {
     display: flex;
-    gap: 12px;
+    gap: 8px;
     color: #33404d;
     font-variant-numeric: tabular-nums;
   }

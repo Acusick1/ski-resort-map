@@ -103,7 +103,7 @@
     return { find: () => rowOf(id), to: row && Math.max(top(row), top(scroller)), focus: false }
   }
 
-  const apply = (hold: Hold | 'as-is', keepFocus: boolean): void => {
+  const apply = (hold: Hold | 'as-is', hadFocus: boolean): void => {
     // A copy, so that of two that share a pending hold only the later acts.
     const mine = hold === 'as-is' ? null : { ...hold }
     pending = mine
@@ -112,7 +112,7 @@
       pending = null
       if (mine) scrollTo(mine.find(), mine.to ?? top(scroller))
       // On opening, or when the focus went with a detail that moved between the list and above it.
-      if (openId !== null && (mine?.focus || (keepFocus && document.activeElement === document.body))) focusOpen()
+      if (openId !== null && (mine?.focus || (hadFocus && document.activeElement === document.body))) focusOpen()
     })
   }
 
@@ -123,7 +123,7 @@
     const byControl = lastInputs !== null && (lastInputs.matches !== matches || lastInputs.sort !== sort)
     shown = next
     lastInputs = { matches, sort }
-    if (last || next) apply(nextHold(last, next, byControl), true)
+    if (last || next) apply(nextHold(last, next, byControl), last !== null && openHasFocus())
   })
 
   // Called before the filters above the list expand or collapse, to keep the place in the list.
@@ -211,7 +211,7 @@
               <span class="stats">
                 <span>{km(p.piste_km)}</span>
                 <span>{verticalLabel(p.vertical_m)}</span>
-                {#if sortValueLabel(p, sort, altitude)}<span class="extra">{sortValueLabel(p, sort, altitude)}</span>{/if}
+                {#if sortValueLabel(p, sort)}<span class="extra">{sortValueLabel(p, sort)}</span>{/if}
               </span>
               <DifficultyBar area={p} />
             </button>

@@ -27,7 +27,7 @@ jobs:
         run: uv run pytest
 
   web:
-    name: Web checks and smoke test
+    name: Web checks
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -53,8 +53,35 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+  browser:
+    name: Browser tests (${{ matrix.project }} ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    # Runners have no GPU, so drawing the 3D map makes these slow.
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, phone]
+        shard: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Run smoke test
-        run: npm run test:e2e
+      - name: Run browser tests
+        run: npm run test:e2e -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}/3

@@ -23,7 +23,7 @@ def _parser() -> argparse.ArgumentParser:
         "--output",
         type=Path,
         required=True,
-        help="path for the linked areas; outlines.geojson is written beside it",
+        help="path for the linked areas; outlines.geojson and pistes/ are written beside it",
     )
     bd.add_argument("--config", type=Path, default=Path("config.toml"))
     bd.add_argument("--overrides", type=Path, default=Path("overrides.toml"))

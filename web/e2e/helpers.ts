@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import { OUTLINE_LINE, SOURCE } from '../src/lib/layers'
+import { ACTIVE_NAMES, BORDER, FILLS, NAMES, PISTES, SOURCE } from '../src/lib/layers'
 
 declare global {
   interface Window {
@@ -10,7 +10,7 @@ declare global {
 
 export const STUB_STYLE = {
   version: 8,
-  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  // No `glyphs`, so the map draws names in a font of the browser's.
   // Carries the attribution the real tiles do, which decides how tall the control is.
   sources: {
     tiles: {
@@ -25,6 +25,8 @@ export const STUB_STYLE = {
   ],
 }
 
+export const ELEVATION_URL = 'https://tiles.mapterhorn.com'
+
 export const stubTiles = async (page: Page) => {
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url())
@@ -33,6 +35,8 @@ export const stubTiles = async (page: Page) => {
       if (url.pathname.startsWith('/styles/')) return route.fulfill({ json: STUB_STYLE })
       return route.fulfill({ status: 200, body: '' })
     }
+    // No elevation, which the map takes as sea level.
+    if (url.origin === ELEVATION_URL) return route.fulfill({ status: 204 })
     return route.abort()
   })
 }
@@ -77,12 +81,55 @@ export const rowOffset = async (page: Page, id: string) => {
     .evaluate((el, from) => Math.round(el.getBoundingClientRect().top - from), top)
 }
 
+// Brings a phone's sheet, and so any open filters, back up after opening an area has lowered it.
+export const raiseSheet = async (page: Page) => {
+  if (!isPhone(page)) return
+  const grabber = page.getByRole('button', { name: /^Panel height/ })
+  await expect(grabber).toHaveAccessibleName('Panel height: half')
+  await grabber.click()
+  await expect(grabber).toHaveAccessibleName('Panel height: full')
+  // For the sheet to get there.
+  await page.waitForTimeout(400)
+}
+
+export const altitudeSlider = (page: Page) => page.getByRole('slider', { name: 'Altitude', exact: true })
+
+// Lowers a phone's full sheet meanwhile, as it hides the slider.
+export const setAltitude = async (page: Page, metres: number) => {
+  const grabber = page.getByRole('button', { name: /^Panel height/ })
+  const full = isPhone(page) && (await grabber.getAttribute('aria-label')) === 'Panel height: full'
+  if (full) {
+    await grabber.click()
+    await expect(grabber).toHaveAccessibleName('Panel height: peek')
+    await grabber.click()
+  }
+  await altitudeSlider(page).fill(String(metres))
+  if (full) await raiseSheet(page)
+}
+
 export const jumpTo = async (page: Page, center: [number, number], zoom: number) => {
   await page.evaluate(([c, z]) => window.__map.jumpTo({ center: c as [number, number], zoom: z as number }), [
     center,
     zoom,
   ] as const)
   await page.waitForFunction(() => window.__map.loaded())
+}
+
+// Moves the map so that an area lands on a point of it, given as pixels from the top left.
+export const moveTo = async (page: Page, lngLat: [number, number], x: number, y: number) => {
+  await page.evaluate(
+    ([c, px, py]) => {
+      const m = window.__map
+      // On a tilted map a pan by pixels lands only roughly there, but closer each time.
+      for (let i = 0; i < 100; i++) {
+        const at = m.project(c)
+        if (Math.hypot(at.x - px, at.y - py) < 1) return
+        m.panBy([at.x - px, at.y - py], { duration: 0 })
+      }
+    },
+    [lngLat, x, y] as const,
+  )
+  await settled(page)
 }
 
 export const settled = (page: Page) => page.waitForFunction(() => window.__map.loaded() && !window.__map.isMoving())
@@ -134,10 +181,8 @@ export const clickAt = async (page: Page, x: number, y: number) => {
 
 // Two clicks or taps on one spot, too close together for the map to have settled between them.
 export const doubleClickAt = async (page: Page, x: number, y: number) => {
-  if (await isTouch(page)) {
-    await page.touchscreen.tap(x, y)
-    await page.touchscreen.tap(x, y)
-  } else await page.mouse.dblclick(x, y)
+  if (await isTouch(page)) await slowDoubleTapAt(page, x, y, async () => {})
+  else await page.mouse.dblclick(x, y)
 }
 
 // A double tap whose second tap waits for `between`. The browser is told they were 250 ms apart, so
@@ -160,10 +205,26 @@ export const hoverLngLat = async (page: Page, lngLat: [number, number]) => {
   await page.mouse.move(x, y)
 }
 
-export const outlineIds = (page: Page) =>
+// The areas with something of theirs drawn on the given layers.
+export const drawnIds = (page: Page, ...layers: string[]) =>
   page.evaluate(
-    (layer) => [...new Set(window.__map.queryRenderedFeatures(undefined, { layers: [layer] }).map((f) => f.properties['id']))],
-    OUTLINE_LINE,
+    (ids) =>
+      window.__map.getLayer(ids[0]!)
+        ? [...new Set(window.__map.queryRenderedFeatures(undefined, { layers: ids }).map((f) => String(f.properties['id'])))].sort()
+        : [],
+    layers,
+  )
+
+export const namedIds = (page: Page) => drawnIds(page, NAMES, ACTIVE_NAMES)
+export const filledIds = (page: Page) => drawnIds(page, FILLS)
+// The open area, once it is drawn.
+export const borderedIds = (page: Page) => drawnIds(page, BORDER)
+
+export const pisteColours = (page: Page) =>
+  page.evaluate(
+    (layer) =>
+      [...new Set(window.__map.queryRenderedFeatures(undefined, { layers: [layer] }).map((f) => String(f.properties['difficulty'] ?? 'ungraded')))].sort(),
+    PISTES,
   )
 
 export const expectView = async (page: Page, expected: { lng: number; lat: number; zoom: number }) => {
@@ -181,30 +242,38 @@ export const expectFramedBesidePanel = async (page: Page, bounds: [[number, numb
   await expectBesidePanel(page, bounds)
 }
 
-// The outline's corners on screen lie in the part of the map the panel doesn't cover.
-export const expectBesidePanel = async (page: Page, bounds: [[number, number], [number, number]]) => {
-  const corners = await page.evaluate((b) => b.map((c) => window.__map.project(c as [number, number])), bounds)
+// The corners of the outline's bounds lie on screen in the part of the map the panel doesn't cover.
+export const expectBesidePanel = async (page: Page, [[w, s], [e, n]]: [[number, number], [number, number]]) => {
+  const corners = await page.evaluate(
+    (points) => points.map((p) => window.__map.project(p)).map(({ x, y }) => ({ x, y })),
+    [[w, s], [w, n], [e, s], [e, n]] as [number, number][],
+  )
   const map = await page.locator('.map').boundingBox()
   const panel = await skiPanel(page).boundingBox()
   if (!map || !panel) throw new Error('map or panel not visible')
-  const [sw, ne] = corners as unknown as [{ x: number; y: number }, { x: number; y: number }]
   const coversLeft = panel.width < map.width / 2
-  if (coversLeft) expect(sw.x).toBeGreaterThanOrEqual(panel.x + panel.width - map.x)
-  else expect(sw.y).toBeLessThanOrEqual(panel.y - map.y)
-  expect(ne.x).toBeLessThanOrEqual(map.width)
-  expect(ne.y).toBeGreaterThanOrEqual(0)
+  const left = coversLeft ? panel.x + panel.width - map.x : 0
+  const bottom = coversLeft ? map.height : panel.y - map.y
+  for (const { x, y } of corners) {
+    expect(x).toBeGreaterThanOrEqual(left)
+    expect(x).toBeLessThanOrEqual(map.width)
+    expect(y).toBeGreaterThanOrEqual(0)
+    expect(y).toBeLessThanOrEqual(bottom)
+  }
 }
 
 export const CHAMONIX: [number, number] = [6.87, 45.92]
 
-export const chamonixBounds = async (page: Page) => {
-  type Outlines = { features: { properties: { id: string }; geometry: { coordinates: number[][][] } }[] }
+export const areaBounds = async (page: Page, id: string) => {
+  type Outlines = { features: { properties: { id: string }; geometry: { coordinates: unknown[] } }[] }
   const outlines = (await page.request.get('/data/outlines.geojson').then((r) => r.json())) as Outlines
-  const ring = outlines.features.find((f) => f.properties.id === 'chamonix')!.geometry.coordinates[0]!
-  const xs = ring.map((c) => c[0]!)
-  const ys = ring.map((c) => c[1]!)
+  const numbers = outlines.features.find((f) => f.properties.id === id)!.geometry.coordinates.flat(4) as number[]
+  const xs = numbers.filter((_, i) => i % 2 === 0)
+  const ys = numbers.filter((_, i) => i % 2 === 1)
   return [
     [Math.min(...xs), Math.min(...ys)],
     [Math.max(...xs), Math.max(...ys)],
   ] as [[number, number], [number, number]]
 }
+
+export const chamonixBounds = (page: Page) => areaBounds(page, 'chamonix')
