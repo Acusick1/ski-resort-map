@@ -148,7 +148,7 @@
 </section>
 
 <style>
-  /* Gives up its height before the list does, down to the heading; see .body in App. */
+  /* Gives up its height before the list does, down to the heading; see .list in App. */
   .filters {
     display: flex;
     flex: 0 1000 auto;

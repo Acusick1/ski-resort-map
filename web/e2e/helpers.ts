@@ -63,6 +63,20 @@ export const credits = (page: Page) => page.locator('.maplibregl-ctrl-attrib')
 export const card = (page: Page) => page.getByRole('complementary', { name: 'Area details' })
 export const row = (page: Page, name: RegExp) => page.getByRole('button', { name })
 
+export const isPhone = (page: Page) => page.viewportSize()!.width <= 640
+
+// What the list scrolls in: on a phone the search, filters and sort scroll with it.
+export const listScroller = (page: Page) =>
+  page.locator(isPhone(page) ? '.panel .content' : '.results .scroll')
+
+// How far a row sits below the top of what scrolls the list.
+export const rowOffset = async (page: Page, id: string) => {
+  const top = await listScroller(page).evaluate((el) => el.getBoundingClientRect().top)
+  return page
+    .locator(`[data-area-id="${id}"]`)
+    .evaluate((el, from) => Math.round(el.getBoundingClientRect().top - from), top)
+}
+
 export const jumpTo = async (page: Page, center: [number, number], zoom: number) => {
   await page.evaluate(([c, z]) => window.__map.jumpTo({ center: c as [number, number], zoom: z as number }), [
     center,

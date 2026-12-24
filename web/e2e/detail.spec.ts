@@ -7,12 +7,18 @@ import {
   clickLngLat,
   doubleClickAt,
   expectFramedBesidePanel,
+  filtersHeading,
+  expandFilter,
   expectView,
   heading,
+  isPhone,
   jumpTo,
+  listScroller,
+  openFilters,
   outlineIds,
   pagePoint,
   row,
+  rowOffset,
   settled,
   skiPanel,
   stubTiles,
@@ -23,20 +29,12 @@ import {
 test.beforeEach(({ page }) => stubTiles(page))
 
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search areas and villages' })
-const isPhone = (page: Page) => page.viewportSize()!.width <= 640
 const areaParam = (page: Page) => new URL(page.url()).searchParams.get('area')
 
 const rowIds = (page: Page) =>
   page.locator('[data-area-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-area-id')))
 
-// How far a row sits below the top of the visible list.
-const rowOffset = (page: Page, id: string) =>
-  page.locator(`[data-area-id="${id}"]`).evaluate((el) => {
-    const list = el.closest('.scroll')!
-    return Math.round(el.getBoundingClientRect().top - list.getBoundingClientRect().top)
-  })
-
-const listScroll = (page: Page) => page.locator('.results .scroll').evaluate((el) => el.scrollTop)
+const listScroll = (page: Page) => listScroller(page).evaluate((el) => el.scrollTop)
 
 // A real drag, which the app tells apart from its own map moves.
 const dragMap = async (page: Page, dx: number, dy: number) => {
@@ -107,7 +105,7 @@ test('rows open in turn under themselves, without moving the map or the list', a
   await expect(chamonix).toHaveAttribute('aria-expanded', 'true')
   await expect(west).toHaveAttribute('aria-expanded', 'false')
   await expect(card(page)).toHaveCount(1)
-  await expect(card(page)).toContainText(/Above 2,000 m\s*77.8 km/)
+  await expect(card(page)).toContainText('77.8 km of pistes above 2,000 m')
   expect(areaParam(page)).toBe('chamonix')
   await settled(page)
   expect(await view(page)).toEqual(before)
@@ -136,15 +134,14 @@ test('Enter opens and closes a row, and Escape closes it', async ({ page }) => {
   await page.keyboard.press('Enter')
   // From inside the detail, the focus goes back to the row.
   await page.keyboard.press('Tab')
-  await expect(card(page).getByRole('link', { name: 'View on OpenSkiMap' })).toBeFocused()
+  await expect(card(page).getByRole('link', { name: 'See the piste map on OpenSkiMap' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(card(page)).toHaveCount(0)
   await expect(east).toBeFocused()
   await expect.poll(() => areaParam(page)).toBeNull()
 })
 
-test('the open row goes to the top of the list and stays while its detail scrolls', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'Uses the sort, which a phone hides while an area is open.')
+test('the open row goes to the top of the list and stays while its detail scrolls', async ({ page }) => {
   await openManyAreas(page)
   await row(page, /^Area 40\D/).click()
   await expect.poll(() => rowOffset(page, 'area-40')).toBe(0)
@@ -153,10 +150,14 @@ test('the open row goes to the top of the list and stays while its detail scroll
   await row(page, /^Area 41\D/).click()
   await expect.poll(() => rowOffset(page, 'area-41')).toBe(0)
 
-  await card(page).hover()
   const scrolled = await listScroll(page)
-  await page.mouse.wheel(0, 150)
+  await listScroller(page).evaluate((el) => (el.scrollTop += 150))
   await expect.poll(() => listScroll(page)).toBe(scrolled + 150)
+  // Only the list scrolls on a desktop.
+  if (!isPhone(page)) {
+    await expect(search(page)).toBeInViewport({ ratio: 1 })
+    await expect(filtersHeading(page)).toBeInViewport({ ratio: 1 })
+  }
   expect(await rowOffset(page, 'area-41')).toBe(0)
 
   // Rows moving around it leave the detail where it was being read.
@@ -198,21 +199,28 @@ test('an area past the row limit opens above the list, which keeps its place', a
   await clickLngLat(page, gridPoint(110))
   await expect(card(page).getByRole('heading', { name: 'Area 110' })).toBeFocused()
   await expect(row(page, /^Area 110\D/)).toHaveCount(0)
+  // The row would show these.
+  await expect(card(page)).toContainText('Austria · 90 km · 1,507 m vertical')
+  await expect(card(page).locator('.bar')).toBeVisible()
   const above = await card(page).boundingBox()
   const list = await page.locator('.results .scroll').boundingBox()
   expect(above!.y + above!.height).toBeLessThanOrEqual(list!.y + 1)
-  expect(list!.height).toBeGreaterThan(50)
+  if (isPhone(page)) {
+    // In the same scroll, at its top.
+    const top = (await listScroller(page).boundingBox())!.y
+    expect(Math.abs(above!.y - top)).toBeLessThan(2)
+  } else expect(list!.height).toBeGreaterThan(50)
 
   await card(page).getByRole('button', { name: 'Close' }).click()
   await expect(card(page)).toHaveCount(0)
-  expect(await listScroll(page)).toBe(scrolled)
+  if (!isPhone(page)) expect(await listScroll(page)).toBe(scrolled)
 })
 
-test('an open area moves above the list when it stops matching, and back', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'A phone hides the filters while an area is open.')
+test('an open area moves above the list when it stops matching, and back', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
+  await openFilters(page)
   await row(page, /^Arlberg East/).click()
   const expert = page.getByRole('button', { name: 'Expert', exact: true })
   await expert.click()
@@ -249,11 +257,7 @@ test('Enter on a search result already in the list opens it and leaves it open',
   await expect(chamonix).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('a search result out of view pans to its pin, and the list waits for the user to move the map', async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, 'Searches with an area open; a phone hides the search box then.')
+test('a search result out of view pans to its pin, and the list waits for the user to move the map', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
@@ -385,7 +389,7 @@ test('searching for the open area brings back its row and the focus', async ({ p
   await openManyAreas(page)
   await row(page, /^Area 40\D/).click()
   await expect.poll(() => rowOffset(page, 'area-40')).toBe(0)
-  await page.locator('.results .scroll').evaluate((el) => (el.scrollTop = 0))
+  await listScroller(page).evaluate((el) => (el.scrollTop = 0))
   await search(page).fill('Area 40')
   await page.keyboard.press('Enter')
   await expect(row(page, /^Area 40\D/)).toBeFocused()
@@ -484,7 +488,7 @@ test('one click on a pin only opens it; another, much later, zooms and brings ba
   await page.waitForTimeout(800)
   expect(await view(page)).toEqual(before)
 
-  await page.locator('.results .scroll').evaluate((el) => (el.scrollTop = 0))
+  await listScroller(page).evaluate((el) => (el.scrollTop = 0))
   await clickLngLat(page, gridPoint(70))
   await expect.poll(async () => (await view(page)).zoom).toBeCloseTo(10, 5)
   await settled(page)
@@ -558,7 +562,7 @@ test('Z zooms from the open row or detail, and nowhere else', async ({ page }) =
   await page.waitForTimeout(400)
   expect(await view(page)).toEqual(before)
 
-  await card(page).getByRole('link', { name: 'View on OpenSkiMap' }).focus()
+  await card(page).getByRole('link', { name: 'See the piste map on OpenSkiMap' }).focus()
   await page.keyboard.press('Shift+Z')
   await page.waitForTimeout(400)
   expect(await view(page)).toEqual(before)
@@ -644,8 +648,7 @@ test('closing keeps the row where it was on screen', async ({ page }) => {
   const area = row(page, /^Area 40\D/)
   await area.click()
   await expect.poll(() => rowOffset(page, 'area-40')).toBe(0)
-  // Low enough that a phone's controls come back above it.
-  await page.locator('.results .scroll').evaluate((el) => (el.scrollTop -= 200))
+  await listScroller(page).evaluate((el) => (el.scrollTop -= 200))
   const before = (await area.boundingBox())!.y
   await area.click()
   await expect(card(page)).toHaveCount(0)
@@ -653,8 +656,7 @@ test('closing keeps the row where it was on screen', async ({ page }) => {
   expect(Math.abs((await area.boundingBox())!.y - before)).toBeLessThan(2)
 })
 
-test('Z typed in the search box with an area open does not zoom', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'A phone hides the search box while an area is open.')
+test('Z typed in the search box with an area open does not zoom', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
@@ -681,10 +683,186 @@ test('changing between the layouts keeps an area open', async ({ page }) => {
     await page.setViewportSize(size)
     await expect(card(page)).toHaveCount(1)
     await expect(skiPanel(page)).toBeVisible()
-    await expect(search(page)).toBeVisible({ visible: size.width > 640 })
+    await expect(row(page, /^Chamonix Valley/)).toBeInViewport({ ratio: 1 })
     expect(areaParam(page)).toBe('chamonix')
   }
   await page.keyboard.press('Escape')
   await expect(card(page)).toHaveCount(0)
   await expect(search(page)).toBeVisible()
+})
+
+const sectionNames = (page: Page) => card(page).getByRole('heading', { level: 3 }).allTextContents()
+
+test('the detail groups its facts under headings, in order', async ({ page }) => {
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await row(page, /^Chamonix Valley/).click()
+  expect(await sectionNames(page)).toEqual(['Difficulty', 'Snow and lifts', 'Altitude', 'Villages'])
+  await expect(card(page).getByRole('list', { name: 'Piste km by difficulty' }).getByRole('listitem')).toHaveText([
+    /^Green\s*5.3 km$/,
+    /^Blue\s*20 km$/,
+    /^Red\s*45 km$/,
+    /^Black\s*42 km$/,
+  ])
+  await expect(card(page).locator('dl > div')).toHaveText([
+    /^Snow reliability \(estimate\)\s*5 \/ 5\s*Glacier terrain$/,
+    /^Lifts\s*47$/,
+    /^Freeride\s*30.4 km$/,
+  ])
+  await expect(card(page)).toContainText('Chamonix, Argentière, Les Houches')
+  // The row has the total, the vertical and the bar.
+  await expect(card(page)).not.toContainText(/Good for|112.3 km|2,807 m|not snow depth/)
+  await expect(card(page).locator('.bar')).toHaveCount(0)
+
+  await row(page, /^Arlberg East/).click()
+  await expect(card(page)).toContainText('St. Anton')
+  await expect(card(page)).not.toContainText(/Freeride|Glacier/)
+
+  await row(page, /^Unnamed ski area/).click()
+  await expect(card(page)).toContainText('No piste altitude data')
+  expect(await sectionNames(page)).toEqual(['Difficulty', 'Snow and lifts', 'Altitude'])
+})
+
+test('the altitude line follows the altitude filter', async ({ page }) => {
+  await page.goto('/#map=9/47.1/10.25')
+  await waitForMapIdle(page)
+  await row(page, /^Arlberg East/).click()
+  await expect(card(page)).toContainText('44.5 km of pistes above 2,000 m')
+  await expandFilter(page, 'Altitude')
+  await page.getByRole('region', { name: 'Filters', exact: true }).getByRole('combobox').selectOption('3000')
+  await expect(card(page)).toContainText('No pistes above 3,000 m')
+})
+
+test('the altitude chart highlights only the bands above the altitude, with or without a row', async ({ page }) => {
+  await page.goto('/?area=arlberg-east#map=9/47.1/10.25')
+  await waitForMapIdle(page)
+  const colours = () =>
+    card(page)
+      .locator('figure li .fill')
+      .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor))
+  const borders = () =>
+    card(page)
+      .locator('figure li')
+      .evaluateAll((els) => els.map((el) => getComputedStyle(el).borderBottomWidth))
+  const [blue, grey] = ['rgb(29, 95, 209)', 'rgb(197, 205, 216)']
+  await expect(row(page, /^Arlberg East/)).toHaveAttribute('aria-expanded', 'true')
+  expect(await colours()).toEqual([blue, blue, blue, grey, grey, grey])
+  expect(new Set(await borders())).toEqual(new Set(['0px']))
+
+  await page.goto('/?good_for=expert&area=arlberg-east#map=9/47.1/10.25')
+  await waitForMapIdle(page)
+  await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
+  expect(await colours()).toEqual([blue, blue, blue, grey, grey, grey])
+})
+
+test('an area with no graded pistes has no difficulty section', async ({ page }) => {
+  await page.route('**/data/linked-areas.geojson', async (route) => {
+    const data = (await (await route.fetch()).json()) as { features: { properties: Record<string, unknown> }[] }
+    for (const f of data.features) f.properties['piste_km_by_difficulty'] = { green: 0, blue: 0, red: 0, black: 0 }
+    await route.fulfill({ json: data })
+  })
+  await page.goto('/#map=9/47.1/10.25')
+  await waitForMapIdle(page)
+  await row(page, /^Arlberg East/).click()
+  expect(await sectionNames(page)).toEqual(['Snow and lifts', 'Altitude', 'Villages'])
+})
+
+test('a map move keeps an open area in place as the rows above it change', async ({ page }) => {
+  await openManyAreas(page)
+  await row(page, /^Area 3\D/).click()
+  // On a phone, with the sort in view above the list.
+  await listScroller(page).evaluate((el, phone) => (el.scrollTop = phone ? 110 : 100), isPhone(page))
+  const before = await rowOffset(page, 'area-3')
+  // Off to the right, so the areas in the first column, Area 0 among them, leave the view.
+  await dragMap(page, isPhone(page) ? -60 : -200, 0)
+  await expect(row(page, /^Area 0\D/)).toHaveCount(0)
+  await expect(card(page)).toBeVisible()
+  expect(Math.abs((await rowOffset(page, 'area-3')) - before)).toBeLessThan(2)
+})
+
+test('a layout change brings an open area far down the list to its top', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 720 })
+  await openManyAreas(page)
+  await row(page, /^Area 40\D/).click()
+  for (const width of [500, 1100]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect(row(page, /^Area 40\D/)).toHaveAttribute('aria-expanded', 'true')
+    await expect.poll(() => rowOffset(page, 'area-40')).toBe(0)
+  }
+})
+
+test('raising the sheet leaves the controls in view after scrolling up to them', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only a phone has the sheet.')
+  await openManyAreas(page)
+  // Far down, where its focus must not pull the scroll back.
+  await row(page, /^Area 20\D/).tap()
+  await listScroller(page).evaluate((el) => (el.scrollTop = 0))
+  const grabber = page.getByRole('button', { name: /^Panel height/ })
+  await grabber.tap()
+  await expect(grabber).toHaveAccessibleName('Panel height: full')
+  await page.waitForTimeout(400)
+  expect(await listScroll(page)).toBe(0)
+})
+
+test('lowering and raising the sheet with the filters open keeps the place in the detail', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only a phone has the sheet.')
+  await openManyAreas(page)
+  await expandFilter(page, 'Size')
+  await row(page, /^Area 5\D/).tap()
+  await listScroller(page).evaluate((el) => (el.scrollTop += 100))
+  // The detail, as its row sticks to the top.
+  const place = async () => (await card(page).boundingBox())!.y - (await listScroller(page).boundingBox())!.y
+  const before = await place()
+  const grabber = page.getByRole('button', { name: /^Panel height/ })
+  const size = page.getByRole('button', { name: /^Size/ })
+  await expect(size).toBeVisible()
+  await grabber.tap()
+  await expect(size).toBeHidden()
+  await page.waitForTimeout(400)
+  expect(Math.abs((await place()) - before)).toBeLessThan(2)
+  while (!(await size.isVisible())) await grabber.tap()
+  await page.waitForTimeout(400)
+  expect(Math.abs((await place()) - before)).toBeLessThan(2)
+
+  // The same with nothing open.
+  await page.keyboard.press('Escape')
+  await expect(card(page)).toHaveCount(0)
+  await listScroller(page).evaluate((el) => (el.scrollTop = 1500))
+  const offset = await rowOffset(page, 'area-20')
+  await grabber.tap()
+  await expect(size).toBeHidden()
+  await page.waitForTimeout(400)
+  expect(Math.abs((await rowOffset(page, 'area-20')) - offset)).toBeLessThan(2)
+})
+
+test('lowering the sheet with the filters partly in view keeps the place in the list', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only a phone has the sheet.')
+  await openManyAreas(page)
+  await expandFilter(page, 'Size')
+  const size = page.getByRole('button', { name: /^Size/ })
+  await row(page, /^Area 0\D/).tap()
+  await listScroller(page).evaluate((el) => {
+    // Leaves the last of the filters showing.
+    const list = el.querySelector('.results')!
+    el.scrollTop += list.getBoundingClientRect().top - el.getBoundingClientRect().top - 30
+  })
+  const before = await rowOffset(page, 'area-0')
+  expect(before).toBeGreaterThan(30)
+  await page.getByRole('button', { name: /^Panel height/ }).tap()
+  await expect(size).toBeHidden()
+  await page.waitForTimeout(400)
+  expect(Math.abs((await rowOffset(page, 'area-0')) - before)).toBeLessThan(2)
+})
+
+test('a map move leaves the controls in view when the open area is below them, off screen', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only a phone scrolls the controls with the list.')
+  await openManyAreas(page)
+  await row(page, /^Area 10\D/).tap()
+  await listScroller(page).evaluate((el) => (el.scrollTop = 0))
+  await dragMap(page, -60, 0)
+  await expect(row(page, /^Area 0\D/)).toHaveCount(0)
+  await dragMap(page, 60, 0)
+  await expect(row(page, /^Area 0\D/)).toHaveCount(1)
+  expect(await listScroll(page)).toBe(0)
 })

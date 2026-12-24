@@ -10,9 +10,9 @@
   let {
     status,
     inView,
-    matching,
+    matches,
     showCount,
-    showSort,
+    outerScroller,
     altitude,
     sort = $bindable(),
     hoverId,
@@ -23,11 +23,11 @@
   }: {
     status: ResultsStatus
     inView: AreaFeature[]
-    matching: number
+    matches: AreaFeature[]
     // Off when the count shows elsewhere, as in the phone sheet's header.
     showCount: boolean
-    // Off while an area is open in the phone sheet, which needs the space.
-    showSort: boolean
+    // What scrolls the list when something around it does, as in the phone sheet.
+    outerScroller?: HTMLElement
     altitude: number
     sort: SortKey
     hoverId: string | null
@@ -38,7 +38,10 @@
     onclose: () => void
   } = $props()
 
-  let scroller: HTMLElement
+  let section: HTMLElement
+  let head: HTMLElement
+  let ownScroller = $state<HTMLElement>()
+  const scroller = $derived(outerScroller ?? ownScroller!)
   let detail = $state<AreaDetail>()
 
   const sorted = $derived(sortAreas(inView, sort, altitude))
@@ -47,39 +50,89 @@
   const listed = $derived(rows.some((f) => f.properties.id === openId))
 
   const rowOf = (id: string): HTMLElement | null =>
-    scroller.querySelector<HTMLElement>(`[data-area-id="${CSS.escape(id)}"]`)
+    section.querySelector<HTMLElement>(`[data-area-id="${CSS.escape(id)}"]`)
+
+  // The open area's item. Without a row that is its detail, if it scrolls with the list.
+  const openItem = (id: string): Element | null =>
+    rowOf(id)?.closest('li') ?? (outerScroller ? (detail?.element() ?? null) : null)
 
   const top = (el: Element): number => el.getBoundingClientRect().top
 
-  // An area that opens, or gains a row while open, goes to the top of the list. Otherwise the open
-  // area stays where it was on screen as rows come and go above it, and so does its row when it
-  // closes, unless the phone's controls come back there.
-  let shown: { id: string; listed: boolean } | null = null
+  const scrollTo = (el: Element | null, to: number): void => {
+    if (el) scroller.scrollTop += top(el) - to
+  }
+
+  // What to put where on screen once the list has changed. Without `to`, the top of the list.
+  type Hold = { find: () => Element | null; to: number | null; focus: boolean }
+
+  // For a change made with the filters or sort, where they scroll with the list: keeps in place
+  // whichever show, as one is in use. 'as-is' leaves the scroll alone. Null when none shows.
+  const holdControls = (): Hold | 'as-is' | null => {
+    if (!outerScroller) return null
+    const from = top(outerScroller)
+    if (top(section) >= from) return 'as-is'
+    return head.getBoundingClientRect().bottom > from ? { find: () => section, to: top(section), focus: false } : null
+  }
+
+  // An area that opens goes to the top of the list, as does the open area when the layout changes
+  // what scrolls, or when it gains a row and its detail was outside the scroll. Otherwise the open
+  // area stays where it was on screen as things come and go above it, and so does its row when it
+  // closes.
+  let shown: { id: string; listed: boolean; scroller?: HTMLElement } | null = null
+  let lastInputs: { matches: AreaFeature[]; sort: SortKey } | null = null
+  // The list can change again before the hold takes effect.
+  let pending: Hold | null = null
+
+  const holdItem = (id: string, measure: boolean): Hold => {
+    const el = measure ? openItem(id) : null
+    return { find: () => openItem(id), to: el && top(el), focus: false }
+  }
+
+  const nextHold = (last: typeof shown, next: typeof shown, byControl: boolean): Hold | 'as-is' => {
+    if (next) {
+      const opened = last?.id !== next.id
+      if (opened || last.scroller !== next.scroller) return { ...holdItem(next.id, false), focus: opened }
+      if (pending) return pending
+      const item = holdItem(next.id, last.listed || !!outerScroller)
+      // Below the fold on a phone, following it would scroll away what is being looked at.
+      const below = item.to !== null && item.to >= (outerScroller?.getBoundingClientRect().bottom ?? Infinity)
+      return (byControl && holdControls()) || (below ? 'as-is' : item)
+    }
+    const { id, listed } = last!
+    const row = listed ? rowOf(id) : null
+    return { find: () => rowOf(id), to: row && Math.max(top(row), top(scroller)), focus: false }
+  }
+
+  const apply = (hold: Hold | 'as-is', keepFocus: boolean): void => {
+    // A copy, so that of two that share a pending hold only the later acts.
+    const mine = hold === 'as-is' ? null : { ...hold }
+    pending = mine
+    void tick().then(() => {
+      if (pending !== mine) return
+      pending = null
+      if (mine) scrollTo(mine.find(), mine.to ?? top(scroller))
+      // On opening, or when the focus went with a detail that moved between the list and above it.
+      if (openId !== null && (mine?.focus || (keepFocus && document.activeElement === document.body))) focusOpen()
+    })
+  }
+
   $effect.pre(() => {
     void rows
     const last = shown
-    const next = openId === null ? null : { id: openId, listed }
+    const next = openId === null ? null : { id: openId, listed, scroller: outerScroller }
+    const byControl = lastInputs !== null && (lastInputs.matches !== matches || lastInputs.sort !== sort)
     shown = next
-    if (!last && !next) return
-
-    const kept = next ?? last!
-    const measured = (): Element | null => {
-      const row = rowOf(kept.id)
-      return next && row ? row.closest('li') : row
-    }
-    const before = last?.id === kept.id && last.listed ? measured() : null
-    const from = before && top(before)
-
-    void tick().then(() => {
-      if (shown !== next) return
-      const el = measured()
-      const listTop = top(scroller)
-      const to = from === null ? listTop : next ? from : Math.max(from, listTop)
-      if (el) scroller.scrollTop += top(el) - to
-      // On opening, or when the focus went with a detail that moved between the list and above it.
-      if (next && (last?.id !== next.id || document.activeElement === document.body)) focusOpen()
-    })
+    lastInputs = { matches, sort }
+    if (last || next) apply(nextHold(last, next, byControl), true)
   })
+
+  // Called before the filters above the list expand or collapse, to keep the place in the list.
+  // Filters expanding in view push the list down instead.
+  export function holdPlace(expanding: boolean): void {
+    if (!outerScroller) return
+    const place = openId === null ? { find: () => section, to: top(section), focus: false } : holdItem(openId, true)
+    apply(pending ?? (expanding ? holdControls() : null) ?? place, false)
+  }
 
   // Enter held in the search box repeats on the row that gets the focus, opening and closing it.
   const ignoreHeldEnter = (e: KeyboardEvent): void => {
@@ -90,10 +143,13 @@
     if (openId !== null && !focusRow(openId)) detail?.focusHeading()
   }
 
+  export function scrollToOpen(): void {
+    if (openId !== null) scrollTo(openItem(openId), top(scroller))
+  }
+
   // For an open area picked again: back to the top of the list, with the focus.
   export function showOpen(): void {
-    const item = openId === null ? null : rowOf(openId)?.closest('li')
-    if (item) scroller.scrollTop += top(item) - top(scroller)
+    scrollToOpen()
     focusOpen()
   }
 
@@ -101,7 +157,7 @@
   export function openHasFocus(): boolean {
     const focused = document.activeElement
     if (openId === null || focused === null) return false
-    return rowOf(openId) === focused || (detail?.contains(focused) ?? false)
+    return rowOf(openId) === focused || (detail?.element().contains(focused) ?? false)
   }
 
   // Focuses the area's row, if it has one.
@@ -113,28 +169,24 @@
 </script>
 
 <!-- MatchCount carries the heading's id, wherever it shows. -->
-<section class="results" aria-labelledby="results-heading">
-  {#if showCount || showSort}
-    <div class="head">
-      {#if showCount}<MatchCount {status} inView={inView.length} {matching} />{/if}
-      {#if showSort}
-        <label>
-          Sort
-          <select bind:value={sort}>
-            {#each SORTS as s (s.key)}
-              <option value={s.key}>{s.label}</option>
-            {/each}
-          </select>
-        </label>
-      {/if}
-    </div>
-  {/if}
+<section class="results" aria-labelledby="results-heading" bind:this={section}>
+  <div class="head" bind:this={head}>
+    {#if showCount}<MatchCount {status} inView={inView.length} matching={matches.length} />{/if}
+    <label>
+      Sort
+      <select bind:value={sort}>
+        {#each SORTS as s (s.key)}
+          <option value={s.key}>{s.label}</option>
+        {/each}
+      </select>
+    </label>
+  </div>
 
   {#if open && !listed}
     <AreaDetail bind:this={detail} area={open} {altitude} place="above" {onclose} />
   {/if}
 
-  <div class="scroll" bind:this={scroller}>
+  <div class={['scroll', { flat: outerScroller }]} bind:this={ownScroller}>
     {#if status === 'ready' && inView.length === 0}
       <p class="note">No matching areas in this part of the map. Zoom out or loosen a filter.</p>
     {:else}
@@ -216,6 +268,11 @@
     overflow-y: auto;
     /* The script keeps the open area in place. */
     overflow-anchor: none;
+  }
+
+  /* Something around it scrolls. */
+  .scroll.flat {
+    overflow: visible;
   }
 
   ol {

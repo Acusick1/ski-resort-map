@@ -1,7 +1,8 @@
 <script lang="ts">
   // An area's detail, under its row in the results list, or above the list when it has no row.
+  import DifficultyBar from './DifficultyBar.svelte'
   import { kmAbove } from './filters'
-  import { count, countryNames, DIFFICULTIES, km, LEVEL_LABELS } from './format'
+  import { count, countryNames, DIFFICULTIES, km, verticalLabel } from './format'
   import { altitudeProfile } from './profile'
   import { UNNAMED, type AreaProperties } from './types'
 
@@ -22,24 +23,17 @@
   let root: HTMLElement
 
   export function focusHeading(): void {
-    heading?.focus()
+    // The list decides where to scroll.
+    heading?.focus({ preventScroll: true })
   }
 
-  export function contains(el: Element): boolean {
-    return root.contains(el)
+  export function element(): HTMLElement {
+    return root
   }
 
   const metres = (value: number | null): string => (value === null ? 'Unknown' : `${count(value)} m`)
 
-  const stats = $derived([
-    { label: 'Pistes', value: km(area.piste_km) },
-    { label: `Above ${count(altitude)} m`, value: km(kmAbove(area, altitude)) },
-    { label: 'Vertical', value: metres(area.vertical_m) },
-    { label: 'Lifts', value: count(area.lift_count) },
-    { label: 'Freeride', value: km(area.freeride_km) },
-    { label: 'Snow reliability (estimate)', value: area.snow ? `${area.snow.value} / 5` : 'Unknown' },
-  ])
-
+  const above = $derived(kmAbove(area, altitude))
   const profile = $derived(altitudeProfile(area.piste_km_by_band, altitude))
   const peak = $derived(Math.max(...profile.map((b) => b.km)))
 
@@ -55,41 +49,49 @@
       <h2 tabindex="-1" aria-keyshortcuts="Z" bind:this={heading}>{area.name ?? UNNAMED}</h2>
       <button type="button" class="close" aria-label="Close" onclick={onclose}>×</button>
     </div>
-    <p class="countries">{countryNames(area.countries)}</p>
+    <p class="countries">{countryNames(area.countries)} · {km(area.piste_km)} · {verticalLabel(area.vertical_m)}</p>
+    <DifficultyBar {area} />
   {/if}
 
-  {#if area.glacier || area.good_for.length > 0}
-    <ul class="badges" aria-label="Badges">
-      {#if area.glacier}<li class="glacier">Glacier terrain</li>{/if}
-      {#each area.good_for as level (level)}<li>Good for {LEVEL_LABELS[level]}</li>{/each}
+  <!-- The bar is above, in the row or under the name. -->
+  {#if difficultyTotal > 0}
+    <h3>Difficulty</h3>
+    <ul class="legend" aria-label="Piste km by difficulty">
+      {#each DIFFICULTIES as d (d.key)}
+        <li><i style:background={d.colour}></i>{d.label} <b>{km(area.piste_km_by_difficulty[d.key])}</b></li>
+      {/each}
     </ul>
   {/if}
 
-  {#if area.villages.length > 0}
-    <ul class="villages" aria-label="Villages">
-      {#each area.villages as village (village)}<li>{village}</li>{/each}
-    </ul>
-  {/if}
-
+  <h3>Snow and lifts</h3>
   <dl class="stats">
-    {#each stats as stat (stat.label)}
+    <div>
+      <dt>Snow reliability (estimate)</dt>
+      <dd>{area.snow ? `${area.snow.value} / 5` : 'Unknown'}</dd>
+      {#if area.glacier}<dd class="glacier">Glacier terrain</dd>{/if}
+    </div>
+    <div>
+      <dt>Lifts</dt>
+      <dd>{count(area.lift_count)}</dd>
+    </div>
+    {#if area.freeride_km > 0}
       <div>
-        <dt>{stat.label}</dt>
-        <dd>{stat.value}</dd>
+        <dt>Freeride</dt>
+        <dd>{km(area.freeride_km)}</dd>
       </div>
-    {/each}
+    {/if}
   </dl>
-  {#if area.snow}
-    <p class="note">Snow reliability is estimated from elevation, latitude and past April snow cover. It is about natural snow, not snow depth or piste conditions.</p>
-  {/if}
 
-  <h3>Altitude profile</h3>
+  <h3>Altitude</h3>
   {#if profile.length > 0}
+    <p class="lead">
+      {#if above > 0}<b>{km(above)}</b> of pistes above {count(altitude)} m{:else}No pistes above {count(altitude)} m{/if}
+    </p>
     <figure class="profile" aria-label="Piste km by altitude">
       <p class="end">Summit {metres(area.summit_elevation_m)}</p>
       <ol>
         {#each profile as band (band.floor)}
-          <li class={{ above: band.above }}>
+          <li class={{ high: band.above }}>
             <span class="alt">{count(band.floor)} m</span>
             <span class="track"><span class="fill" style:width="{peak > 0 ? (band.km / peak) * 100 : 0}%"></span></span>
             <span class="km">{km(band.km)}</span>
@@ -97,27 +99,17 @@
         {/each}
       </ol>
       <p class="end">Base {metres(area.base_elevation_m)}</p>
-      <figcaption>Bands from {count(altitude)} m up are highlighted.</figcaption>
     </figure>
   {:else}
     <p class="note">No piste altitude data for this area.</p>
   {/if}
 
-  {#if difficultyTotal > 0}
-    <h3>Difficulty</h3>
-    <div class="bar" role="img" aria-label="Difficulty breakdown">
-      {#each DIFFICULTIES as d (d.key)}
-        <span style:flex-grow={area.piste_km_by_difficulty[d.key]} style:background={d.colour}></span>
-      {/each}
-    </div>
-    <ul class="legend">
-      {#each DIFFICULTIES as d (d.key)}
-        <li><i style:background={d.colour}></i>{d.label} {km(area.piste_km_by_difficulty[d.key])}</li>
-      {/each}
-    </ul>
+  {#if area.villages.length > 0}
+    <h3>Villages</h3>
+    <p class="lead">{area.villages.join(', ')}</p>
   {/if}
 
-  <a class="source" href={area.openskimap_url} target="_blank" rel="noopener">View on OpenSkiMap</a>
+  <a class="source" href={area.openskimap_url} target="_blank" rel="noopener">See the piste map on OpenSkiMap</a>
 </aside>
 
 <style>
@@ -187,42 +179,11 @@
     color: #5b6675;
   }
 
-  .badges,
-  .villages,
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: 0 0 8px;
-    padding: 0;
-    list-style: none;
-  }
-
-  .badges li {
-    padding: 2px 10px;
-    border-radius: 999px;
-    background: #eef0f3;
-    color: #33404d;
-    font-size: 0.8rem;
-  }
-
-  .badges .glacier {
-    background: #e0f2f7;
-    color: #0d5466;
-  }
-
-  .villages li {
-    padding: 3px 8px;
-    border-radius: 6px;
-    background: #f3f5f7;
-    font-size: 0.85rem;
-  }
-
   .stats {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 8px;
-    margin: 12px 0;
+    margin: 0;
   }
 
   .stats div {
@@ -240,6 +201,17 @@
     margin: 2px 0 0;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+  }
+
+  dd.glacier {
+    color: #0d5466;
+    font-size: 0.8rem;
+  }
+
+  .lead {
+    margin: 0 0 8px;
+    color: #33404d;
+    font-size: 0.85rem;
   }
 
   .note {
@@ -291,12 +263,12 @@
     background: #c5cdd8;
   }
 
-  .above .fill {
+  .high .fill {
     background: #1d5fd1;
   }
 
-  .above .alt,
-  .above .km {
+  .high .alt,
+  .high .km {
     color: #1b2430;
     font-weight: 600;
   }
@@ -308,26 +280,20 @@
     font-weight: 600;
   }
 
-  figcaption {
-    margin-top: 4px;
-    color: #5b6675;
-  }
-
-  .bar {
-    display: flex;
-    height: 12px;
-    overflow: hidden;
-    border-radius: 6px;
-  }
-
-  .bar span {
-    flex-basis: 0;
-  }
-
   .legend {
-    gap: 4px 12px;
-    margin: 8px 0 16px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
     font-size: 0.85rem;
+  }
+
+  .legend b {
+    display: block;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
   }
 
   .legend i {
@@ -339,14 +305,19 @@
   }
 
   .source {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
     min-height: 44px;
-    border-radius: 8px;
-    background: #1d5fd1;
-    color: #fff;
-    font-weight: 600;
-    text-decoration: none;
+    margin-top: 8px;
+    color: #1d5fd1;
+    font-size: 0.85rem;
+  }
+
+  /* The phone sheet scrolls it along with the list. */
+  @media (max-width: 640px) {
+    .above {
+      max-height: none;
+      overflow: visible;
+    }
   }
 </style>
