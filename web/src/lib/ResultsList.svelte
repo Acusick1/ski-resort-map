@@ -123,7 +123,7 @@
     const byControl = lastInputs !== null && (lastInputs.matches !== matches || lastInputs.sort !== sort)
     shown = next
     lastInputs = { matches, sort }
-    if (last || next) apply(nextHold(last, next, byControl), openHasFocus())
+    if (last || next) apply(nextHold(last, next, byControl), last !== null && openHasFocus())
   })
 
   // Called before the filters above the list expand or collapse, to keep the place in the list.
