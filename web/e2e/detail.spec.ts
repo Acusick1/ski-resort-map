@@ -7,8 +7,11 @@ import {
   clickLngLat,
   doubleClickAt,
   expectFramedBesidePanel,
+  filtersHeading,
+  expandFilter,
   expectView,
   heading,
+  isPhone,
   jumpTo,
   listScroller,
   openFilters,
@@ -26,7 +29,6 @@ import {
 test.beforeEach(({ page }) => stubTiles(page))
 
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search areas and villages' })
-const isPhone = (page: Page) => page.viewportSize()!.width <= 640
 const areaParam = (page: Page) => new URL(page.url()).searchParams.get('area')
 
 const rowIds = (page: Page) =>
@@ -151,6 +153,11 @@ test('the open row goes to the top of the list and stays while its detail scroll
   const scrolled = await listScroll(page)
   await listScroller(page).evaluate((el) => (el.scrollTop += 150))
   await expect.poll(() => listScroll(page)).toBe(scrolled + 150)
+  // Only the list scrolls on a desktop.
+  if (!isPhone(page)) {
+    await expect(search(page)).toBeInViewport({ ratio: 1 })
+    await expect(filtersHeading(page)).toBeInViewport({ ratio: 1 })
+  }
   expect(await rowOffset(page, 'area-41')).toBe(0)
 
   // Rows moving around it leave the detail where it was being read.
@@ -250,11 +257,7 @@ test('Enter on a search result already in the list opens it and leaves it open',
   await expect(chamonix).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('a search result out of view pans to its pin, and the list waits for the user to move the map', async ({
-  page,
-  isMobile,
-}) => {
-  test.skip(isMobile, 'Searches with an area open; a phone hides the search box then.')
+test('a search result out of view pans to its pin, and the list waits for the user to move the map', async ({ page }) => {
   await page.goto('/')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
@@ -722,19 +725,60 @@ test('the detail groups its facts under headings, in order', async ({ page }) =>
 })
 
 test('the altitude line follows the altitude filter', async ({ page }) => {
-  await page.goto('/?altitude=3000#map=9/47.1/10.25')
-  await waitForMapIdle(page)
-  await row(page, /^Arlberg East/).click()
-  await expect(card(page)).toContainText('No pistes above 3,000 m')
-})
-
-test('the altitude chart draws no lines between its bands', async ({ page }) => {
   await page.goto('/#map=9/47.1/10.25')
   await waitForMapIdle(page)
   await row(page, /^Arlberg East/).click()
-  const bands = card(page).getByRole('figure').getByRole('listitem')
-  const borders = await bands.evaluateAll((els) => els.map((el) => getComputedStyle(el).borderBottomWidth))
-  expect(new Set(borders)).toEqual(new Set(['0px']))
+  await expect(card(page)).toContainText('44.5 km of pistes above 2,000 m')
+  await expandFilter(page, 'Altitude')
+  await page.getByRole('region', { name: 'Filters', exact: true }).getByRole('combobox').selectOption('3000')
+  await expect(card(page)).toContainText('No pistes above 3,000 m')
+})
+
+test('the altitude chart highlights only the bands above the altitude, with or without a row', async ({ page }) => {
+  await page.goto('/?area=arlberg-east#map=9/47.1/10.25')
+  await waitForMapIdle(page)
+  const colours = () =>
+    card(page)
+      .locator('figure li .fill')
+      .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor))
+  const borders = () =>
+    card(page)
+      .locator('figure li')
+      .evaluateAll((els) => els.map((el) => getComputedStyle(el).borderBottomWidth))
+  const [blue, grey] = ['rgb(29, 95, 209)', 'rgb(197, 205, 216)']
+  await expect(row(page, /^Arlberg East/)).toHaveAttribute('aria-expanded', 'true')
+  expect(await colours()).toEqual([blue, blue, blue, grey, grey, grey])
+  expect(new Set(await borders())).toEqual(new Set(['0px']))
+
+  await page.goto('/?good_for=expert&area=arlberg-east#map=9/47.1/10.25')
+  await waitForMapIdle(page)
+  await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
+  expect(await colours()).toEqual([blue, blue, blue, grey, grey, grey])
+})
+
+test('an area with no graded pistes has no difficulty section', async ({ page }) => {
+  await page.route('**/data/linked-areas.geojson', async (route) => {
+    const data = (await (await route.fetch()).json()) as { features: { properties: Record<string, unknown> }[] }
+    for (const f of data.features) f.properties['piste_km_by_difficulty'] = { green: 0, blue: 0, red: 0, black: 0 }
+    await route.fulfill({ json: data })
+  })
+  await page.goto('/#map=9/47.1/10.25')
+  await waitForMapIdle(page)
+  await row(page, /^Arlberg East/).click()
+  expect(await sectionNames(page)).toEqual(['Snow and lifts', 'Altitude', 'Villages'])
+})
+
+test('a map move keeps an open area in place as the rows above it change', async ({ page }) => {
+  await openManyAreas(page)
+  await row(page, /^Area 3\D/).click()
+  // On a phone, with the sort in view above the list.
+  await listScroller(page).evaluate((el, phone) => (el.scrollTop = phone ? 110 : 100), isPhone(page))
+  const before = await rowOffset(page, 'area-3')
+  // Off to the right, so the areas in the first column, Area 0 among them, leave the view.
+  await dragMap(page, isPhone(page) ? -60 : -200, 0)
+  await expect(row(page, /^Area 0\D/)).toHaveCount(0)
+  await expect(card(page)).toBeVisible()
+  expect(Math.abs((await rowOffset(page, 'area-3')) - before)).toBeLessThan(2)
 })
 
 test('a layout change brings an open area far down the list to its top', async ({ page }) => {
@@ -746,4 +790,48 @@ test('a layout change brings an open area far down the list to its top', async (
     await expect(row(page, /^Area 40\D/)).toHaveAttribute('aria-expanded', 'true')
     await expect.poll(() => rowOffset(page, 'area-40')).toBe(0)
   }
+})
+
+test('raising the sheet leaves the controls in view after scrolling up to them', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only a phone has the sheet.')
+  await openManyAreas(page)
+  // Far down, where its focus must not pull the scroll back.
+  await row(page, /^Area 20\D/).tap()
+  await listScroller(page).evaluate((el) => (el.scrollTop = 0))
+  const grabber = page.getByRole('button', { name: /^Panel height/ })
+  await grabber.tap()
+  await expect(grabber).toHaveAccessibleName('Panel height: full')
+  await page.waitForTimeout(400)
+  expect(await listScroll(page)).toBe(0)
+})
+
+test('lowering and raising the sheet with the filters open keeps the place in the detail', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only a phone has the sheet.')
+  await openManyAreas(page)
+  await expandFilter(page, 'Size')
+  await row(page, /^Area 5\D/).tap()
+  await listScroller(page).evaluate((el) => (el.scrollTop += 100))
+  // The detail, as its row sticks to the top.
+  const place = async () => (await card(page).boundingBox())!.y - (await listScroller(page).boundingBox())!.y
+  const before = await place()
+  const grabber = page.getByRole('button', { name: /^Panel height/ })
+  const size = page.getByRole('button', { name: /^Size/ })
+  await expect(size).toBeVisible()
+  await grabber.tap()
+  await expect(size).toBeHidden()
+  await page.waitForTimeout(400)
+  expect(Math.abs((await place()) - before)).toBeLessThan(2)
+  while (!(await size.isVisible())) await grabber.tap()
+  await page.waitForTimeout(400)
+  expect(Math.abs((await place()) - before)).toBeLessThan(2)
+
+  // The same with nothing open.
+  await page.keyboard.press('Escape')
+  await expect(card(page)).toHaveCount(0)
+  await listScroller(page).evaluate((el) => (el.scrollTop = 1500))
+  const offset = await rowOffset(page, 'area-20')
+  await grabber.tap()
+  await expect(size).toBeHidden()
+  await page.waitForTimeout(400)
+  expect(Math.abs((await rowOffset(page, 'area-20')) - offset)).toBeLessThan(2)
 })

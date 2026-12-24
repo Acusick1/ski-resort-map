@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import MapView, { type View } from './lib/MapView.svelte'
   import FiltersSection from './lib/FiltersSection.svelte'
@@ -31,7 +31,7 @@
   let mainHeight = $state(window.innerHeight)
   let panel: HTMLElement
   let list: HTMLElement
-  let results: ResultsList
+  let results = $state<ResultsList>()
   let content = $state<HTMLElement>()
   let outlines = $state.raw<OutlineCollection | null>(null)
   // To restore on close: the map view from before zooming to the area, and the control focused
@@ -42,8 +42,8 @@
   // On a narrow screen the panel is a bottom sheet. Matches the media query in the styles.
   const phone = new MediaQuery('max-width: 640px')
   let snap = $state<Snap>('half')
-  // An area opened while the sheet lowers may not reach the top until it is down.
-  let showOnRest = false
+  // What to do once the sheet reaches the height it is moving to.
+  let onRest: (() => void) | null = null
   // Whether the user has the filters open. Below full, the phone sheet has room for only their heading.
   let filtersOpen = $state(!phone.current)
   const filtersShown = $derived(filtersOpen && (!phone.current || snap === 'full'))
@@ -84,6 +84,7 @@
   const search = $derived(createSearch(areas?.features ?? []))
 
   const moveSheet = (to: Snap): void => {
+    onRest = null
     if (!phone.current) return
     if (to !== 'full') restingSnap = to
     snap = to
@@ -99,17 +100,23 @@
 
   // Tabbing into the list at peek raises the sheet, so the focused control is visible.
   const raiseForFocus = (target: Element): void => {
-    if (snap === 'peek' && target.matches(':focus-visible')) moveSheet('half')
+    if (snap !== 'peek' || !target.matches(':focus-visible')) return
+    moveSheet('half')
+    // The browser scrolled it into the shorter list.
+    onRest = () => target.scrollIntoView({ block: 'nearest' })
+  }
+
+  // An area opening as the sheet lowers may not reach the top of a short list until it is down.
+  const lowerForOpen = (): void => {
+    moveSheet('half')
+    onRest = () => results?.scrollToOpen()
   }
 
   const onSheetRest = (): void => {
     // The end of an earlier move can come after the next has started.
     if (Math.abs(panel.offsetHeight - sheetHeight) > 1) return
-    if (showOnRest) results.scrollToOpen()
-    showOnRest = false
-    // A row focused while the sheet was rising was scrolled into a shorter list. Not the detail
-    // itself, which a click on its text focuses.
-    if (snap !== 'peek') list.querySelector(':focus:not([tabindex="-1"])')?.scrollIntoView({ block: 'nearest' })
+    onRest?.()
+    onRest = null
   }
 
   // loadOutlines fetches once; this hands the result to the map once, so it isn't re-sent per hover.
@@ -140,7 +147,7 @@
   // In the list, which takes the focus. The list and the map stay put: an area opened from the held
   // list keeps that list, even after the map has panned elsewhere.
   const show = async (id: string): Promise<void> => {
-    if (id === selectedId) results.showOpen()
+    if (id === selectedId) results?.showOpen()
     if (!heldIds?.has(id)) {
       // A row clicked mid-move stays; otherwise the list to hold is the one the map settles on.
       holdAtRest = mapView.isMoving() && !liveIds?.has(id)
@@ -165,7 +172,7 @@
     if (id === null) {
       if (selected) close()
     } else if (id === selectedId) {
-      results.showOpen()
+      results?.showOpen()
       void zoomToOpen()
     } else {
       if (snap === 'peek') moveSheet('half')
@@ -174,8 +181,7 @@
   }
 
   const onResult = (id: string): void => {
-    showOnRest = phone.current && snap === 'full'
-    moveSheet('half')
+    lowerForOpen()
     open(id)
   }
 
@@ -215,7 +221,7 @@
     await tick()
     // Only when the focus went with the detail.
     if (document.activeElement !== document.body) return
-    if (closed !== null && results.focusRow(closed)) return
+    if (closed !== null && results?.focusRow(closed)) return
     // Refocusing the search box on a phone would expand the sheet and raise the keyboard.
     if (phone.current && target instanceof HTMLInputElement) sheetHeader?.focusGrabber()
     else if (target instanceof HTMLElement && target.isConnected) target.focus()
@@ -273,6 +279,12 @@
     panelRight = Math.round(panel.getBoundingClientRect().right - main.getBoundingClientRect().left)
   }
 
+  // Before the filters expand or collapse, which on a phone moves the list below them.
+  $effect.pre(() => {
+    void filtersShown
+    untrack(() => results?.holdPlace())
+  })
+
   $effect(() => writeQuery({ filters, sort }))
 
   const holdOpenList = (ids: Set<string> | null): void => {
@@ -322,7 +334,7 @@
           if (!feature(linked)) dropArea()
           else {
             selectedId = linked
-            moveSheet('half')
+            lowerForOpen()
             void frame(linked, false)
           }
         }
@@ -338,7 +350,7 @@
 <svelte:window
   onkeydown={(e) => {
     if (e.key === 'Escape' && selected) close()
-    else if (isZoomKey(e) && results.openHasFocus()) void zoomToOpen()
+    else if (isZoomKey(e) && results?.openHasFocus()) void zoomToOpen()
   }}
   onpopstate={onPopState}
 />
@@ -403,9 +415,9 @@
           bind:this={results}
           {status}
           {inView}
-          matching={matches.length}
+          {matches}
           showCount={!phone.current}
-          pane={phone.current ? content : undefined}
+          outerScroller={phone.current ? content : undefined}
           altitude={filters.altitude}
           bind:sort
           {hoverId}

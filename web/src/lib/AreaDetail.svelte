@@ -81,6 +81,7 @@
       </div>
     {/if}
   </dl>
+
   <h3>Altitude</h3>
   {#if profile.length > 0}
     <p class="lead">
@@ -90,7 +91,7 @@
       <p class="end">Summit {metres(area.summit_elevation_m)}</p>
       <ol>
         {#each profile as band (band.floor)}
-          <li class={{ above: band.above }}>
+          <li class={{ high: band.above }}>
             <span class="alt">{count(band.floor)} m</span>
             <span class="track"><span class="fill" style:width="{peak > 0 ? (band.km / peak) * 100 : 0}%"></span></span>
             <span class="km">{km(band.km)}</span>
@@ -125,7 +126,7 @@
   }
 
   /* Scrolls on its own, so the list below keeps its place. */
-  .detail.above {
+  .above {
     flex: 0 1 auto;
     min-height: 0;
     max-height: max(60%, 200px);
@@ -262,12 +263,12 @@
     background: #c5cdd8;
   }
 
-  .above .fill {
+  .high .fill {
     background: #1d5fd1;
   }
 
-  .above .alt,
-  .above .km {
+  .high .alt,
+  .high .km {
     color: #1b2430;
     font-weight: 600;
   }
@@ -314,7 +315,7 @@
 
   /* The phone sheet scrolls it along with the list. */
   @media (max-width: 640px) {
-    .detail.above {
+    .above {
       max-height: none;
       overflow: visible;
     }

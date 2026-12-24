@@ -17,6 +17,7 @@ import {
   holdData,
   jumpTo,
   listScroller,
+  outlineIds,
   pagePoint,
   row,
   rowOffset,
@@ -239,6 +240,9 @@ test('moving the sheet while the map flies to an area still frames it', async ({
   await searchBox(page).fill('argentiere')
   await page.keyboard.press('Enter')
   await expect(card(page).getByRole('heading', { name: 'Chamonix Valley' })).toBeFocused()
+  // So the move seen below is the zoom, not the pan to the pin or a zoom waiting for the outlines.
+  await expect.poll(() => outlineIds(page)).toContain('chamonix')
+  await settled(page)
   await page.keyboard.press('z')
   await page.waitForFunction(() => window.__map.isMoving())
   await grabber(page).focus()
@@ -274,6 +278,7 @@ test('a link to an area brings a sheet raised during the load back to half', asy
   release()
   await expect(row(page, /^Chamonix Valley/)).toBeFocused()
   await expectSnap(page, 'half')
+  await expect.poll(() => rowOffset(page, 'chamonix')).toBe(0)
 })
 
 test('the search, filters and sort are above an open area, and work from there', async ({ page }) => {
@@ -354,7 +359,6 @@ test('a row opened at full stays there, and the filters come back open', async (
   await row(page, /^Arlberg East/).tap()
   await expect(card(page)).toBeVisible()
   await expectSnap(page, 'full')
-  await expect.poll(() => rowOffset(page, 'arlberg-east')).toBeLessThan(200)
   await row(page, /^Arlberg East/).tap()
   await expect(card(page)).toBeHidden()
   await expectSnap(page, 'full')
@@ -375,6 +379,7 @@ test('a pin opened at peek raises the sheet to half and stays in sight', async (
   await clickLngLat(page, CHAMONIX)
   await expect(card(page)).toBeVisible()
   await expectSnap(page, 'half')
+  await expect.poll(() => rowOffset(page, 'chamonix')).toBe(0)
   const y = () => page.evaluate((c) => (window.__map.isMoving() ? -1 : window.__map.project(c).y), CHAMONIX)
   await expect.poll(y).toBeGreaterThan(0)
   expect(await y()).toBeLessThan(812 - HEIGHTS.half)
