@@ -1,5 +1,4 @@
 import { DEFAULT_ALTITUDE, kmAbove } from './filters'
-import { km } from './format'
 import type { AreaFeature, AreaProperties } from './types'
 
 export type SortKey = 'piste_km' | 'vertical' | 'km_above' | 'snow' | 'name'
@@ -78,16 +77,9 @@ export const sortAreas = (
 ): AreaFeature[] =>
   [...features].sort(sort === 'name' ? byName : byNumber(numeric(sort, altitude)))
 
-// The value a row shows for the sort, when the row doesn't already show it.
-export const sortValueLabel = (
-  p: AreaProperties,
-  sort: SortKey,
-  altitude: number = DEFAULT_ALTITUDE,
-): string | null => {
-  if (sort === 'snow') return `Snow ${p.snow === null ? '–' : `${p.snow.value}/5`}`
-  if (sort === 'km_above') return `${km(kmAbove(p, altitude))} above ${altitude.toLocaleString('en')} m`
-  return null
-}
+// The snow value, which a row shows only when sorted by it.
+export const sortValueLabel = (p: AreaProperties, sort: SortKey): string | null =>
+  sort === 'snow' ? `Snow ${p.snow === null ? '–' : `${p.snow.value}/5`}` : null
 
 // Whether the areas in view are known yet: that takes both the data and the first map view.
 export type ResultsStatus = 'loading' | 'failed' | 'ready'

@@ -211,7 +211,7 @@
               <span class="stats">
                 <span>{km(p.piste_km)}</span>
                 <span>{verticalLabel(p.vertical_m)}</span>
-                {#if sortValueLabel(p, sort, altitude)}<span class="extra">{sortValueLabel(p, sort, altitude)}</span>{/if}
+                {#if sortValueLabel(p, sort)}<span class="extra">{sortValueLabel(p, sort)}</span>{/if}
               </span>
               <DifficultyBar area={p} />
             </button>

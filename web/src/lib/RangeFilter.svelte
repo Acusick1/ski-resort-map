@@ -21,6 +21,7 @@
     max = $bindable(null),
     single = false,
     unset,
+    showHead = true,
   }: {
     label: string
     unit: string
@@ -30,8 +31,10 @@
     max?: number | null
     // A minimum only.
     single?: boolean
-    // What an unset minimum reads as.
+    // What an unset minimum reads as, in the box and to screen readers.
     unset?: string
+    // Off when the filter's row already says it.
+    showHead?: boolean
   } = $props()
 
   const last = $derived(stops.length - 1)
@@ -41,7 +44,7 @@
   const positions = $derived(handlePositions(range, stops))
   const lo = $derived(positions[0])
   const hi = $derived(single ? last : positions[1])
-  const summary = $derived(min === null && unset ? unset : rangeLabel(range, values, unit))
+  const summary = $derived(rangeLabel(range, values, unit))
   const extent = $derived(dataExtent(values))
 
   const setMin = (i: number): void => {
@@ -53,10 +56,12 @@
 </script>
 
 <div class="range-filter" role="group" aria-label={label}>
-  <div class="head">
-    <span>{label}</span>
-    <strong class="selection">{summary}</strong>
-  </div>
+  {#if showHead}
+    <div class="head">
+      <span>{label}</span>
+      <strong class="selection">{summary}</strong>
+    </div>
+  {/if}
   <div class="bars" aria-hidden="true">
     {#each bins as n, i (i)}
       <div
@@ -96,6 +101,7 @@
         type="number"
         inputmode="decimal"
         value={min ?? ''}
+        aria-label={showHead ? undefined : `${single ? 'At least' : 'Min'}, ${label}`}
         placeholder={unset ?? String(extent.min)}
         onchange={(e) => {
           min = boundFromBox(e.currentTarget.value)

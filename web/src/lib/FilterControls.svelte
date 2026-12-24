@@ -41,6 +41,7 @@
     bind:min={() => filters.kmAbove, (min) => (filters.kmAbove = normaliseKmAbove(min))}
     single
     unset="Any"
+    showHead={false}
   />
 {:else if group === 'size'}
   <RangeFilter

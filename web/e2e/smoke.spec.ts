@@ -508,7 +508,8 @@ test('the altitude filter counts km of piste above the chosen altitude', async (
   // The map's slider sets the altitude.
   await expect(page.locator('#filter-altitude').getByRole('combobox')).toHaveCount(0)
   const group = rangeGroup(page, 'Km above 2,000 m')
-  await expect(group).toContainText(/Km above 2,000 m\s*Any/)
+  // The row names the altitude, so nothing under it repeats it.
+  await expect(group).not.toContainText('2,000')
 
   await group.getByRole('spinbutton', { name: /^At least/ }).fill('50')
   await group.getByRole('spinbutton', { name: /^At least/ }).press('Enter')
@@ -533,7 +534,7 @@ test('the km-above filter starts at Any and leaves areas with nothing above out 
   await expandFilter(page, 'Altitude')
   const group = rangeGroup(page, 'Km above 2,000 m')
   const min = slider(page, 'Minimum Km above 2,000 m')
-  const box = group.getByRole('spinbutton', { name: /^At least/ })
+  const box = group.getByRole('spinbutton', { name: 'At least, Km above 2,000 m', exact: true })
   const altitude = filterRow(page, 'Altitude')
 
   await expectMatching(page, 4)
@@ -644,7 +645,8 @@ test('the list sorts by km above the chosen altitude', async ({ page }) => {
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await page.getByLabel('Sort').selectOption('km_above')
-  await expect(rows(page).first()).toHaveText(/^Chamonix Valley.*39.6 km above 2,500 m/)
+  await expect(rows(page).first()).toHaveText(/^Chamonix Valley/)
+  await expect(rows(page).first()).not.toContainText('above')
   await expect.poll(() => new URL(page.url()).searchParams.get('sort')).toBe('km_above')
 })
 
