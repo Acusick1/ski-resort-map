@@ -1,6 +1,6 @@
 # ski-resort-map
 
-A free, map-first web app for choosing a ski resort in Europe. Each pin is a linked area: the terrain you can ski between without a bus.
+A free, map-first web app for choosing a ski resort in Europe, on a 3D map. Each resort on it is a linked area: the terrain you can ski between without a bus.
 
 **Live map:** <https://acusick1.github.io/ski-resort-map/>
 
@@ -12,7 +12,7 @@ Run the app on fixture data, with the Node version in [`web/.nvmrc`](web/.nvmrc)
 cd web
 npm ci
 mkdir -p public/data
-cp e2e/fixtures/linked-areas.geojson e2e/fixtures/outlines.geojson public/data/
+cp -R e2e/fixtures/linked-areas.geojson e2e/fixtures/outlines.geojson e2e/fixtures/pistes public/data/
 npm run dev
 ```
 
@@ -30,6 +30,7 @@ The map's data is derived from [OpenSkiMap](https://openskimap.org) and [OpenStr
 
 - [`linked-areas.geojson`](https://acusick1.github.io/ski-resort-map/data/linked-areas.geojson), whose properties are described by `FeatureProperties` in [`build.py`](pipeline/src/ski_pipeline/build.py)
 - [`outlines.geojson`](https://acusick1.github.io/ski-resort-map/data/outlines.geojson)
+- `pistes/<id>.geojson`, the pistes and lifts of the linked area with that `id`, such as [Les 3 Vallées](https://acusick1.github.io/ski-resort-map/data/pistes/les-3-vallees.geojson)
 - [`glaciers.geojson.gz`](https://acusick1.github.io/ski-resort-map/data/glaciers.geojson.gz)
 
 The snow-reliability ratings also use NASA satellite data: Hall, D. K. and Riggs, G. A. (2021). *MODIS/Terra Snow Cover 8-Day L3 Global 500m SIN Grid, Version 61* [Data set]. NASA National Snow and Ice Data Center Distributed Active Archive Center. <https://doi.org/10.5067/MODIS/MOD10A2.061>

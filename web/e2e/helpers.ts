@@ -88,6 +88,8 @@ export const raiseSheet = async (page: Page) => {
   await expect(grabber).toHaveAccessibleName('Panel height: half')
   await grabber.click()
   await expect(grabber).toHaveAccessibleName('Panel height: full')
+  // For the sheet to get there.
+  await page.waitForTimeout(400)
 }
 
 export const jumpTo = async (page: Page, center: [number, number], zoom: number) => {
