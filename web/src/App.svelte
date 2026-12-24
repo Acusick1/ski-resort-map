@@ -125,9 +125,26 @@
     return loaded
   }
 
-  // The outlines, or null if they are taking too long to keep a zoom waiting.
-  const outlinesSoon = (): Promise<OutlineCollection | null> =>
-    Promise.race([requestOutlines(), new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000))])
+  const OUTLINES_WAIT_MS = 2000
+  let outlinesWait: Promise<null> | undefined
+  // Whether the user has moved the map since the last zoom to an area.
+  let userMoved = false
+
+  // The outlines, or null if they are taking too long to keep a zoom waiting. All zooms share one wait.
+  const outlinesSoon = (): Promise<OutlineCollection | null> => {
+    outlinesWait ??= new Promise((resolve) => setTimeout(() => resolve(null), OUTLINES_WAIT_MS))
+    return Promise.race([requestOutlines(), outlinesWait])
+  }
+
+  // Frames the area, and again if its outline comes too late for the first time.
+  const frameSoon = (id: string, loaded: OutlineCollection | null, animate: boolean): void => {
+    userMoved = false
+    frame(id, loaded, animate)
+    if (loaded) return
+    void requestOutlines().then((late) => {
+      if (late && !userMoved) frame(id, late, true)
+    })
+  }
 
   const onHover = (id: string | null): void => {
     hoverId = id
@@ -176,17 +193,18 @@
 
   const zoomToOpen = async (): Promise<void> => {
     const id = selectedId
-    // The view to return to is the one the flight leaves, which starts once the outlines load.
+    // The view to return to is the one the flight leaves, which starts after this wait.
     const loaded = await outlinesSoon()
     if (id === null || selectedId !== id) return
     returnView ??= mapView.getView()
     if (snap === 'full') moveSheet('half')
     heldIds = null
-    frame(id, loaded, true)
+    frameSoon(id, loaded, true)
   }
 
   // Closing then leaves the map where the user put it.
   const onUserMove = (): void => {
+    userMoved = true
     returnView = null
   }
 
@@ -311,7 +329,7 @@
           else {
             selectedId = linked
             lowerForOpen()
-            frame(linked, await outlinesSoon(), false)
+            frameSoon(linked, await outlinesSoon(), false)
           }
         }
       } catch (e) {

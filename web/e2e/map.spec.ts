@@ -172,13 +172,22 @@ for (const [what, pattern] of [
   })
 }
 
-test('while the outlines hang an area still opens and zooms to its centre', async ({ page }) => {
-  await page.route('**/data/outlines.geojson', () => {})
+test('while the outlines hang an area opens at its centre, and is framed once they arrive', async ({ page }) => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/data/outlines.geojson', async (route) => {
+    await held
+    await route.continue()
+  })
   await page.goto('/#map=4/45/5.6')
   await expect.poll(() => namedIds(page)).toContain('chamonix')
   await clickLngLat(page, CHAMONIX)
   await expect(card(page)).toBeVisible()
   await expectView(page, { lng: 6.87, lat: 45.92, zoom: 10 })
+
+  release()
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(10.5)
+  await expectFramedBesidePanel(page, await chamonixBounds(page))
 })
 
 test('turning the map with the compass counts as the user moving it', async ({ page, isMobile }) => {
