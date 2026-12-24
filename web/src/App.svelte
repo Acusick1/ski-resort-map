@@ -108,8 +108,9 @@
 
   // An area opening as the sheet lowers may not reach the top of a short list until it is down.
   const lowerForOpen = (): void => {
+    const lowers = phone.current && snap !== 'half'
     moveSheet('half')
-    onRest = () => results?.scrollToOpen()
+    if (lowers) onRest = () => results?.scrollToOpen()
   }
 
   const onSheetRest = (): void => {
@@ -211,6 +212,7 @@
   const finishClose = async (restoreView: boolean): Promise<void> => {
     const closed = selectedId
     selectedId = null
+    onRest = null
     if (restoreView && returnView) mapView.setView(returnView)
     returnView = null
     releaseList()
@@ -281,8 +283,8 @@
 
   // Before the filters expand or collapse, which on a phone moves the list below them.
   $effect.pre(() => {
-    void filtersShown
-    untrack(() => results?.holdPlace())
+    const expanding = filtersShown
+    untrack(() => results?.holdPlace(expanding))
   })
 
   $effect(() => writeQuery({ filters, sort }))

@@ -65,8 +65,8 @@
   // What to put where on screen once the list has changed. Without `to`, the top of the list.
   type Hold = { find: () => Element | null; to: number | null; focus: boolean }
 
-  // For a change made with the search, filters or sort, which can scroll with the list: keeps in
-  // place whatever of them shows. Null when none does.
+  // For a change made with the filters or sort, where they scroll with the list: keeps in place
+  // whichever show, as one is in use. 'as-is' leaves the scroll alone. Null when none shows.
   const holdControls = (): Hold | 'as-is' | null => {
     if (!outerScroller) return null
     const from = top(outerScroller)
@@ -74,11 +74,11 @@
     return head.getBoundingClientRect().bottom > from ? { find: () => section, to: top(section), focus: false } : null
   }
 
-  // An area that opens, or gains a row while open, goes to the top of the list, as does the open
-  // area when the layout changes what scrolls. Otherwise the open area stays where it was on screen
+  // An area that opens goes to the top of the list, as does the open area when the layout changes
+  // what scrolls, or when it gains a row and its detail was outside the scroll. Otherwise the open area stays where it was on screen
   // as things come and go above it, and so does its row when it closes.
   let shown: { id: string; listed: boolean; scroller?: HTMLElement } | null = null
-  let used: { matches: AreaFeature[]; sort: SortKey } | null = null
+  let lastInputs: { matches: AreaFeature[]; sort: SortKey } | null = null
   // The list can change again before the hold takes effect.
   let pending: Hold | null = null
 
@@ -91,14 +91,19 @@
     if (next) {
       const opened = last?.id !== next.id
       if (opened || last.scroller !== next.scroller) return { ...holdItem(next.id, false), focus: opened }
-      return pending ?? ((byControl && holdControls()) || holdItem(next.id, last.listed || !!outerScroller))
+      if (pending) return pending
+      const item = holdItem(next.id, last.listed || !!outerScroller)
+      // Below the fold on a phone, following it would scroll away what is being looked at.
+      const below = item.to !== null && item.to >= (outerScroller?.getBoundingClientRect().bottom ?? Infinity)
+      return (byControl && holdControls()) || (below ? 'as-is' : item)
     }
     const { id, listed } = last!
     const row = listed ? rowOf(id) : null
     return { find: () => rowOf(id), to: row && Math.max(top(row), top(scroller)), focus: false }
   }
 
-  const apply = (hold: Hold | 'as-is'): void => {
+  const apply = (hold: Hold | 'as-is', keepFocus: boolean): void => {
+    // A copy, so that of two that share a pending hold only the later acts.
     const mine = hold === 'as-is' ? null : { ...hold }
     pending = mine
     void tick().then(() => {
@@ -106,7 +111,7 @@
       pending = null
       if (mine) scrollTo(mine.find(), mine.to ?? top(scroller))
       // On opening, or when the focus went with a detail that moved between the list and above it.
-      if (openId !== null && (mine?.focus || document.activeElement === document.body)) focusOpen()
+      if (openId !== null && (mine?.focus || (keepFocus && document.activeElement === document.body))) focusOpen()
     })
   }
 
@@ -114,17 +119,18 @@
     void rows
     const last = shown
     const next = openId === null ? null : { id: openId, listed, scroller: outerScroller }
-    const byControl = used !== null && (used.matches !== matches || used.sort !== sort)
+    const byControl = lastInputs !== null && (lastInputs.matches !== matches || lastInputs.sort !== sort)
     shown = next
-    used = { matches, sort }
-    if (last || next) apply(nextHold(last, next, byControl))
+    lastInputs = { matches, sort }
+    if (last || next) apply(nextHold(last, next, byControl), true)
   })
 
-  // Called before the height of what is above the list changes, to keep the place in the list.
-  export function holdPlace(): void {
+  // Called before the filters above the list expand or collapse, to keep the place in the list.
+  // Filters expanding in view push the list down instead.
+  export function holdPlace(expanding: boolean): void {
     if (!outerScroller) return
     const place = openId === null ? { find: () => section, to: top(section), focus: false } : holdItem(openId, true)
-    apply(pending ?? holdControls() ?? place)
+    apply(pending ?? (expanding ? holdControls() : null) ?? place, false)
   }
 
   // Enter held in the search box repeats on the row that gets the focus, opening and closing it.

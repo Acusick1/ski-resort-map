@@ -337,6 +337,37 @@ test('changing the sort or a filter with an area open leaves the control where i
   }
 })
 
+test('dismissing the search with the filters and an area open rests at peek', async ({ page }) => {
+  await load(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await expandFilter(page, 'Size')
+  const west = row(page, /^Arlberg West/)
+  await west.tap()
+  await listScroller(page).evaluate((el) => (el.scrollTop = 0))
+  await searchBox(page).tap()
+  await searchBox(page).pressSequentially('a')
+  await dragTo(page, HEIGHTS.peek)
+  await expectSnap(page, 'peek')
+  await page.waitForTimeout(400)
+  await expectSnap(page, 'peek')
+  await expect(west).not.toBeFocused()
+})
+
+test('a resize after opening a link leaves the scroll alone', async ({ page }) => {
+  // Late enough that the sheet is already at rest.
+  const release = await holdData(page)
+  await page.goto('/?area=chamonix#map=4/45/5.6')
+  await expectSnap(page, 'half')
+  await page.waitForTimeout(300)
+  release()
+  await expect.poll(() => rowOffset(page, 'chamonix')).toBe(0)
+  await settled(page)
+  await listScroller(page).evaluate((el) => (el.scrollTop = 0))
+  await page.setViewportSize({ width: 375, height: 740 })
+  await page.waitForTimeout(500)
+  expect(await listScroller(page).evaluate((el) => el.scrollTop)).toBe(0)
+})
+
 test('a search result in a short list goes to the top once the sheet is at half', async ({ page }) => {
   await load(page, '/?country=ES')
   await jumpTo(page, [0.9, 42.7], 8)

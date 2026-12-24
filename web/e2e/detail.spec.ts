@@ -835,3 +835,34 @@ test('lowering and raising the sheet with the filters open keeps the place in th
   await page.waitForTimeout(400)
   expect(Math.abs((await rowOffset(page, 'area-20')) - offset)).toBeLessThan(2)
 })
+
+test('lowering the sheet with the filters partly in view keeps the place in the list', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only a phone has the sheet.')
+  await openManyAreas(page)
+  await expandFilter(page, 'Size')
+  const size = page.getByRole('button', { name: /^Size/ })
+  await row(page, /^Area 0\D/).tap()
+  await listScroller(page).evaluate((el) => {
+    // Leaves the last of the filters showing.
+    const list = el.querySelector('.results')!
+    el.scrollTop += list.getBoundingClientRect().top - el.getBoundingClientRect().top - 30
+  })
+  const before = await rowOffset(page, 'area-0')
+  expect(before).toBeGreaterThan(30)
+  await page.getByRole('button', { name: /^Panel height/ }).tap()
+  await expect(size).toBeHidden()
+  await page.waitForTimeout(400)
+  expect(Math.abs((await rowOffset(page, 'area-0')) - before)).toBeLessThan(2)
+})
+
+test('a map move leaves the controls in view when the open area is below them, off screen', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only a phone scrolls the controls with the list.')
+  await openManyAreas(page)
+  await row(page, /^Area 10\D/).tap()
+  await listScroller(page).evaluate((el) => (el.scrollTop = 0))
+  await dragMap(page, -60, 0)
+  await expect(row(page, /^Area 0\D/)).toHaveCount(0)
+  await dragMap(page, 60, 0)
+  await expect(row(page, /^Area 0\D/)).toHaveCount(1)
+  expect(await listScroll(page)).toBe(0)
+})
