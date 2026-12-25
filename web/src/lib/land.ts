@@ -4,6 +4,7 @@ import type { Altitude } from './filters'
 
 // The basemap's land.
 export const LOWLAND = '#303d54'
+// Close to it, and thin enough for the basemap's cover and coasts to show through.
 export const BELOW = 'rgba(48, 62, 86, 0.4)'
 
 type Stop = readonly [metres: number, colour: string]

@@ -103,7 +103,7 @@
   }
 
   button:hover {
-    background: var(--heading);
+    background: var(--hover);
   }
 
   .label {

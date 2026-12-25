@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import { ACTIVE_FILLS, ACTIVE_MARKERS, ACTIVE_NAMES, FILLS, MARKERS, NAMES, OUTLINES, PISTES, SOURCE } from '../src/lib/layers'
+import { ACTIVE_FILLS, ACTIVE_MARKERS, ACTIVE_NAMES, FILLS, MARKED_NAMES, MARKERS, NAMES, OUTLINES, PISTES, SOURCE } from '../src/lib/layers'
 
 declare global {
   interface Window {
@@ -227,13 +227,12 @@ export const drawnIds = (page: Page, ...layers: string[]) =>
     layers,
   )
 
-export const namedIds = (page: Page) => drawnIds(page, NAMES, ACTIVE_NAMES)
+export const namedIds = (page: Page) => drawnIds(page, MARKED_NAMES, NAMES, ACTIVE_NAMES)
 export const filledIds = (page: Page) => drawnIds(page, FILLS)
 export const outlinedIds = (page: Page) => drawnIds(page, OUTLINES)
 // The hovered and open areas.
 export const activeIds = (page: Page) => drawnIds(page, ACTIVE_FILLS)
-// Far out, where every name has its marker.
-export const markedIds = (page: Page) => drawnIds(page, MARKERS, ACTIVE_MARKERS, NAMES)
+export const markedIds = (page: Page) => drawnIds(page, MARKERS, ACTIVE_MARKERS, MARKED_NAMES)
 
 // How bright the map is at a point, from 0 to 1.
 export const brightnessAt = async (page: Page, lngLat: [number, number]) => {

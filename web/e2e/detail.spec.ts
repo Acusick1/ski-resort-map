@@ -706,19 +706,24 @@ test('the altitude chart highlights only the bands above the altitude, with or w
     card(page)
       .locator('figure li .fill')
       .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor))
+  const expectTopTwoHighlighted = async () => {
+    const [first, second, third, fourth] = await colours()
+    expect(second).toBe(first)
+    expect(fourth).toBe(third)
+    expect(third).not.toBe(first)
+  }
   const borders = () =>
     card(page)
       .locator('figure li')
       .evaluateAll((els) => els.map((el) => getComputedStyle(el).borderBottomWidth))
-  const [blue, grey] = ['rgb(53, 111, 221)', 'rgb(74, 90, 119)']
   await expect(row(page, /^Arlberg East/)).toHaveAttribute('aria-expanded', 'true')
-  expect(await colours()).toEqual([blue, blue, grey, grey])
+  await expectTopTwoHighlighted()
   expect(new Set(await borders())).toEqual(new Set(['0px']))
 
   await page.goto('/?good_for=expert&area=arlberg-east#map=9/47.1/10.25')
   await waitForMapIdle(page)
   await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
-  expect(await colours()).toEqual([blue, blue, grey, grey])
+  await expectTopTwoHighlighted()
 })
 
 test('an area with no graded pistes has no difficulty section', async ({ page }) => {

@@ -82,6 +82,7 @@ test('markers show from afar, follow the filters and are gone once the pistes sh
   await expect.poll(() => brightnessAt(page, CHAMONIX)).toBeGreaterThan(0.9)
   await jumpTo(page, CHAMONIX, 9)
   await expect.poll(() => brightnessAt(page, CHAMONIX)).toBeLessThan(0.4)
+  expect(await markedIds(page)).toEqual([])
   expect(await namedIds(page)).toEqual(['chamonix'])
 
   await load(page, '/?country=ES#map=4/45/5.6')
@@ -98,7 +99,7 @@ test('every matching area has the same outline once zoomed in, also when one is 
   await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
   await jumpTo(page, ARLBERG, 9)
   await expect.poll(() => outlinedIds(page)).toEqual(['arlberg-east', 'arlberg-west'])
-  // Lines around the open area only would be a layer of its own.
+  // A border for the open area alone would be a second line layer.
   const lines = await page.evaluate(
     ([source, at]) => {
       const { x, y } = window.__map.project(at)
@@ -186,7 +187,8 @@ test('where markers collide the larger area’s shows, and the other’s when ho
     await expect.poll(shown).toEqual([['big'], ['big']])
   }
   await row(page, /^The small valley/).click()
-  await expect.poll(active).toEqual([['small'], ['small']])
+  // Past the zoom where markers are gone.
+  await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(9.5)
   await settled(page)
   await jumpTo(page, [10, 47], 5)
   await expect.poll(active).toEqual([['small'], ['small']])

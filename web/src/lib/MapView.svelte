@@ -7,13 +7,14 @@
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
   import type { Altitude } from './filters'
   import { landColour, LOWLAND } from './land'
-  import { addAreas, addLand, EMPTY, NONE, OUTLINE_ZOOM, PISTE_ZOOM, repaint } from './mapLayers'
+  import { addAreas, addLand, EMPTY, NONE, OUTLINE_SEEN_ZOOM, PISTE_ZOOM, repaint } from './mapLayers'
   import {
     ACTIVE_FILLS,
     ACTIVE_MARKERS,
     ACTIVE_NAMES,
     FILLS,
     LAND,
+    MARKED_NAMES,
     MARKER_SOURCE,
     MARKERS,
     NAMES,
@@ -71,6 +72,8 @@
   // How far from an area a click or hover still counts, as the smallest are a few pixels wide.
   const MOUSE_REACH = 6
   const TOUCH_REACH = 14
+
+  const HIT_LAYERS = [ACTIVE_NAMES, ACTIVE_MARKERS, NAMES, MARKED_NAMES, MARKERS, ACTIVE_FILLS, FILLS]
 
   // How close together two clicks or taps are one double click: as MapLibre has it for taps.
   const DOUBLE_CLICK_MS = 500
@@ -203,12 +206,12 @@
       if (!styled) return null
       const reach = byMouse ? MOUSE_REACH : TOUCH_REACH
       const zoom = instance.getZoom()
-      // The fill of an area too small to see is on the map all the same.
+      // The fill of an area too small to see is on the map all the same. Its outline shows where it is.
       const visible = ({ layer, properties: { id } }: maplibregl.MapGeoJSONFeature): boolean =>
-        layer.id !== FILLS || zoom > Math.min(OUTLINE_ZOOM + 0.5, appearsById.get(id as string) ?? 0)
+        layer.id !== FILLS || zoom > Math.min(OUTLINE_SEEN_ZOOM, appearsById.get(id as string) ?? 0)
       const hit = (at: maplibregl.Point | [maplibregl.PointLike, maplibregl.PointLike]): string | undefined =>
         instance
-          .queryRenderedFeatures(at, { layers: [ACTIVE_NAMES, ACTIVE_MARKERS, NAMES, MARKERS, ACTIVE_FILLS, FILLS] })
+          .queryRenderedFeatures(at, { layers: HIT_LAYERS })
           .find(visible)?.properties['id'] as string | undefined
       return (
         hit(point) ??
@@ -443,10 +446,11 @@
   $effect(() => {
     if (!map || !styled) return
     // A non-matching area is hidden, unless it is open.
-    const active = [selectedId, hoverId].filter((id) => id !== null && shownIds.has(id))
-    for (const layer of [ACTIVE_NAMES, ACTIVE_MARKERS, ACTIVE_FILLS]) map.setFilter(layer, idIn(active as string[]))
+    const active = [selectedId, hoverId].filter((id): id is string => id !== null && shownIds.has(id))
+    for (const layer of [ACTIVE_NAMES, ACTIVE_MARKERS, ACTIVE_FILLS]) map.setFilter(layer, idIn(active))
     // Not the active ones, as there can be room for their names a second time.
-    map.setFilter(NAMES, idIn([...shownIds].filter((id) => !active.includes(id))))
+    const others = idIn([...shownIds].filter((id) => !active.includes(id)))
+    for (const layer of [MARKED_NAMES, NAMES]) map.setFilter(layer, others)
   })
 
   $effect(() => {

@@ -11,6 +11,7 @@ import {
   HILLSHADE,
   LAND,
   LIFTS,
+  MARKED_NAMES,
   MARKER_SOURCE,
   MARKERS,
   NAMES,
@@ -45,7 +46,9 @@ const AREA_COLOUR = '#ffffff'
 // Sets the markers and names off from snow.
 const AREA_EDGE = '#0c0f16'
 const LIFT_ZOOM = 10.5
-export const OUTLINE_ZOOM = 6.5
+// The outlines fade in over a zoom level from here, and are clear enough to click halfway.
+const OUTLINE_ZOOM = 6.5
+export const OUTLINE_SEEN_ZOOM = OUTLINE_ZOOM + 0.5
 
 // Each area fades in over the zoom level after it stops being a speck. Close up the fill thins out,
 // so the land and the pistes show through.
@@ -70,8 +73,9 @@ const byZoom = (...stops: [zoom: number, value: number][]): Expression => [
   ...stops.flat(),
 ]
 
-// Wide where they first show, so that the colours aren't lost.
-const pisteWidth = (far: number, near: number): Expression => byZoom([PISTE_ZOOM, far], [10, far * 1.6], [14, near])
+// Wider where they first show, so that the colours aren't lost.
+const pisteWidth = (far: number, near: number): Expression =>
+  byZoom([PISTE_ZOOM, far * 1.2], [10, (far + (near - far) / 5) * 1.2], [14, near])
 
 // The areas take over from their markers.
 const MARKER_OPACITY = byZoom([PISTE_ZOOM - 1, 1], [PISTE_ZOOM, 0])
@@ -230,7 +234,8 @@ export const addAreas = (m: maplibregl.Map): void => {
       layout: round,
       paint: {
         'line-color': AREA_COLOUR,
-        'line-width': pisteWidth(1.8, 6.5),
+        'line-width': pisteWidth(1.5, 6.5),
+        // Half faded in when the pistes first show, so that the edges don't wash out their colours.
         'line-opacity': byZoom([PISTE_ZOOM - 0.5, 0], [PISTE_ZOOM + 0.5, 0.9]),
       },
     },
@@ -251,7 +256,7 @@ export const addAreas = (m: maplibregl.Map): void => {
           ...DIFFICULTIES.flatMap((d) => [d.key, d.colour]),
           '#7a8290',
         ] as unknown as Expression,
-        'line-width': pisteWidth(1, 4),
+        'line-width': pisteWidth(0.8, 4),
       },
     },
     names,
@@ -266,15 +271,15 @@ export const addAreas = (m: maplibregl.Map): void => {
   m.addSource(MARKER_SOURCE, { type: 'geojson', data: EMPTY })
   m.addSource(SOURCE, { type: 'geojson', data: EMPTY })
   // The map places symbols from the top layer down, each where those before it leave room. So the
-  // basemap's names give way to these, and a marker in MARKERS shows only where NAMES has none yet.
-  const markers = {
+  // basemap's names give way to these, and a marker in MARKERS shows only where MARKED_NAMES has none yet.
+  const markerLayer = {
     type: 'symbol',
     source: MARKER_SOURCE,
     maxzoom: PISTE_ZOOM,
     filter: NONE,
     paint: { 'icon-opacity': MARKER_OPACITY },
   } as const
-  const named = {
+  const nameLayer = {
     type: 'symbol',
     source: SOURCE,
     filter: NONE,
@@ -291,20 +296,16 @@ export const addAreas = (m: maplibregl.Map): void => {
     'text-padding': 6,
     'symbol-sort-key': sort,
   }
-  m.addLayer({ ...markers, id: MARKERS, layout: { ...icon, 'icon-image': MARKER } })
+  m.addLayer({ ...markerLayer, id: MARKERS, layout: { ...icon, 'icon-image': MARKER } })
   m.addLayer({
-    ...named,
-    id: NAMES,
-    layout: {
-      ...nameLayout,
-      ...icon,
-      // None once they have faded, as an unseen marker would still take up room. That is a level late,
-      // as this goes by the tile's zoom, which on a tilted map is deeper close to the camera.
-      'icon-image': ['step', ['zoom'], MARKER, PISTE_ZOOM + 1, ''],
-      'text-optional': true,
-    },
-    paint: { ...named.paint, 'icon-opacity': MARKER_OPACITY },
+    ...nameLayer,
+    id: MARKED_NAMES,
+    maxzoom: PISTE_ZOOM,
+    layout: { ...nameLayout, ...icon, 'icon-image': MARKER, 'text-optional': true },
+    paint: { ...nameLayer.paint, 'icon-opacity': MARKER_OPACITY },
   })
-  m.addLayer({ ...markers, id: ACTIVE_MARKERS, layout: { ...icon, 'icon-image': MARKER, 'icon-allow-overlap': true } })
-  m.addLayer({ ...named, id: ACTIVE_NAMES, layout: { ...nameLayout, 'text-allow-overlap': true } })
+  // A layer of its own, as faded markers would still take up room and clicks.
+  m.addLayer({ ...nameLayer, id: NAMES, minzoom: PISTE_ZOOM, layout: nameLayout })
+  m.addLayer({ ...markerLayer, id: ACTIVE_MARKERS, layout: { ...icon, 'icon-image': MARKER, 'icon-allow-overlap': true } })
+  m.addLayer({ ...nameLayer, id: ACTIVE_NAMES, layout: { ...nameLayout, 'text-allow-overlap': true } })
 }

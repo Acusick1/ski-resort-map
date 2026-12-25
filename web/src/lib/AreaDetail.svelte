@@ -158,7 +158,7 @@
   }
 
   .close:hover {
-    background: var(--heading);
+    background: var(--hover);
   }
 
   h2 {

@@ -166,7 +166,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    background: var(--heading);
+    background: var(--heading-surface);
   }
 
   h2 {
@@ -215,7 +215,7 @@
   @media (hover: hover) {
     /* The whole bar, not just up to Clear all. */
     header:has(.toggle:hover) {
-      background: var(--heading-hover);
+      background: var(--heading-surface-hover);
     }
 
     .expand:hover {
@@ -238,7 +238,8 @@
     white-space: nowrap;
   }
 
-  .value.set {
+  .value.set,
+  .toggle .value.set {
     color: var(--accent-text);
     font-weight: 600;
   }
@@ -250,10 +251,6 @@
 
   .toggle.clearable .value {
     margin-right: 4rem;
-  }
-
-  .toggle .value.set {
-    color: var(--accent-text);
   }
 
   .expand .value {
@@ -314,7 +311,7 @@
   }
 
   .clear:hover {
-    background: var(--heading-hover);
+    background: var(--heading-surface-hover);
   }
 
   .levels {

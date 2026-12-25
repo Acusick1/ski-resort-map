@@ -6,8 +6,8 @@
   /* Over the map, which shows through a little. */
   --surface-veil: rgb(29 39 58 / 0.92);
   --raised: #243047;
-  --heading: #2a374f;
-  --heading-hover: #364663;
+  --heading-surface: #2a374f;
+  --heading-surface-hover: #364663;
   --hover: #283650;
   --open: #2c3f61;
   --input: #141c2b;
