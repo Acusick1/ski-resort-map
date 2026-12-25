@@ -25,6 +25,6 @@
 
   .of {
     font-weight: 400;
-    color: #5b6675;
+    color: var(--text-secondary);
   }
 </style>

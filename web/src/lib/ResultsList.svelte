@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import AreaDetail from './AreaDetail.svelte'
+  import DifficultyBar from './DifficultyBar.svelte'
   import { count, countryNames } from './format'
   import MatchCount from './MatchCount.svelte'
   import { ROW_LIMIT, sortAreas, type ResultsStatus, type SortKey } from './results'
@@ -207,9 +208,11 @@
               <span class="stats">
                 <b>{ranking.fact(p).text}</b>
               </span>
-              <span class="meter" aria-hidden="true">
-                <i style:width="{ranking.fact(p).share * 100}%" style:background={ranking.fact(p).colour}></i>
-              </span>
+              {#if ranking.byDifficulty}
+                <DifficultyBar area={p} />
+              {:else}
+                <span class="meter" aria-hidden="true"><i style:width="{ranking.fact(p).share * 100}%"></i></span>
+              {/if}
             </button>
             {#if open && openId === p.id}
               <AreaDetail bind:this={detail} area={open} {altitude} place="row" {onclose} />
@@ -238,7 +241,7 @@
     align-items: center;
     gap: 8px;
     padding: 8px 16px;
-    border-bottom: 1px solid #e6e9ed;
+    border-bottom: 1px solid var(--line);
   }
 
   label {
@@ -246,14 +249,14 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    color: #5b6675;
+    color: var(--text-secondary);
     font-size: 0.85rem;
     white-space: nowrap;
   }
 
   select {
     min-height: 32px;
-    border: 1px solid #c5cdd8;
+    border: 1px solid var(--line);
     border-radius: 6px;
     font: inherit;
   }
@@ -293,7 +296,7 @@
 
   .row:hover,
   .row.hover {
-    background: #eef3fc;
+    background: var(--hover);
   }
 
   /* Stays in reach while its detail scrolls. */
@@ -302,7 +305,7 @@
     top: 0;
     z-index: 1;
     border-radius: 0;
-    background: #dfe9fb;
+    background: var(--open);
   }
 
   .name {
@@ -310,7 +313,7 @@
   }
 
   .country {
-    color: #5b6675;
+    color: var(--text-secondary);
     font-size: 0.8rem;
     text-align: right;
   }
@@ -319,34 +322,35 @@
     display: flex;
     grid-column: 1 / -1;
     gap: 12px;
-    color: #33404d;
+    color: var(--text-soft);
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
   }
 
   .meter {
     grid-column: 1 / -1;
-    height: 6px;
-    margin-top: 3px;
-    border-radius: 3px;
-    background: #e3e8ee;
+    height: 4px;
+    margin-top: 4px;
+    border-radius: 2px;
+    background: var(--line);
   }
 
   .meter i {
     display: block;
     height: 100%;
-    border-radius: 3px;
+    border-radius: 2px;
+    background: var(--accent-text);
   }
 
   .extra {
-    color: #1d5fd1;
+    color: var(--accent-text);
     font-weight: 600;
   }
 
   .note {
     margin: 0;
     padding: 12px 16px;
-    color: #5b6675;
+    color: var(--text-secondary);
     font-size: 0.85rem;
   }
 </style>

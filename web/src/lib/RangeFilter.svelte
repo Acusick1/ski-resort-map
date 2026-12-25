@@ -156,11 +156,11 @@
   .bar {
     flex: 1;
     border-radius: 2px 2px 0 0;
-    background: #d5dae0;
+    background: var(--line);
   }
 
   .bar.on {
-    background: #1d5fd1;
+    background: var(--accent);
   }
 
   .track {
@@ -181,7 +181,7 @@
   .track input::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 2px;
-    background: #c8ced5;
+    background: var(--control-line);
   }
 
   .track input + input::-webkit-slider-runnable-track {
@@ -191,7 +191,7 @@
   .track input::-moz-range-track {
     height: 4px;
     border-radius: 2px;
-    background: #c8ced5;
+    background: var(--control-line);
   }
 
   .track input + input::-moz-range-track {
@@ -202,7 +202,7 @@
     width: 20px;
     height: 20px;
     margin-top: -8px;
-    border: 2px solid #1d5fd1;
+    border: 2px solid var(--accent);
     border-radius: 50%;
     background: #fff;
     cursor: pointer;
@@ -213,7 +213,7 @@
   .track input::-moz-range-thumb {
     width: 16px;
     height: 16px;
-    border: 2px solid #1d5fd1;
+    border: 2px solid var(--accent);
     border-radius: 50%;
     background: #fff;
     cursor: pointer;
@@ -225,7 +225,7 @@
   }
 
   .track input:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 3px rgb(29 95 209 / 0.4);
+    box-shadow: 0 0 0 3px var(--accent-text);
   }
 
   .boxes {
@@ -239,7 +239,7 @@
     flex: 1;
     align-items: center;
     gap: 6px;
-    color: #5b6675;
+    color: var(--text-secondary);
     font-size: 0.8rem;
     white-space: nowrap;
   }
@@ -249,9 +249,9 @@
     min-width: 0;
     min-height: 32px;
     padding: 4px 6px;
-    border: 1px solid #c8ced5;
+    border: 1px solid var(--control-line);
     border-radius: 6px;
-    color: #1b2430;
+    color: var(--text);
     font: inherit;
     font-size: 0.9rem;
   }

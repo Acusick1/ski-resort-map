@@ -42,6 +42,7 @@
   void loadApril().then((a) => (april = a))
   const use = $derived(useCase(preview ?? chosen ?? 'size'))
   const option = $derived(options[use.id])
+  const aprilFrom = $derived(use.id === 'spring' ? +option : null)
   const ranking = $derived(use.rank(option, april))
   const choose = (id: UseCaseId): void => {
     preview = null
@@ -405,14 +406,14 @@
     {hoverId}
     altitude={filters.altitude}
     {ranking}
-    april={use.id === 'spring'}
+    april={aprilFrom}
     {obscured}
     onselect={onArea}
     onhover={onHover}
     onview={(s) => (scope = s)}
     onusermove={onUserMove}
   />
-  {#if variant === 'B'}<VariantMapBar {use} {option} {ranking} onuse={choose} onoption={setOption} />{/if}
+  {#if variant === 'B'}<VariantMapBar {use} {option} {aprilFrom} altitude={filters.altitude} onuse={choose} onoption={setOption} />{/if}
 
   <section
     class="panel"
@@ -437,12 +438,13 @@
         showResults={!phone.current || snap === 'full'}
       />
       {#if variant === 'A'}
-        <VariantTabs {use} {option} {ranking} onuse={choose} onoption={setOption} />
+        <VariantTabs {use} {option} {aprilFrom} altitude={filters.altitude} onuse={choose} onoption={setOption} />
       {:else if variant === 'C'}
         <VariantQuestions
           {use}
           {option}
-          {ranking}
+          {aprilFrom}
+          altitude={filters.altitude}
           {landing}
           features={areas?.features ?? []}
           {april}
@@ -514,7 +516,7 @@
     flex-direction: column;
     width: 380px;
     overflow: hidden;
-    background: #fff;
+    background: var(--surface);
     border-radius: 12px;
     box-shadow: 0 4px 20px rgb(0 0 0 / 0.25);
   }
@@ -544,8 +546,8 @@
     padding: 8px 16px;
     border-radius: 8px;
     box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
-    background: #fde8e6;
-    color: #8a1c10;
+    background: var(--error);
+    color: var(--error-text);
   }
 
   /* The map credits wrap to stay beside the panel. */

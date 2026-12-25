@@ -1,11 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ACTIVE_FILLS, PISTES } from '../src/lib/layers'
+import { PISTES } from '../src/lib/layers'
 import {
+  activeIds,
   altitudeSlider,
   card,
   chamonixBounds,
   clickLngLat,
-  drawnIds,
   collapseFilters,
   credits,
   expandFilter,
@@ -144,8 +144,6 @@ const pistesAt = (page: Page, lngLat: [number, number]) =>
     },
     [lngLat, PISTES] as const,
   )
-
-const activeIds = (page: Page) => drawnIds(page, ACTIVE_FILLS)
 
 test('hovering a row highlights its area, and hovering an area highlights its row', async ({ page }) => {
   await page.goto('/')
