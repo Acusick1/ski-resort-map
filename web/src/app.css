@@ -1,3 +1,34 @@
+/* The page is dark only. The map's own colours are in lib/land.ts and lib/mapLayers.ts. */
+:root {
+  color-scheme: dark;
+
+  --surface: #1d273a;
+  /* Over the map, which shows through a little. */
+  --surface-veil: rgb(29 39 58 / 0.92);
+  --raised: #243047;
+  --heading: #2a374f;
+  --heading-hover: #364663;
+  --hover: #283650;
+  --open: #2c3f61;
+  --input: #141c2b;
+  --line: #3f4e69;
+  --control-line: #4a5a77;
+  /* Stands out from every surface. */
+  --edge: #8796ae;
+
+  --text: #eef2f7;
+  --text-soft: #cfd8e5;
+  --text-secondary: #a3afc2;
+  --glacier-text: #7fd0e4;
+
+  /* Behind white text; the other is for text on a surface. */
+  --accent: #356fdd;
+  --accent-text: #8ab4ff;
+
+  --error: #4a1f1f;
+  --error-text: #ffb4a8;
+}
+
 html,
 body,
 #app {
@@ -7,5 +38,47 @@ body,
 
 body {
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  color: #1b2430;
+  background: var(--surface);
+  color: var(--text);
+}
+
+button {
+  color: inherit;
+}
+
+input:not([type='range'], [type='checkbox']),
+select {
+  background: var(--input);
+  color: var(--text);
+}
+
+::placeholder {
+  color: var(--text-secondary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+}
+
+/* The map's buttons and credits, which MapLibre draws in black on white. */
+.maplibregl-ctrl-group {
+  background: var(--surface);
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--line);
+}
+
+.maplibregl-ctrl-icon,
+.maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+
+.maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: var(--surface-veil);
+  color: var(--text-soft);
+}
+
+.maplibregl-ctrl-attrib a {
+  color: inherit;
 }

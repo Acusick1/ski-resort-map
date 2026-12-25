@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ACTIVE_NAMES, BORDER, FILLS, HILLSHADE, LAND, LIFTS } from '../src/lib/layers'
+import { ACTIVE_MARKERS, ACTIVE_NAMES, FILLS, HILLSHADE, LAND, LIFTS, OUTLINE_SOURCE } from '../src/lib/layers'
 import {
   altitudeSlider,
-  borderedIds,
+  brightnessAt,
+  activeIds,
   card,
   CHAMONIX,
   chamonixBounds,
@@ -17,12 +18,15 @@ import {
   heading,
   hoverLngLat,
   jumpTo,
+  markedIds,
   namedIds,
   openFilters,
+  outlinedIds,
   pagePoint,
   pisteColours,
   row,
   settled,
+  STUB_STYLE,
   stubTiles,
   view,
   waitForMapIdle,
@@ -68,17 +72,51 @@ test('piste files load only close up, once each, and draw by difficulty', async 
   expect(files).toHaveLength(3)
 })
 
-test('the fills and the border fade from amber to white together', async ({ page }) => {
+test('markers show from afar, follow the filters and are gone once the pistes show', async ({ page }) => {
+  // So that nothing else is drawn where the marker is.
+  await page.route('**/data/{outlines.geojson,pistes/**}', (route) => route.abort())
+  await load(page, '/#map=4/45/5.6')
+  await expect.poll(() => markedIds(page)).toEqual(['arlberg-west', 'chamonix', 'pyrenees-small'])
+  await expect.poll(() => brightnessAt(page, CHAMONIX)).toBeGreaterThan(0.9)
+  await jumpTo(page, CHAMONIX, 8)
+  await expect.poll(() => brightnessAt(page, CHAMONIX)).toBeGreaterThan(0.9)
+  await jumpTo(page, CHAMONIX, 9)
+  await expect.poll(() => brightnessAt(page, CHAMONIX)).toBeLessThan(0.4)
+  expect(await namedIds(page)).toEqual(['chamonix'])
+
+  await load(page, '/?country=ES#map=4/45/5.6')
+  await expect.poll(() => markedIds(page)).toEqual(['pyrenees-small'])
+})
+
+test('every matching area has the same outline once zoomed in, also when one is open', async ({ page }) => {
   await load(page)
-  const [fill, border] = await page.evaluate(
-    ([fills, line]) => [
-      window.__map.getPaintProperty(fills, 'fill-color'),
-      window.__map.getPaintProperty(line, 'line-color'),
-    ],
-    [FILLS, BORDER] as const,
+  await jumpTo(page, ARLBERG, 5)
+  expect(await outlinedIds(page)).toEqual([])
+  await jumpTo(page, ARLBERG, 9)
+  await expect.poll(() => outlinedIds(page)).toEqual(['arlberg-east', 'arlberg-west'])
+  await row(page, /^Arlberg East/).click()
+  await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
+  await jumpTo(page, ARLBERG, 9)
+  await expect.poll(() => outlinedIds(page)).toEqual(['arlberg-east', 'arlberg-west'])
+  // Lines around the open area only would be a layer of its own.
+  const lines = await page.evaluate(
+    ([source, at]) => {
+      const { x, y } = window.__map.project(at)
+      const found = window.__map.queryRenderedFeatures([[x - 60, y - 60], [x + 60, y + 60]])
+      return [...new Set(found.filter((f) => f.source === source && f.layer.type === 'line').map((f) => f.layer.id))]
+    },
+    [OUTLINE_SOURCE, ARLBERG] as const,
   )
-  expect(fill).toEqual(['interpolate', ['linear'], ['zoom'], 8, '#ffb000', 9, '#ffffff'])
-  expect(border).toEqual(fill)
+  expect(lines).toHaveLength(1)
+})
+
+test('the basemap is repainted throughout', async ({ page }) => {
+  await load(page)
+  const painted = await page.evaluate(() => JSON.stringify(window.__map.getStyle().layers))
+  for (const { id, paint } of STUB_STYLE.layers) {
+    expect(painted).toContain(`"id":"${id}"`)
+    for (const colour of Object.values(paint)) expect(painted).not.toContain(colour)
+  }
 })
 
 test('the altitude slider recolours the land and sets the filter’s altitude', async ({ page }) => {
@@ -120,25 +158,55 @@ test('an area too small to see still opens from close beside it, but not from fu
   await expect(card(page)).toBeVisible()
 })
 
-// Two areas whose names overlap until the map is zoomed in.
-test('where names collide the larger area’s shows, and the open one’s always does', async ({ page }) => {
-  await page.route(DATA, async (route) => {
+// Two areas in place of the others, the larger to the west.
+const stubTwoAreas = (page: Page, degreesApart: number) =>
+  page.route(DATA, async (route) => {
     const data = (await (await route.fetch()).json()) as { features: { properties: Record<string, unknown> }[] }
     const area = (id: string, piste_km: number, lng: number) => ({
       ...data.features[0],
       geometry: { type: 'Point', coordinates: [lng, 47] },
       properties: { ...data.features[0]!.properties, id, name: `The ${id} valley`, piste_km },
     })
-    await route.fulfill({ json: { ...data, features: [area('small', 40, 10.02), area('big', 500, 10)] } })
+    await route.fulfill({ json: { ...data, features: [area('small', 40, 10 + degreesApart), area('big', 500, 10)] } })
   })
+
+test('where markers collide the larger area’s shows, and the other’s when hovered or open', async ({ page, isMobile }) => {
+  await stubTwoAreas(page, 0.02)
   await load(page)
   await jumpTo(page, [10, 47], 5)
-  await expect.poll(() => namedIds(page)).toEqual(['big'])
+  const shown = () => Promise.all([markedIds(page), namedIds(page)])
+  const active = () => Promise.all([drawnIds(page, ACTIVE_MARKERS), drawnIds(page, ACTIVE_NAMES)])
+  await expect.poll(shown).toEqual([['big'], ['big']])
   await expect(heading(page)).toHaveText('2 in map view of 2 matching')
+  if (!isMobile) {
+    await row(page, /^The small valley/).hover()
+    await expect.poll(active).toEqual([['small'], ['small']])
+    await page.mouse.move(1, 1)
+    await expect.poll(active).toEqual([[], []])
+    await expect.poll(shown).toEqual([['big'], ['big']])
+  }
   await row(page, /^The small valley/).click()
-  await expect.poll(() => drawnIds(page, ACTIVE_NAMES)).toEqual(['small'])
+  await expect.poll(active).toEqual([['small'], ['small']])
+  await settled(page)
   await jumpTo(page, [10, 47], 5)
-  await expect.poll(() => drawnIds(page, ACTIVE_NAMES)).toEqual(['small'])
+  await expect.poll(active).toEqual([['small'], ['small']])
+})
+
+test('markers and names thinned out from afar appear on the way in', async ({ page }) => {
+  await stubTwoAreas(page, 0.3)
+  await load(page)
+  await jumpTo(page, [10.15, 47], 4)
+  await expect.poll(() => markedIds(page)).toEqual(['big'])
+  await jumpTo(page, [10.15, 47], 8)
+  await expect.poll(() => namedIds(page)).toEqual(['big', 'small'])
+})
+
+test('clicking a marker opens its area', async ({ page }) => {
+  await page.route('**/data/outlines.geojson', (route) => route.abort())
+  await load(page, '/#map=4/45/5.6')
+  await expect.poll(() => markedIds(page)).toContain('chamonix')
+  await clickLngLat(page, CHAMONIX)
+  await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
 })
 
 test('on raised land an area opens from where it is drawn, and is framed', async ({ page, isMobile }) => {
@@ -176,7 +244,7 @@ for (const [what, pattern] of [
     await clickLngLat(page, CHAMONIX)
     await expect(card(page)).toBeVisible()
     await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(9)
-    if (what !== 'outlines') await expect.poll(() => borderedIds(page)).toEqual(['chamonix'])
+    if (what !== 'outlines') await expect.poll(() => activeIds(page)).toEqual(['chamonix'])
     if (what === 'elevation tiles') await expect.poll(() => pisteColours(page)).toHaveLength(5)
     await page.keyboard.press('Escape')
     await expect.poll(async () => (await view(page)).zoom).toBeCloseTo(4, 2)

@@ -1,11 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
+import { ACTIVE_MARKERS } from '../src/lib/layers'
 import {
-  borderedIds,
+  activeIds,
+  brightnessAt,
   card,
+  CHAMONIX,
   chamonixBounds,
+  drawnIds,
   expectBesidePanel,
   filledIds,
   heading,
+  markedIds,
   row,
   skiPanel,
   STUB_STYLE,
@@ -38,6 +43,11 @@ test('the list, count and areas appear while the tiles and label fonts hang', as
   await hangBasemap(page, 'tiles')
   await page.goto(ALL_FOUR)
   await expect(heading(page)).toHaveText('4 in map view of 4 matching')
+  await expect.poll(() => markedIds(page)).toContain('chamonix')
+  await expect.poll(() => brightnessAt(page, CHAMONIX)).toBeGreaterThan(0.9)
+  expect(await namedIds(page)).toEqual([])
+  await row(page, /^Arlberg East/).hover()
+  await expect.poll(() => drawnIds(page, ACTIVE_MARKERS)).toEqual(['arlberg-east'])
   await page.evaluate(() => window.__map.jumpTo({ center: [10.25, 47.1], zoom: 9 }))
   await expect.poll(() => filledIds(page)).toEqual(['arlberg-east', 'arlberg-west'])
   expect(await page.evaluate(() => window.__map.loaded())).toBe(false)
@@ -101,9 +111,16 @@ for (const hanging of ['tiles', 'style'] as const) {
     await expectBesidePanel(page, await chamonixBounds(page))
     await expect(row(page, /^Chamonix Valley/)).toHaveCount(1)
     if (hanging === 'style') return
-    await expect.poll(() => borderedIds(page)).toEqual(['chamonix'])
+    await expect.poll(() => activeIds(page)).toEqual(['chamonix'])
   })
 }
+
+test('the page is dark before the basemap arrives', async ({ page }) => {
+  await hangBasemap(page, 'style')
+  await page.goto(ALL_FOUR)
+  await expect(heading(page)).toHaveText('4 in map view of 4 matching')
+  expect(await brightnessAt(page, CHAMONIX)).toBeLessThan(0.4)
+})
 
 test('names and an area opened before the style arrives show once it does', async ({ page }) => {
   let release = () => {}
@@ -117,7 +134,7 @@ test('names and an area opened before the style arrives show once it does', asyn
   await row(page, /^Chamonix Valley/).click()
   await expect(card(page)).toBeVisible()
   release()
-  await expect.poll(() => borderedIds(page)).toEqual(['chamonix'])
+  await expect.poll(() => activeIds(page)).toEqual(['chamonix'])
   await page.keyboard.press('Escape')
   await expect.poll(() => namedIds(page)).toContain('chamonix')
 })

@@ -25,6 +25,8 @@
     margin-top: 4px;
     overflow: hidden;
     border-radius: 2px;
+    /* Shows where the black pistes are. */
+    outline: 1px solid var(--edge);
   }
 
   .bar i {

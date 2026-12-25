@@ -44,7 +44,7 @@
     max-width: 180px;
     padding: 6px 8px;
     border-radius: 6px;
-    background: #fff;
+    background: var(--surface);
     box-shadow: 0 1px 8px rgb(0 0 0 / 0.3);
     font-size: 0.7rem;
     line-height: 1.3;
@@ -57,13 +57,13 @@
   }
 
   .countries {
-    color: #5b6675;
+    color: var(--text-secondary);
   }
 
   .stats {
     display: flex;
     gap: 8px;
-    color: #33404d;
+    color: var(--text-soft);
     font-variant-numeric: tabular-nums;
   }
 </style>

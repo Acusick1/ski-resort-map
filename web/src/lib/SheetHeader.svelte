@@ -109,7 +109,7 @@
     width: 40px;
     height: 5px;
     border-radius: 3px;
-    background: #8792a0;
+    background: var(--edge);
   }
 
   /* Presses go through to the grabber. */

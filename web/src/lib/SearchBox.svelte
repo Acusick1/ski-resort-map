@@ -70,7 +70,7 @@
     width: 100%;
     min-height: 44px;
     padding: 0 12px;
-    border: 1px solid #c5cdd8;
+    border: 1px solid var(--line);
     border-radius: 8px;
     font: inherit;
   }
@@ -83,7 +83,7 @@
     padding: 0;
     overflow: hidden;
     list-style: none;
-    background: #fff;
+    background: var(--surface);
     border-radius: 12px;
     box-shadow: 0 4px 20px rgb(0 0 0 / 0.25);
   }
@@ -103,7 +103,7 @@
   }
 
   button:hover {
-    background: #eef1f5;
+    background: var(--heading);
   }
 
   .label {
@@ -111,7 +111,7 @@
   }
 
   .area {
-    color: #5b6675;
+    color: var(--text-secondary);
     font-size: 0.85rem;
   }
 

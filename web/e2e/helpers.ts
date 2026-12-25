@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import { ACTIVE_NAMES, BORDER, FILLS, NAMES, PISTES, SOURCE } from '../src/lib/layers'
+import { ACTIVE_FILLS, ACTIVE_MARKERS, ACTIVE_NAMES, FILLS, MARKERS, NAMES, OUTLINES, PISTES, SOURCE } from '../src/lib/layers'
 
 declare global {
   interface Window {
@@ -14,14 +14,26 @@ export const STUB_STYLE = {
   // Carries the attribution the real tiles do, which decides how tall the control is.
   sources: {
     tiles: {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: [] },
+      type: 'vector',
+      tiles: ['https://tiles.openfreemap.org/{z}/{x}/{y}.pbf'],
       attribution: 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap',
     },
   },
   layers: [
     { id: 'background', type: 'background', paint: { 'background-color': '#dde6ee' } },
-    { id: 'tiles', type: 'line', source: 'tiles' },
+    { id: 'sea', type: 'fill', source: 'tiles', 'source-layer': 'water', paint: { 'fill-color': '#ff0000' } },
+    { id: 'wood', type: 'fill', source: 'tiles', 'source-layer': 'landcover', paint: { 'fill-color': '#ff0000' } },
+    { id: 'river', type: 'line', source: 'tiles', 'source-layer': 'waterway', paint: { 'line-color': '#ff0000' } },
+    { id: 'road', type: 'line', source: 'tiles', 'source-layer': 'transportation', paint: { 'line-color': '#ff0000' } },
+    { id: 'frontier', type: 'line', source: 'tiles', 'source-layer': 'boundary', paint: { 'line-color': '#ff0000' } },
+    {
+      id: 'town',
+      type: 'symbol',
+      source: 'tiles',
+      'source-layer': 'place',
+      layout: { 'text-field': ['get', 'name'] },
+      paint: { 'text-color': '#ff0000' },
+    },
   ],
 }
 
@@ -217,8 +229,24 @@ export const drawnIds = (page: Page, ...layers: string[]) =>
 
 export const namedIds = (page: Page) => drawnIds(page, NAMES, ACTIVE_NAMES)
 export const filledIds = (page: Page) => drawnIds(page, FILLS)
-// The open area, once it is drawn.
-export const borderedIds = (page: Page) => drawnIds(page, BORDER)
+export const outlinedIds = (page: Page) => drawnIds(page, OUTLINES)
+// The hovered and open areas.
+export const activeIds = (page: Page) => drawnIds(page, ACTIVE_FILLS)
+// Far out, where every name has its marker.
+export const markedIds = (page: Page) => drawnIds(page, MARKERS, ACTIVE_MARKERS, NAMES)
+
+// How bright the map is at a point, from 0 to 1.
+export const brightnessAt = async (page: Page, lngLat: [number, number]) => {
+  const { x, y } = await pagePoint(page, lngLat)
+  const shot = await page.screenshot({ clip: { x: Math.round(x) - 1, y: Math.round(y) - 1, width: 2, height: 2 } })
+  return page.evaluate(async (png) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob())
+    const canvas = new OffscreenCanvas(1, 1).getContext('2d')!
+    canvas.drawImage(image, 0, 0, 1, 1)
+    const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data
+    return (r! + g! + b!) / 765
+  }, shot.toString('base64'))
+}
 
 export const pisteColours = (page: Page) =>
   page.evaluate(

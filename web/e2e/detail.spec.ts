@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   areaBounds,
-  borderedIds,
+  activeIds,
   card,
   CHAMONIX,
   chamonixBounds,
@@ -109,7 +109,7 @@ test('areas open in turn under their rows and up close on the map, and Back retu
   await expect(card(page).getByRole('heading', { name: 'Arlberg West' })).toHaveCount(0)
   await expect(card(page).getByRole('button', { name: /Close|Back to results/ })).toHaveCount(0)
   expect(areaParam(page)).toBe('arlberg-west')
-  await expect.poll(() => borderedIds(page)).toEqual(['arlberg-west'])
+  await expect.poll(() => activeIds(page)).toEqual(['arlberg-west'])
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(8)
   await expectFramedBesidePanel(page, await areaBounds(page, 'arlberg-west'))
 
@@ -120,7 +120,7 @@ test('areas open in turn under their rows and up close on the map, and Back retu
   await expect(east).toHaveAttribute('aria-expanded', 'true')
   await expect(card(page)).toHaveCount(1)
   expect(areaParam(page)).toBe('arlberg-east')
-  await expect.poll(() => borderedIds(page)).toEqual(['arlberg-east'])
+  await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
   await expectFramedBesidePanel(page, await areaBounds(page, 'arlberg-east'))
 
   // The second area replaced the first one's history entry.
@@ -434,7 +434,7 @@ test('opening another area mid-flight still returns to the view before the first
   await search(page).fill('arlberg west')
   await page.keyboard.press('Enter')
   await expect.poll(() => areaParam(page)).toBe('arlberg-west')
-  await expect.poll(() => borderedIds(page)).toEqual(['arlberg-west'])
+  await expect.poll(() => activeIds(page)).toEqual(['arlberg-west'])
   await expectFramedBesidePanel(page, await areaBounds(page, 'arlberg-west'))
   await page.keyboard.press('Escape')
   await expectView(page, before)
@@ -710,7 +710,7 @@ test('the altitude chart highlights only the bands above the altitude, with or w
     card(page)
       .locator('figure li')
       .evaluateAll((els) => els.map((el) => getComputedStyle(el).borderBottomWidth))
-  const [blue, grey] = ['rgb(29, 95, 209)', 'rgb(197, 205, 216)']
+  const [blue, grey] = ['rgb(53, 111, 221)', 'rgb(74, 90, 119)']
   await expect(row(page, /^Arlberg East/)).toHaveAttribute('aria-expanded', 'true')
   expect(await colours()).toEqual([blue, blue, grey, grey])
   expect(new Set(await borders())).toEqual(new Set(['0px']))
