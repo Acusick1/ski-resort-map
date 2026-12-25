@@ -20,6 +20,7 @@ import {
   TERRAIN,
 } from './layers'
 import { UNNAMED } from './types'
+import { palette } from '../prototype/palettes'
 
 type Expression = maplibregl.ExpressionSpecification
 
@@ -38,12 +39,13 @@ const EXAGGERATION = 1.3
 
 export const PISTE_ZOOM = 9
 // Stands out from afar; white by the time the pistes show, so that they stand out.
-const AREA_COLOUR: Expression = ['interpolate', ['linear'], ['zoom'], PISTE_ZOOM - 1, '#ffb000', PISTE_ZOOM, '#ffffff']
+const AREA_COLOUR: Expression = ['interpolate', ['linear'], ['zoom'], PISTE_ZOOM - 1, palette.area[0], PISTE_ZOOM, palette.area[1]]
 const LIFT_ZOOM = 10.5
 
 // Each area fades in over the zoom level after it stops being a speck. Close up the fill thins out,
 // so the land and the pistes show through.
-const FILL_OPACITY = [
+// PROTOTYPE: `fadeIn` holds the outlines back until the regions give way.
+export const fillOpacity = (fadeIn?: [number, number]): Expression => [
   'interpolate',
   ['linear'],
   ['zoom'],
@@ -51,18 +53,24 @@ const FILL_OPACITY = [
     zoom,
     [
       '*',
-      0.45 * Math.min(1, Math.max(0.45, 1 - (zoom - 9.5) * 0.35)),
+      0.45 * Math.min(1, Math.max(0.45, 1 - (zoom - 9.5) * 0.35)) *
+        (fadeIn ? Math.min(1, Math.max(0, (zoom - fadeIn[0]) / (fadeIn[1] - fadeIn[0]))) : 1),
       ['max', 0, ['min', 1, ['-', zoom, ['get', 'appears_at']]]],
     ],
   ]),
 ] as unknown as Expression
+export const FILL_OPACITY = fillOpacity()
 
 const widthByZoom = (low: number, high: number): Expression => [
   'interpolate',
   ['linear'],
   ['zoom'],
-  PISTE_ZOOM,
-  low,
+  8,
+  low * 1.2,
+  9,
+  low * 1.2,
+  10,
+  low * 1.2,
   14,
   high,
 ]
@@ -74,7 +82,7 @@ export const addLand = (m: maplibregl.Map): void => {
   m.addSource(ELEVATION, DEM)
   m.addSource(TERRAIN, DEM)
   m.addLayer(
-    { id: LAND, type: 'color-relief', source: ELEVATION, paint: { 'color-relief-opacity': 0.8 } },
+    { id: LAND, type: 'color-relief', source: ELEVATION, paint: { 'color-relief-opacity': palette.landOpacity } },
     roads,
   )
   m.addLayer(
@@ -85,7 +93,8 @@ export const addLand = (m: maplibregl.Map): void => {
       paint: {
         // Light over the whole Alps, where the full strength would be too dark.
         'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 5, 0.12, 10, 0.45],
-        'hillshade-shadow-color': '#38424f',
+        'hillshade-shadow-color': palette.shadow,
+        'hillshade-highlight-color': palette.highlight,
       },
     },
     roads,
@@ -94,9 +103,9 @@ export const addLand = (m: maplibregl.Map): void => {
   for (const { id, type } of layers) if (type === 'fill-extrusion') m.setLayoutProperty(id, 'visibility', 'none')
   m.setTerrain({ source: TERRAIN, exaggeration: EXAGGERATION })
   m.setSky({
-    'sky-color': '#7fb2e0',
-    'horizon-color': '#e6eff7',
-    'fog-color': '#e6eff7',
+    'sky-color': palette.sky,
+    'horizon-color': palette.fog,
+    'fog-color': palette.fog,
     'sky-horizon-blend': 0.6,
     'horizon-fog-blend': 0.6,
     'fog-ground-blend': 0.75,
@@ -153,7 +162,7 @@ export const addAreas = (m: maplibregl.Map): void => {
       minzoom: PISTE_ZOOM,
       filter: ['!', isLift],
       layout: round,
-      paint: { 'line-color': '#fff', 'line-width': widthByZoom(1.5, 6.5), 'line-opacity': 0.9 },
+      paint: { 'line-color': '#fff', 'line-width': widthByZoom(1.5, 6.5), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8.5, 0, 9.5, 0.9] },
     },
     names,
   )
@@ -208,7 +217,7 @@ export const addAreas = (m: maplibregl.Map): void => {
     source: SOURCE,
     filter: NONE,
     // The reverse of the basemap's place names, which are dark on white.
-    paint: { 'text-color': '#ffffff', 'text-halo-color': '#14202e', 'text-halo-width': 1.4 },
+    paint: { 'text-color': palette.name, 'text-halo-color': palette.nameEdge, 'text-halo-width': 1.4 },
   }
   const layout: maplibregl.SymbolLayerSpecification['layout'] = {
     'text-field': ['coalesce', ['get', 'name'], UNNAMED],

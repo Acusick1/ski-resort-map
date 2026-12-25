@@ -41,7 +41,12 @@ const href = (env: UrlEnv, query: string): string =>
   `${env.location.pathname}${query}${env.location.hash}`
 
 export const writeQuery = (state: QueryState, env: UrlEnv = window): void => {
-  const query = withArea(encodeQuery(state), readArea(env))
+  let query = withArea(encodeQuery(state), readArea(env))
+  // PROTOTYPE: keeps its own parameters.
+  for (const key of ['variant', 'palette', 'resorts', 'edges', 'panel']) {
+    const value = new URLSearchParams(env.location.search).get(key)
+    if (value) query += `${query ? '&' : '?'}${key}=${value}`
+  }
   if (query === env.location.search) return
   env.history.replaceState(env.history.state, '', href(env, query))
 }

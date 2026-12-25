@@ -116,7 +116,7 @@
   .detail {
     box-sizing: border-box;
     padding: 0 16px 16px;
-    background: #fff;
+    background: light-dark(#fff, #1d273a);
     /* Only a click focuses it. */
     outline: none;
   }
@@ -131,7 +131,7 @@
     min-height: 0;
     max-height: max(60%, 200px);
     overflow-y: auto;
-    border-bottom: 1px solid #c5cdd8;
+    border-bottom: 1px solid light-dark(#c5cdd8, #3f4e69);
   }
 
   .top {
@@ -143,7 +143,7 @@
     align-items: center;
     margin: 0 -16px;
     padding: 0 8px 0 16px;
-    background: #fff;
+    background: light-dark(#fff, #1d273a);
   }
 
   .close {
@@ -158,7 +158,7 @@
   }
 
   .close:hover {
-    background: #eef1f5;
+    background: light-dark(#eef1f5, #2a374f);
   }
 
   h2 {
@@ -168,7 +168,7 @@
 
   h3 {
     margin: 16px 0 8px;
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
     font-size: 0.8rem;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -176,7 +176,7 @@
 
   .countries {
     margin: 4px 0 8px;
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
   }
 
   .stats {
@@ -189,11 +189,11 @@
   .stats div {
     padding: 8px;
     border-radius: 8px;
-    background: #f6f8fa;
+    background: light-dark(#f6f8fa, #243047);
   }
 
   dt {
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
     font-size: 0.75rem;
   }
 
@@ -204,19 +204,19 @@
   }
 
   dd.glacier {
-    color: #0d5466;
+    color: light-dark(#0d5466, #7fd0e4);
     font-size: 0.8rem;
   }
 
   .lead {
     margin: 0 0 8px;
-    color: #33404d;
+    color: light-dark(#33404d, #cfd8e5);
     font-size: 0.85rem;
   }
 
   .note {
     margin: 0 0 8px;
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
     font-size: 0.85rem;
   }
 
@@ -244,7 +244,7 @@
 
   .alt,
   .km {
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
     white-space: nowrap;
   }
 
@@ -260,23 +260,23 @@
     display: block;
     height: 100%;
     border-radius: 0 2px 2px 0;
-    background: #c5cdd8;
+    background: light-dark(#c5cdd8, #4a5a77);
   }
 
   .high .fill {
-    background: #1d5fd1;
+    background: light-dark(#1d5fd1, #3b78e7);
   }
 
   .high .alt,
   .high .km {
-    color: #1b2430;
+    color: light-dark(#1b2430, #eef2f7);
     font-weight: 600;
   }
 
   .end {
     margin: 0;
     padding-left: 62px;
-    color: #33404d;
+    color: light-dark(#33404d, #cfd8e5);
     font-weight: 600;
   }
 
@@ -309,7 +309,7 @@
     align-items: center;
     min-height: 44px;
     margin-top: 8px;
-    color: #1d5fd1;
+    color: light-dark(#1d5fd1, #8ab4ff);
     font-size: 0.85rem;
   }
 

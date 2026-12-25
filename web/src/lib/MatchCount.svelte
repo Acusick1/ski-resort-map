@@ -25,6 +25,6 @@
 
   .of {
     font-weight: 400;
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
   }
 </style>

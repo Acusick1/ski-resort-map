@@ -242,7 +242,7 @@
     align-items: center;
     gap: 8px;
     padding: 8px 16px;
-    border-bottom: 1px solid #e6e9ed;
+    border-bottom: 1px solid light-dark(#e6e9ed, #303d54);
   }
 
   label {
@@ -250,14 +250,14 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
     font-size: 0.85rem;
     white-space: nowrap;
   }
 
   select {
     min-height: 32px;
-    border: 1px solid #c5cdd8;
+    border: 1px solid light-dark(#c5cdd8, #3f4e69);
     border-radius: 6px;
     font: inherit;
   }
@@ -297,7 +297,7 @@
 
   .row:hover,
   .row.hover {
-    background: #eef3fc;
+    background: light-dark(#eef3fc, #283650);
   }
 
   /* Stays in reach while its detail scrolls. */
@@ -306,7 +306,7 @@
     top: 0;
     z-index: 1;
     border-radius: 0;
-    background: #dfe9fb;
+    background: light-dark(#dfe9fb, #31456a);
   }
 
   .name {
@@ -314,7 +314,7 @@
   }
 
   .country {
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
     font-size: 0.8rem;
     text-align: right;
   }
@@ -323,20 +323,20 @@
     display: flex;
     grid-column: 1 / -1;
     gap: 12px;
-    color: #33404d;
+    color: light-dark(#33404d, #cfd8e5);
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
   }
 
   .extra {
-    color: #1d5fd1;
+    color: light-dark(#1d5fd1, #8ab4ff);
     font-weight: 600;
   }
 
   .note {
     margin: 0;
     padding: 12px 16px;
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
     font-size: 0.85rem;
   }
 </style>

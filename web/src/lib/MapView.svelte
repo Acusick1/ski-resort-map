@@ -24,6 +24,9 @@
   import { appearsAt, outlineBounds, type Bounds, type OutlineCollection } from './outlines'
   import { loadPistes, type PisteCollection } from './pistes'
   import { zoomOutForTilt } from './tiltedFit'
+  import MarkerView from '../prototype/MarkerView.svelte'
+  import { firstRound, palette } from '../prototype/palettes'
+  import FarView from '../prototype/FarView.svelte'
   import AreaTooltip from './AreaTooltip.svelte'
   import { scopeToView, type Obscured, type Scope, type ScreenRect } from './results'
   import { type AreaCollection } from './types'
@@ -86,6 +89,9 @@
   // Whether the style has loaded and the app's layers are on it. Until then the map draws nothing,
   // but it still moves and projects.
   let styled = $state(false)
+  // PROTOTYPE
+  let farView = $state<FarView>()
+  let nameIds = $state.raw<Set<string> | null>(null)
   // The frame whose flight is under way, to redo if the padding or size changes before it lands.
   let flyingFrame: (() => void) | null = null
   // The same, for the moment after something ends the flight early.
@@ -170,7 +176,7 @@
     window.addEventListener('hashchange', onHashChange)
     const instance = new maplibregl.Map({
       container,
-      style: 'https://tiles.openfreemap.org/styles/liberty',
+      style: `https://tiles.openfreemap.org/styles/${palette.basemap}`,
       center: [10, 47],
       zoom: 4.5,
       pitch: PITCH,
@@ -203,7 +209,7 @@
       const zoom = instance.getZoom()
       // An area too small to see is on the map all the same.
       const visible = ({ layer, properties: { id } }: maplibregl.MapGeoJSONFeature): boolean =>
-        layer.id !== FILLS || zoom > (appearsById.get(id as string) ?? 0)
+        layer.id !== FILLS || (!farView?.hidesOutlines() && zoom > (appearsById.get(id as string) ?? 0))
       const hit = (at: maplibregl.Point | [maplibregl.PointLike, maplibregl.PointLike]): string | undefined =>
         instance
           .queryRenderedFeatures(at, { layers: [ACTIVE_NAMES, NAMES, ACTIVE_FILLS, FILLS] })
@@ -261,6 +267,11 @@
       const second = last !== null && isNear(last, point) && (detail > 1 || isSoonAfter(last, time))
       const repeated = second && (last.id !== null || mapMovedSince(last))
       const id = repeated ? last.id : areaAt(point)
+      const region = id === null && !second ? farView?.regionAt(point) : null
+      if (region) {
+        farView?.zoomTo(region)
+        return
+      }
       lastClick = id === null && selectedId === null ? null : { id, point, lngLat, time }
       if (repeated && id === null) return
       // Off until the dblclick that may follow this click has passed. It also makes the map forget
@@ -433,7 +444,8 @@
   $effect(() => {
     if (!map || !styled) return
     const shown = idIn(shownIds)
-    map.setFilter(NAMES, shown)
+    const named = nameIds
+    map.setFilter(NAMES, named ? idIn([...shownIds].filter((id) => named.has(id))) : shown)
     map.setFilter(FILLS, shown)
   })
 
@@ -474,6 +486,11 @@
 </script>
 
 <div class="map" bind:this={container}></div>
+{#if map && styled && !firstRound}
+  <MarkerView {map} {shownIds} left={obscured.left} />
+{:else if map && styled}
+  <FarView bind:this={farView} bind:nameIds {map} {outlines} {areaById} {shownIds} mouse={pointedId ? null : mouse} left={obscured.left} />
+{/if}
 {#if mouse && pointed}<AreaTooltip area={pointed} at={mouse} visible={visibleRect()} />{/if}
 
 <style>

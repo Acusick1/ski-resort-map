@@ -52,9 +52,9 @@
     height: 28px;
     padding: 0 10px;
     border-radius: 8px;
-    background: rgb(255 255 255 / 0.92);
+    background: light-dark(rgb(255 255 255 / 0.92), rgb(29 39 58 / 0.92));
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
-    color: #33404d;
+    color: light-dark(#33404d, #cfd8e5);
     font-size: 0.75rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;

@@ -25,6 +25,8 @@
     margin-top: 4px;
     overflow: hidden;
     border-radius: 2px;
+    /* Shows where black pistes are on a dark panel. */
+    outline: 1px solid light-dark(transparent, #6d7d98);
   }
 
   .bar i {

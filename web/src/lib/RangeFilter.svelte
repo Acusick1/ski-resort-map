@@ -156,11 +156,11 @@
   .bar {
     flex: 1;
     border-radius: 2px 2px 0 0;
-    background: #d5dae0;
+    background: light-dark(#d5dae0, #3f4e69);
   }
 
   .bar.on {
-    background: #1d5fd1;
+    background: light-dark(#1d5fd1, #3b78e7);
   }
 
   .track {
@@ -181,7 +181,7 @@
   .track input::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 2px;
-    background: #c8ced5;
+    background: light-dark(#c8ced5, #4a5a77);
   }
 
   .track input + input::-webkit-slider-runnable-track {
@@ -191,7 +191,7 @@
   .track input::-moz-range-track {
     height: 4px;
     border-radius: 2px;
-    background: #c8ced5;
+    background: light-dark(#c8ced5, #4a5a77);
   }
 
   .track input + input::-moz-range-track {
@@ -239,7 +239,7 @@
     flex: 1;
     align-items: center;
     gap: 6px;
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
     font-size: 0.8rem;
     white-space: nowrap;
   }
@@ -249,9 +249,9 @@
     min-width: 0;
     min-height: 32px;
     padding: 4px 6px;
-    border: 1px solid #c8ced5;
+    border: 1px solid light-dark(#c8ced5, #4a5a77);
     border-radius: 6px;
-    color: #1b2430;
+    color: light-dark(#1b2430, #eef2f7);
     font: inherit;
     font-size: 0.9rem;
   }

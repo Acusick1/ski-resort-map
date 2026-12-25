@@ -70,7 +70,7 @@
     width: 100%;
     min-height: 44px;
     padding: 0 12px;
-    border: 1px solid #c5cdd8;
+    border: 1px solid light-dark(#c5cdd8, #3f4e69);
     border-radius: 8px;
     font: inherit;
   }
@@ -83,7 +83,7 @@
     padding: 0;
     overflow: hidden;
     list-style: none;
-    background: #fff;
+    background: light-dark(#fff, #1d273a);
     border-radius: 12px;
     box-shadow: 0 4px 20px rgb(0 0 0 / 0.25);
   }
@@ -103,7 +103,7 @@
   }
 
   button:hover {
-    background: #eef1f5;
+    background: light-dark(#eef1f5, #2a374f);
   }
 
   .label {
@@ -111,7 +111,7 @@
   }
 
   .area {
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
     font-size: 0.85rem;
   }
 

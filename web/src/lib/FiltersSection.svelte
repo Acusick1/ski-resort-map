@@ -156,9 +156,9 @@
     flex-direction: column;
     min-height: 44px;
     margin-top: 8px;
-    border-block: 1px solid #c3cedb;
+    border-block: 1px solid light-dark(#c3cedb, #3f4e69);
     box-sizing: border-box;
-    background: #fff;
+    background: light-dark(#fff, #1d273a);
   }
 
   header {
@@ -166,7 +166,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    background: #dfe6ee;
+    background: light-dark(#dfe6ee, #2a374f);
   }
 
   h2 {
@@ -215,11 +215,11 @@
   @media (hover: hover) {
     /* The whole bar, not just up to Clear all. */
     header:has(.toggle:hover) {
-      background: #d0dae6;
+      background: light-dark(#d0dae6, #364663);
     }
 
     .expand:hover {
-      background: #eef3fc;
+      background: light-dark(#eef3fc, #283650);
     }
   }
 
@@ -231,7 +231,7 @@
 
   .value {
     overflow: hidden;
-    color: #5b6675;
+    color: light-dark(#5b6675, #a3afc2);
     font-size: 0.85rem;
     font-weight: 400;
     text-overflow: ellipsis;
@@ -239,13 +239,13 @@
   }
 
   .value.set {
-    color: #1d5fd1;
+    color: light-dark(#1d5fd1, #8ab4ff);
     font-weight: 600;
   }
 
   /* Darker than in the rows, to stay readable on the heading's shade. */
   .toggle .value {
-    color: #465160;
+    color: light-dark(#465160, #b7c2d3);
   }
 
   .toggle.clearable .value {
@@ -253,7 +253,7 @@
   }
 
   .toggle .value.set {
-    color: #174fb0;
+    color: light-dark(#174fb0, #8ab4ff);
   }
 
   .expand .value {
@@ -272,7 +272,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: #174fb0;
+    color: light-dark(#174fb0, #8ab4ff);
     font-size: 0.8rem;
     text-decoration: underline;
   }
@@ -281,7 +281,7 @@
     min-height: 0;
     padding-bottom: 4px;
     /* A border would push an expanded row out of sight by its width. */
-    box-shadow: 0 -1px #c3cedb;
+    box-shadow: 0 -1px light-dark(#c3cedb, #3f4e69);
     overflow-y: auto;
   }
 
@@ -314,7 +314,7 @@
   }
 
   .clear:hover {
-    background: #e6e9ed;
+    background: light-dark(#e6e9ed, #34435e);
   }
 
   .levels {
@@ -330,16 +330,16 @@
   .pill {
     min-height: 30px;
     padding: 0 10px;
-    border: 1px solid #c8ced5;
+    border: 1px solid light-dark(#c8ced5, #4a5a77);
     border-radius: 999px;
-    background: #fff;
+    background: light-dark(#fff, #1d273a);
     color: inherit;
     font-size: 0.8rem;
   }
 
   .pill.on {
     border-color: #1d5fd1;
-    background: #1d5fd1;
+    background: light-dark(#1d5fd1, #3b78e7);
     color: #fff;
   }
 
