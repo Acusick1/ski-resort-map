@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   areaBounds,
-  borderedIds,
+  activeIds,
   card,
   CHAMONIX,
   chamonixBounds,
@@ -16,6 +16,7 @@ import {
   isPhone,
   jumpTo,
   listScroller,
+  markedIds,
   openFilters,
   pagePoint,
   raiseSheet,
@@ -89,6 +90,8 @@ const openManyAreas = async (page: Page, spacing = CLOSE) => {
   const middle: [number, number] = [9 + 5.5 * spacing, 46 + 3.4 * spacing]
   await jumpTo(page, middle, spacing === APART ? 7.5 : 10 - Math.log2(spacing / CLOSE))
   if (spacing !== APART) await expect(heading(page)).toHaveText('120 in map view of 120 matching')
+  // Loaded, the map can still be placing the markers, which are all there is to click.
+  else await expect.poll(() => markedIds(page)).toContain('area-30')
 }
 
 test('areas open in turn under their rows and up close on the map, and Back returns', async ({ page }) => {
@@ -109,7 +112,7 @@ test('areas open in turn under their rows and up close on the map, and Back retu
   await expect(card(page).getByRole('heading', { name: 'Arlberg West' })).toHaveCount(0)
   await expect(card(page).getByRole('button', { name: /Close|Back to results/ })).toHaveCount(0)
   expect(areaParam(page)).toBe('arlberg-west')
-  await expect.poll(() => borderedIds(page)).toEqual(['arlberg-west'])
+  await expect.poll(() => activeIds(page)).toEqual(['arlberg-west'])
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(8)
   await expectFramedBesidePanel(page, await areaBounds(page, 'arlberg-west'))
 
@@ -120,7 +123,7 @@ test('areas open in turn under their rows and up close on the map, and Back retu
   await expect(east).toHaveAttribute('aria-expanded', 'true')
   await expect(card(page)).toHaveCount(1)
   expect(areaParam(page)).toBe('arlberg-east')
-  await expect.poll(() => borderedIds(page)).toEqual(['arlberg-east'])
+  await expect.poll(() => activeIds(page)).toEqual(['arlberg-east'])
   await expectFramedBesidePanel(page, await areaBounds(page, 'arlberg-east'))
 
   // The second area replaced the first one's history entry.
@@ -434,7 +437,7 @@ test('opening another area mid-flight still returns to the view before the first
   await search(page).fill('arlberg west')
   await page.keyboard.press('Enter')
   await expect.poll(() => areaParam(page)).toBe('arlberg-west')
-  await expect.poll(() => borderedIds(page)).toEqual(['arlberg-west'])
+  await expect.poll(() => activeIds(page)).toEqual(['arlberg-west'])
   await expectFramedBesidePanel(page, await areaBounds(page, 'arlberg-west'))
   await page.keyboard.press('Escape')
   await expectView(page, before)
@@ -706,19 +709,24 @@ test('the altitude chart highlights only the bands above the altitude, with or w
     card(page)
       .locator('figure li .fill')
       .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor))
+  const expectTopTwoHighlighted = async () => {
+    const [first, second, third, fourth] = await colours()
+    expect(second).toBe(first)
+    expect(fourth).toBe(third)
+    expect(third).not.toBe(first)
+  }
   const borders = () =>
     card(page)
       .locator('figure li')
       .evaluateAll((els) => els.map((el) => getComputedStyle(el).borderBottomWidth))
-  const [blue, grey] = ['rgb(29, 95, 209)', 'rgb(197, 205, 216)']
   await expect(row(page, /^Arlberg East/)).toHaveAttribute('aria-expanded', 'true')
-  expect(await colours()).toEqual([blue, blue, grey, grey])
+  await expectTopTwoHighlighted()
   expect(new Set(await borders())).toEqual(new Set(['0px']))
 
   await page.goto('/?good_for=expert&area=arlberg-east#map=9/47.1/10.25')
   await waitForMapIdle(page)
   await expect(card(page).getByRole('heading', { name: 'Arlberg East' })).toBeVisible()
-  expect(await colours()).toEqual([blue, blue, grey, grey])
+  await expectTopTwoHighlighted()
 })
 
 test('an area with no graded pistes has no difficulty section', async ({ page }) => {

@@ -116,7 +116,7 @@
   .detail {
     box-sizing: border-box;
     padding: 0 16px 16px;
-    background: #fff;
+    background: var(--surface);
     /* Only a click focuses it. */
     outline: none;
   }
@@ -131,7 +131,7 @@
     min-height: 0;
     max-height: max(60%, 200px);
     overflow-y: auto;
-    border-bottom: 1px solid #c5cdd8;
+    border-bottom: 1px solid var(--line);
   }
 
   .top {
@@ -143,7 +143,7 @@
     align-items: center;
     margin: 0 -16px;
     padding: 0 8px 0 16px;
-    background: #fff;
+    background: var(--surface);
   }
 
   .close {
@@ -158,7 +158,7 @@
   }
 
   .close:hover {
-    background: #eef1f5;
+    background: var(--hover);
   }
 
   h2 {
@@ -168,7 +168,7 @@
 
   h3 {
     margin: 16px 0 8px;
-    color: #5b6675;
+    color: var(--text-secondary);
     font-size: 0.8rem;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -176,7 +176,7 @@
 
   .countries {
     margin: 4px 0 8px;
-    color: #5b6675;
+    color: var(--text-secondary);
   }
 
   .stats {
@@ -189,11 +189,11 @@
   .stats div {
     padding: 8px;
     border-radius: 8px;
-    background: #f6f8fa;
+    background: var(--raised);
   }
 
   dt {
-    color: #5b6675;
+    color: var(--text-secondary);
     font-size: 0.75rem;
   }
 
@@ -204,19 +204,19 @@
   }
 
   dd.glacier {
-    color: #0d5466;
+    color: var(--glacier-text);
     font-size: 0.8rem;
   }
 
   .lead {
     margin: 0 0 8px;
-    color: #33404d;
+    color: var(--text-soft);
     font-size: 0.85rem;
   }
 
   .note {
     margin: 0 0 8px;
-    color: #5b6675;
+    color: var(--text-secondary);
     font-size: 0.85rem;
   }
 
@@ -244,7 +244,7 @@
 
   .alt,
   .km {
-    color: #5b6675;
+    color: var(--text-secondary);
     white-space: nowrap;
   }
 
@@ -260,23 +260,23 @@
     display: block;
     height: 100%;
     border-radius: 0 2px 2px 0;
-    background: #c5cdd8;
+    background: var(--control-line);
   }
 
   .high .fill {
-    background: #1d5fd1;
+    background: var(--accent);
   }
 
   .high .alt,
   .high .km {
-    color: #1b2430;
+    color: var(--text);
     font-weight: 600;
   }
 
   .end {
     margin: 0;
     padding-left: 62px;
-    color: #33404d;
+    color: var(--text-soft);
     font-weight: 600;
   }
 
@@ -302,6 +302,8 @@
     height: 10px;
     margin-right: 4px;
     border-radius: 50%;
+    /* For the black one. */
+    outline: 1px solid var(--edge);
   }
 
   .source {
@@ -309,7 +311,7 @@
     align-items: center;
     min-height: 44px;
     margin-top: 8px;
-    color: #1d5fd1;
+    color: var(--accent-text);
     font-size: 0.85rem;
   }
 

@@ -1,18 +1,21 @@
 // How the land, the areas and their pistes are drawn.
 import type * as maplibregl from 'maplibre-gl'
 import { DIFFICULTIES } from './format'
+import { LOWLAND } from './land'
 import {
   ACTIVE_FILLS,
+  ACTIVE_MARKERS,
   ACTIVE_NAMES,
-  BORDER,
-  BORDER_EDGE,
   ELEVATION,
   FILLS,
   HILLSHADE,
   LAND,
   LIFTS,
+  MARKER_SOURCE,
+  MARKERS,
   NAMES,
   OUTLINE_SOURCE,
+  OUTLINES,
   PISTE_EDGES,
   PISTE_SOURCE,
   PISTES,
@@ -37,9 +40,14 @@ const DEM: maplibregl.RasterDEMSourceSpecification = {
 const EXAGGERATION = 1.3
 
 export const PISTE_ZOOM = 9
-// Stands out from afar; white by the time the pistes show, so that they stand out.
-const AREA_COLOUR: Expression = ['interpolate', ['linear'], ['zoom'], PISTE_ZOOM - 1, '#ffb000', PISTE_ZOOM, '#ffffff']
+// The areas, their markers and their names.
+const AREA_COLOUR = '#ffffff'
+// Sets the markers and names off from snow.
+const AREA_EDGE = '#0c0f16'
 const LIFT_ZOOM = 10.5
+// The outlines fade in over a zoom level from here, and are clear enough to click halfway.
+const OUTLINE_ZOOM = 6.5
+export const OUTLINE_SEEN_ZOOM = OUTLINE_ZOOM + 0.5
 
 // Each area fades in over the zoom level after it stops being a speck. Close up the fill thins out,
 // so the land and the pistes show through.
@@ -57,15 +65,77 @@ const FILL_OPACITY = [
   ]),
 ] as unknown as Expression
 
-const widthByZoom = (low: number, high: number): Expression => [
+const byZoom = (...stops: [zoom: number, value: number][]): Expression => [
   'interpolate',
   ['linear'],
   ['zoom'],
-  PISTE_ZOOM,
-  low,
-  14,
-  high,
+  ...stops.flat(),
 ]
+
+// Up to zoom 10, a fifth wider than an even growth would be, so that the colours aren't lost.
+const pisteWidth = (far: number, near: number): Expression =>
+  byZoom([PISTE_ZOOM, far * 1.2], [10, (far + (near - far) / 5) * 1.2], [14, near])
+
+// The areas take over from their markers.
+const MARKER_OPACITY = byZoom([PISTE_ZOOM - 1, 1], [PISTE_ZOOM, 0])
+// Not a name the basemap's own images use.
+const MARKER = 'ski-area-marker'
+const MARKER_PX = 10
+
+const drawMarker = (scale: number): ImageData => {
+  const canvas = document.createElement('canvas')
+  const size = (canvas.width = canvas.height = (MARKER_PX + 2) * scale)
+  const context = canvas.getContext('2d')!
+  const edge = 1.5 * scale
+  context.arc(size / 2, size / 2, (MARKER_PX * scale - edge) / 2, 0, 2 * Math.PI)
+  context.fillStyle = AREA_COLOUR
+  context.fill()
+  context.lineWidth = edge
+  context.strokeStyle = AREA_EDGE
+  context.stroke()
+  return context.getImageData(0, 0, size, size)
+}
+
+const WATER = '#1d273a'
+const COVER = '#35435c'
+const BUILT = '#475773'
+const BASEMAP: Record<string, string> = {
+  water: WATER,
+  waterway: WATER,
+  landcover: COVER,
+  landuse: COVER,
+  transportation: BUILT,
+  aeroway: BUILT,
+  building: BUILT,
+  boundary: '#7485a3',
+}
+const PLACE_NAMES = '#b7c2d3'
+
+// The style in the map's own colours. By source layer, as the ids are the style's own. Done before
+// the map loads it, as the map would fade from the old colours to new ones.
+export const repaint = (style: maplibregl.StyleSpecification): maplibregl.StyleSpecification => ({
+  ...style,
+  layers: style.layers.map((layer) => {
+    const of = 'source-layer' in layer ? layer['source-layer'] : undefined
+    const colour = of && BASEMAP[of]
+    if (layer.type === 'background') return { ...layer, paint: { 'background-color': LOWLAND } }
+    if (layer.type === 'symbol' && of === 'place') return { ...layer, paint: { ...layer.paint, 'text-color': PLACE_NAMES } }
+    if (colour && layer.type === 'line') return { ...layer, paint: { ...layer.paint, 'line-color': colour } }
+    if (colour && layer.type === 'fill') {
+      // A pattern would hide the colour.
+      const { 'fill-pattern': _, ...paint } = layer.paint ?? {}
+      return { ...layer, paint: { ...paint, 'fill-color': colour } }
+    }
+    return layer
+  }),
+})
+
+// Takes the faded markers off the map, as they would still take up room and clicks. Not by zoom
+// limits: those also apply to each tile, and a tilted map is drawn from tiles of several zooms.
+export const showMarkers = (m: maplibregl.Map, show: boolean): void => {
+  for (const layer of [MARKERS, ACTIVE_MARKERS]) m.setLayoutProperty(layer, 'visibility', show ? 'visible' : 'none')
+  m.setLayoutProperty(NAMES, 'icon-image', show ? MARKER : undefined)
+}
 
 // Under the roads and names.
 export const addLand = (m: maplibregl.Map): void => {
@@ -73,10 +143,7 @@ export const addLand = (m: maplibregl.Map): void => {
   const roads = layers.find((l) => 'source-layer' in l && l['source-layer'] === 'transportation')?.id
   m.addSource(ELEVATION, DEM)
   m.addSource(TERRAIN, DEM)
-  m.addLayer(
-    { id: LAND, type: 'color-relief', source: ELEVATION, paint: { 'color-relief-opacity': 0.8 } },
-    roads,
-  )
+  m.addLayer({ id: LAND, type: 'color-relief', source: ELEVATION }, roads)
   m.addLayer(
     {
       id: HILLSHADE,
@@ -85,7 +152,8 @@ export const addLand = (m: maplibregl.Map): void => {
       paint: {
         // Light over the whole Alps, where the full strength would be too dark.
         'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 5, 0.12, 10, 0.45],
-        'hillshade-shadow-color': '#38424f',
+        'hillshade-shadow-color': '#0f1626',
+        'hillshade-highlight-color': '#7d90b1',
       },
     },
     roads,
@@ -94,9 +162,9 @@ export const addLand = (m: maplibregl.Map): void => {
   for (const { id, type } of layers) if (type === 'fill-extrusion') m.setLayoutProperty(id, 'visibility', 'none')
   m.setTerrain({ source: TERRAIN, exaggeration: EXAGGERATION })
   m.setSky({
-    'sky-color': '#7fb2e0',
-    'horizon-color': '#e6eff7',
-    'fog-color': '#e6eff7',
+    'sky-color': '#24314c',
+    'horizon-color': '#3b4a65',
+    'fog-color': '#3b4a65',
     'sky-horizon-blend': 0.6,
     'horizon-fog-blend': 0.6,
     'fog-ground-blend': 0.75,
@@ -131,6 +199,22 @@ export const addAreas = (m: maplibregl.Map): void => {
     names,
   )
 
+  m.addLayer(
+    {
+      id: OUTLINES,
+      type: 'line',
+      source: OUTLINE_SOURCE,
+      filter: NONE,
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': AREA_COLOUR,
+        'line-width': byZoom([7, 0.8], [PISTE_ZOOM, 1.5]),
+        'line-opacity': byZoom([OUTLINE_ZOOM, 0], [OUTLINE_ZOOM + 1, 1]),
+      },
+    },
+    names,
+  )
+
   m.addSource(PISTE_SOURCE, { type: 'geojson', data: EMPTY })
   const isLift: Expression = ['get', 'lift']
   m.addLayer(
@@ -141,7 +225,7 @@ export const addAreas = (m: maplibregl.Map): void => {
       minzoom: LIFT_ZOOM,
       filter: isLift,
       layout: round,
-      paint: { 'line-color': '#333', 'line-width': widthByZoom(0.3, 1.5), 'line-opacity': 0.6 },
+      paint: { 'line-color': '#333', 'line-width': byZoom([PISTE_ZOOM, 0.3], [14, 1.5]), 'line-opacity': 0.6 },
     },
     names,
   )
@@ -153,7 +237,12 @@ export const addAreas = (m: maplibregl.Map): void => {
       minzoom: PISTE_ZOOM,
       filter: ['!', isLift],
       layout: round,
-      paint: { 'line-color': '#fff', 'line-width': widthByZoom(1.5, 6.5), 'line-opacity': 0.9 },
+      paint: {
+        'line-color': AREA_COLOUR,
+        'line-width': pisteWidth(1.5, 6.5),
+        // Half faded in when the pistes first show, so that the edges don't wash out their colours.
+        'line-opacity': byZoom([PISTE_ZOOM - 0.5, 0], [PISTE_ZOOM + 0.5, 0.9]),
+      },
     },
     names,
   )
@@ -172,56 +261,52 @@ export const addAreas = (m: maplibregl.Map): void => {
           ...DIFFICULTIES.flatMap((d) => [d.key, d.colour]),
           '#7a8290',
         ] as unknown as Expression,
-        'line-width': widthByZoom(0.8, 4),
+        'line-width': pisteWidth(0.8, 4),
       },
     },
     names,
   )
 
-  m.addLayer(
-    {
-      id: BORDER_EDGE,
-      type: 'line',
-      source: OUTLINE_SOURCE,
-      filter: NONE,
-      layout: { 'line-join': 'round' },
-      paint: { 'line-color': '#14202e', 'line-width': 4, 'line-blur': 2, 'line-opacity': 0.6 },
-    },
-    names,
-  )
-  m.addLayer(
-    {
-      id: BORDER,
-      type: 'line',
-      source: OUTLINE_SOURCE,
-      filter: NONE,
-      layout: { 'line-join': 'round' },
-      paint: { 'line-color': AREA_COLOUR, 'line-width': 2 },
-    },
-    names,
-  )
+  m.addImage(MARKER, drawMarker(3), { pixelRatio: 3 })
+  // Larger areas first.
+  const sort: Expression = ['-', 0, ['get', 'piste_km']]
+  // Shared, so that MARKERS and NAMES thin out the same markers.
+  const icon = { 'icon-padding': 1, 'symbol-sort-key': sort } as const
 
+  m.addSource(MARKER_SOURCE, { type: 'geojson', data: EMPTY })
   m.addSource(SOURCE, { type: 'geojson', data: EMPTY })
-  // On top, so the basemap's names give way.
-  const name: Pick<maplibregl.SymbolLayerSpecification, 'type' | 'source' | 'filter' | 'paint'> = {
+  // The map places symbols from the top layer down, each where those before it leave room. So the
+  // basemap's names give way to these, and a marker in MARKERS shows only where NAMES has none yet.
+  const markerLayer = {
+    type: 'symbol',
+    source: MARKER_SOURCE,
+    filter: NONE,
+    paint: { 'icon-opacity': MARKER_OPACITY },
+  } as const
+  const nameLayer = {
     type: 'symbol',
     source: SOURCE,
     filter: NONE,
-    // The reverse of the basemap's place names, which are dark on white.
-    paint: { 'text-color': '#ffffff', 'text-halo-color': '#14202e', 'text-halo-width': 1.4 },
-  }
-  const layout: maplibregl.SymbolLayerSpecification['layout'] = {
+    paint: { 'text-color': AREA_COLOUR, 'text-halo-color': AREA_EDGE, 'text-halo-width': 1.4 },
+  } as const
+  const nameLayout: maplibregl.SymbolLayerSpecification['layout'] = {
     'text-field': ['coalesce', ['get', 'name'], UNNAMED],
     'text-font': ['Noto Sans Bold'],
     'text-size': ['interpolate', ['linear'], ['get', 'piste_km'], 10, 11, 300, 14],
     'text-max-width': 9,
-    'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'],
+    'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
     'text-radial-offset': 0.7,
     'text-justify': 'auto',
-    // Larger areas first.
-    'symbol-sort-key': ['-', 0, ['get', 'piste_km']],
     'text-padding': 6,
+    'symbol-sort-key': sort,
   }
-  m.addLayer({ ...name, id: NAMES, layout })
-  m.addLayer({ ...name, id: ACTIVE_NAMES, layout: { ...layout, 'text-allow-overlap': true } })
+  m.addLayer({ ...markerLayer, id: MARKERS, layout: { ...icon, 'icon-image': MARKER } })
+  m.addLayer({
+    ...nameLayer,
+    id: NAMES,
+    layout: { ...nameLayout, ...icon, 'icon-image': MARKER, 'text-optional': true },
+    paint: { ...nameLayer.paint, 'icon-opacity': MARKER_OPACITY },
+  })
+  m.addLayer({ ...markerLayer, id: ACTIVE_MARKERS, layout: { ...icon, 'icon-image': MARKER, 'icon-allow-overlap': true } })
+  m.addLayer({ ...nameLayer, id: ACTIVE_NAMES, layout: { ...nameLayout, 'text-allow-overlap': true } })
 }

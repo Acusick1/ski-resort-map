@@ -2,7 +2,7 @@
   // Sets the altitude the land is coloured from, on a bar that shows what the colours mean.
   import { ALTITUDES, type Altitude } from './filters'
   import { count } from './format'
-  import { BELOW_KEY, landRamp } from './land'
+  import { LOWLAND, landRamp } from './land'
 
   let { altitude = $bindable() }: { altitude: Altitude } = $props()
 
@@ -16,7 +16,7 @@
   const percent = (metres: number): number => ((metres - FROM) / (TO - FROM)) * 100
   const at = $derived(percent(altitude))
   const colours = $derived(landRamp(altitude).map(([metres, colour]) => `${colour} ${percent(metres)}%`))
-  const gradient = $derived(`linear-gradient(to right, ${BELOW_KEY} ${at}%, ${colours.join(', ')})`)
+  const gradient = $derived(`linear-gradient(to right, ${LOWLAND} ${at}%, ${colours.join(', ')})`)
 
   const set = (metres: number): void => {
     altitude = ALTITUDES.find((a) => a === metres) ?? altitude
@@ -52,9 +52,9 @@
     height: 28px;
     padding: 0 10px;
     border-radius: 8px;
-    background: rgb(255 255 255 / 0.92);
+    background: var(--surface-veil);
     box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
-    color: #33404d;
+    color: var(--text-soft);
     font-size: 0.75rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
@@ -65,6 +65,8 @@
     width: 110px;
     height: 8px;
     border-radius: 4px;
+    /* Shows the part below the altitude, which is as dark as the control. */
+    outline: 1px solid var(--control-line);
   }
 
   input {
@@ -89,7 +91,7 @@
     box-sizing: border-box;
     width: var(--thumb);
     height: var(--thumb);
-    border: 2px solid #1d5fd1;
+    border: 2px solid var(--accent);
     border-radius: 50%;
     background: #fff;
     appearance: none;
@@ -99,7 +101,7 @@
     box-sizing: border-box;
     width: var(--thumb);
     height: var(--thumb);
-    border: 2px solid #1d5fd1;
+    border: 2px solid var(--accent);
     border-radius: 50%;
     background: #fff;
   }
@@ -109,11 +111,11 @@
   }
 
   input:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 3px rgb(29 95 209 / 0.4);
+    box-shadow: 0 0 0 3px var(--accent-text);
   }
 
   input:focus-visible::-moz-range-thumb {
-    box-shadow: 0 0 0 3px rgb(29 95 209 / 0.4);
+    box-shadow: 0 0 0 3px var(--accent-text);
   }
 
   @media (max-width: 640px) {

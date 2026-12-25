@@ -6,17 +6,19 @@
   import * as maplibregl from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
   import type { Altitude } from './filters'
-  import { landColour } from './land'
-  import { addAreas, addLand, EMPTY, NONE, PISTE_ZOOM } from './mapLayers'
+  import { landColour, LOWLAND } from './land'
+  import { addAreas, addLand, EMPTY, NONE, OUTLINE_SEEN_ZOOM, PISTE_ZOOM, repaint, showMarkers } from './mapLayers'
   import {
     ACTIVE_FILLS,
+    ACTIVE_MARKERS,
     ACTIVE_NAMES,
-    BORDER,
-    BORDER_EDGE,
     FILLS,
     LAND,
+    MARKER_SOURCE,
+    MARKERS,
     NAMES,
     OUTLINE_SOURCE,
+    OUTLINES,
     PISTE_SOURCE,
     SOURCE,
   } from './layers'
@@ -70,6 +72,8 @@
   const MOUSE_REACH = 6
   const TOUCH_REACH = 14
 
+  const HIT_LAYERS = [ACTIVE_NAMES, ACTIVE_MARKERS, NAMES, MARKERS, ACTIVE_FILLS, FILLS]
+
   // How close together two clicks or taps are one double click: as MapLibre has it for taps.
   const DOUBLE_CLICK_MS = 500
   const DOUBLE_CLICK_PX = 30
@@ -94,6 +98,8 @@
   let mouse = $state.raw<maplibregl.Point | null>(null)
   // The area under the mouse.
   let pointedId = $state<string | null>(null)
+  // Whether the map is close enough for the pistes, where the areas' markers are gone.
+  let closeUp = $state(false)
   // Goes up once the map has come to rest or resized.
   let restVersion = $state(0)
   const areaById = $derived(new Map(areas?.features.map((f) => [f.properties.id, f.properties])))
@@ -170,7 +176,6 @@
     window.addEventListener('hashchange', onHashChange)
     const instance = new maplibregl.Map({
       container,
-      style: 'https://tiles.openfreemap.org/styles/liberty',
       center: [10, 47],
       zoom: 4.5,
       pitch: PITCH,
@@ -179,6 +184,7 @@
       attributionControl: false,
       hash: 'map',
     })
+    instance.setStyle('https://tiles.openfreemap.org/styles/dark', { transformStyle: (_, style) => repaint(style) })
     instance.addControl(
       new maplibregl.AttributionControl({
         customAttribution:
@@ -201,12 +207,13 @@
       if (!styled) return null
       const reach = byMouse ? MOUSE_REACH : TOUCH_REACH
       const zoom = instance.getZoom()
-      // An area too small to see is on the map all the same.
+      // The fill of an area too small to see is on the map all the same, but
+      // counts only once its outline shows where it is.
       const visible = ({ layer, properties: { id } }: maplibregl.MapGeoJSONFeature): boolean =>
-        layer.id !== FILLS || zoom > (appearsById.get(id as string) ?? 0)
+        layer.id !== FILLS || zoom > Math.min(OUTLINE_SEEN_ZOOM, appearsById.get(id as string) ?? 0)
       const hit = (at: maplibregl.Point | [maplibregl.PointLike, maplibregl.PointLike]): string | undefined =>
         instance
-          .queryRenderedFeatures(at, { layers: [ACTIVE_NAMES, NAMES, ACTIVE_FILLS, FILLS] })
+          .queryRenderedFeatures(at, { layers: HIT_LAYERS })
           .find(visible)?.properties['id'] as string | undefined
       return (
         hit(point) ??
@@ -297,6 +304,11 @@
     // An effect that moves the map can end an earlier move at once. Untracked, so what this reads
     // doesn't run that effect again, which would move the map for ever.
     instance.on('moveend', () => untrack(onRest))
+    const onZoom = (): void => {
+      closeUp = instance.getZoom() >= PISTE_ZOOM
+    }
+    onZoom()
+    instance.on('zoom', onZoom)
     // At the end of a move the names can still be where they were drawn before it.
     instance.on('idle', () => {
       if (mouse) pointAt(mouse)
@@ -402,7 +414,9 @@
 
   $effect(() => {
     if (!map || !styled) return
-    map.getSource<maplibregl.GeoJSONSource>(SOURCE)?.setData(areas ?? EMPTY)
+    for (const source of [SOURCE, MARKER_SOURCE]) {
+      map.getSource<maplibregl.GeoJSONSource>(source)?.setData(areas ?? EMPTY)
+    }
   })
 
   // Keep the map's centre in the part the panel doesn't cover. The padding change is a move,
@@ -433,23 +447,21 @@
   $effect(() => {
     if (!map || !styled) return
     const shown = idIn(shownIds)
-    map.setFilter(NAMES, shown)
-    map.setFilter(FILLS, shown)
+    for (const layer of [MARKERS, FILLS, OUTLINES]) map.setFilter(layer, shown)
   })
 
   $effect(() => {
     if (!map || !styled) return
     // A non-matching area is hidden, unless it is open.
-    const active = idIn([selectedId, hoverId].filter((id) => id !== null && shownIds.has(id)) as string[])
-    map.setFilter(ACTIVE_NAMES, active)
-    map.setFilter(ACTIVE_FILLS, active)
+    const active = [selectedId, hoverId].filter((id): id is string => id !== null && shownIds.has(id))
+    for (const layer of [ACTIVE_NAMES, ACTIVE_MARKERS, ACTIVE_FILLS]) map.setFilter(layer, idIn(active))
+    // Not the active ones, as there can be room for their names a second time.
+    map.setFilter(NAMES, idIn([...shownIds].filter((id) => !active.includes(id))))
   })
 
   $effect(() => {
     if (!map || !styled) return
-    const open = idIn(selectedId === null ? [] : [selectedId])
-    map.setFilter(BORDER_EDGE, open)
-    map.setFilter(BORDER, open)
+    showMarkers(map, !closeUp)
   })
 
   $effect(() => {
@@ -473,7 +485,7 @@
   })
 </script>
 
-<div class="map" bind:this={container}></div>
+<div class="map" style:background={LOWLAND} bind:this={container}></div>
 {#if mouse && pointed}<AreaTooltip area={pointed} at={mouse} visible={visibleRect()} />{/if}
 
 <style>

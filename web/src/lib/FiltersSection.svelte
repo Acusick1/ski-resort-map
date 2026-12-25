@@ -156,9 +156,9 @@
     flex-direction: column;
     min-height: 44px;
     margin-top: 8px;
-    border-block: 1px solid #c3cedb;
+    border-block: 1px solid var(--line);
     box-sizing: border-box;
-    background: #fff;
+    background: var(--surface);
   }
 
   header {
@@ -166,7 +166,7 @@
     display: flex;
     flex: none;
     align-items: center;
-    background: #dfe6ee;
+    background: var(--heading-surface);
   }
 
   h2 {
@@ -215,11 +215,11 @@
   @media (hover: hover) {
     /* The whole bar, not just up to Clear all. */
     header:has(.toggle:hover) {
-      background: #d0dae6;
+      background: var(--heading-surface-hover);
     }
 
     .expand:hover {
-      background: #eef3fc;
+      background: var(--hover);
     }
   }
 
@@ -231,29 +231,26 @@
 
   .value {
     overflow: hidden;
-    color: #5b6675;
+    color: var(--text-secondary);
     font-size: 0.85rem;
     font-weight: 400;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .value.set {
-    color: #1d5fd1;
+  .value.set,
+  .toggle .value.set {
+    color: var(--accent-text);
     font-weight: 600;
   }
 
-  /* Darker than in the rows, to stay readable on the heading's shade. */
+  /* Brighter than in the rows, to stay readable on the heading's shade. */
   .toggle .value {
-    color: #465160;
+    color: var(--text-soft);
   }
 
   .toggle.clearable .value {
     margin-right: 4rem;
-  }
-
-  .toggle .value.set {
-    color: #174fb0;
   }
 
   .expand .value {
@@ -272,7 +269,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: #174fb0;
+    color: var(--accent-text);
     font-size: 0.8rem;
     text-decoration: underline;
   }
@@ -281,7 +278,7 @@
     min-height: 0;
     padding-bottom: 4px;
     /* A border would push an expanded row out of sight by its width. */
-    box-shadow: 0 -1px #c3cedb;
+    box-shadow: 0 -1px var(--line);
     overflow-y: auto;
   }
 
@@ -314,7 +311,7 @@
   }
 
   .clear:hover {
-    background: #e6e9ed;
+    background: var(--hover);
   }
 
   .levels {
@@ -330,16 +327,16 @@
   .pill {
     min-height: 30px;
     padding: 0 10px;
-    border: 1px solid #c8ced5;
+    border: 1px solid var(--control-line);
     border-radius: 999px;
-    background: #fff;
+    background: var(--surface);
     color: inherit;
     font-size: 0.8rem;
   }
 
   .pill.on {
-    border-color: #1d5fd1;
-    background: #1d5fd1;
+    border-color: var(--accent);
+    background: var(--accent);
     color: #fff;
   }
 
