@@ -29,9 +29,7 @@
   } = $props()
 
   const GROUPS: { group: FilterGroup; label: string }[] = [
-    { group: 'altitude', label: 'Altitude' },
     { group: 'size', label: 'Size' },
-    { group: 'level', label: 'Good for' },
     { group: 'snow', label: 'Snow' },
     { group: 'country', label: 'Country' },
   ]
@@ -84,7 +82,7 @@
         aria-controls="filter-rows"
         onclick={ontoggle}
       >
-        <span id="filters-heading">Filters</span>
+        <span id="filters-heading">More filters</span>
         {#if !open}
           <span class={['value', { set: applied.length > 0 }]}>
             {applied.length > 0 ? applied.map((f) => f.label).join(', ') : 'None set'}

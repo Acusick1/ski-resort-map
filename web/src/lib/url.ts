@@ -5,6 +5,9 @@ import { DEFAULT_SORT, parseSort, type SortKey } from './results'
 
 export type QueryState = { filters: FilterState; sort: SortKey }
 
+// PROTOTYPE. Written along with the rest.
+export const protoParams: Record<string, string> = {}
+
 const SORT_PARAM = 'sort'
 const AREA_PARAM = 'area'
 
@@ -16,6 +19,7 @@ export const decodeQuery = (search: string): QueryState => {
 export const encodeQuery = ({ filters, sort }: QueryState): string => {
   const params = toSearchParams(filters)
   if (sort !== DEFAULT_SORT) params.set(SORT_PARAM, sort)
+  for (const [k, v] of Object.entries(protoParams)) params.set(k, v)
   const query = params.toString()
   return query && `?${query}`
 }

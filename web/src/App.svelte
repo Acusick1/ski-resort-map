@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import AltitudeSlider from './lib/AltitudeSlider.svelte'
   import MapView from './lib/MapView.svelte'
   import type { Camera } from './lib/mapHash'
   import FiltersSection from './lib/FiltersSection.svelte'
@@ -17,8 +16,42 @@
   import { snapHeights, type Snap } from './lib/sheet'
   import { closeArea, dropArea, openArea, readArea, readQuery, writeQuery } from './lib/url'
   import type { AreaCollection } from './lib/types'
+  import Switcher from './lib/prototype/Switcher.svelte'
+  import VariantMapBar from './lib/prototype/VariantMapBar.svelte'
+  import VariantQuestions from './lib/prototype/VariantQuestions.svelte'
+  import VariantTabs from './lib/prototype/VariantTabs.svelte'
+  import { loadApril, USE_CASES, useCase, VARIANTS, type April, type UseCaseId, type VariantId } from './lib/prototype/useCases'
+  import { protoParams } from './lib/url'
 
   const initial = readQuery()
+
+  // PROTOTYPE. Which variant shows, which use case is chosen (null on C's opening questions) and each
+  // use case's control.
+  const params = new URLSearchParams(location.search)
+  const variantParam = params.get('variant') ?? ''
+  let variant = $state<VariantId>(variantParam in VARIANTS ? (variantParam as VariantId) : 'A')
+  let chosen = $state<UseCaseId | null>(USE_CASES.find((u) => u.id === params.get('for'))?.id ?? null)
+  let preview = $state<UseCaseId | null>(null)
+  const options = $state(Object.fromEntries(USE_CASES.map((u) => [u.id, u.initial])) as Record<UseCaseId, string>)
+  {
+    const u = USE_CASES.find((u) => u.id === chosen)
+    const at = params.get('at')
+    if (u?.options.some((o) => o.value === at)) options[u.id] = at!
+  }
+  let april = $state.raw<Record<string, April>>({})
+  void loadApril().then((a) => (april = a))
+  const use = $derived(useCase(preview ?? chosen ?? 'size'))
+  const option = $derived(options[use.id])
+  const ranking = $derived(use.rank(option, april))
+  const choose = (id: UseCaseId): void => {
+    preview = null
+    chosen = id
+  }
+  const setOption = (v: string): void => {
+    options[use.id] = v
+    if (use.id === 'high') filters.altitude = +v as typeof filters.altitude
+  }
+  if (untrack(() => chosen) === 'high') queueMicrotask(() => setOption(options.high))
 
   let areas = $state<AreaCollection | null>(null)
   let error = $state<string | null>(null)
@@ -26,6 +59,7 @@
   let sort = $state(initial.sort)
   let selectedId = $state<string | null>(null)
   let hoverId = $state<string | null>(null)
+  const landing = $derived(variant === 'C' && chosen === null && selectedId === null)
   let scope = $state<Scope | null>(null)
   let panelRight = $state(0)
   let mapView: MapView
@@ -47,7 +81,7 @@
   // What to do once the sheet reaches the height it is moving to.
   let onRest: (() => void) | null = null
   // Whether the user has the filters open. Below full, the phone sheet has room for only their heading.
-  let filtersOpen = $state(!phone.current)
+  let filtersOpen = $state(false)
   const filtersShown = $derived(filtersOpen && (!phone.current || snap === 'full'))
   // Where the sheet rests, or last rested before going full.
   let restingSnap = $state<Exclude<Snap, 'full'>>('half')
@@ -66,7 +100,7 @@
     id === null ? undefined : areas?.features.find((f) => f.properties.id === id)
   const selected = $derived(feature(selectedId)?.properties ?? null)
 
-  const matches = $derived(matchingAreas(areas?.features ?? [], filters))
+  const matches = $derived(matchingAreas(areas?.features ?? [], filters).filter((f) => ranking.matches(f.properties)))
   const matchIds = $derived(new Set(matches.map((f) => f.properties.id)))
   // Every area in view, matching or not, so filters still apply while the scope is held.
   const liveIds = $derived(
@@ -287,7 +321,12 @@
     untrack(() => results?.holdPlace(expanding))
   })
 
-  $effect(() => writeQuery({ filters, sort }))
+  $effect(() => {
+    for (const k of Object.keys(protoParams)) delete protoParams[k]
+    protoParams['variant'] = variant
+    if (chosen) Object.assign(protoParams, { for: chosen, at: options[chosen] })
+    writeQuery({ filters, sort })
+  })
 
   // Holds the scope when the sheet goes full; otherwise the list follows the map. While the data loads
   // or the map is still moving, it waits for the view that results: a move's end updates `scope`,
@@ -300,7 +339,7 @@
   // Changing layout starts the filters as that layout does, with the list following the map. Leaving
   // the phone layout also resets the sheet for the next time it shows.
   $effect(() => {
-    filtersOpen = !phone.current
+    filtersOpen = false
     heldIds = null
     returnView = null
     if (phone.current) return
@@ -365,13 +404,15 @@
     {selectedId}
     {hoverId}
     altitude={filters.altitude}
+    {ranking}
+    april={use.id === 'spring'}
     {obscured}
     onselect={onArea}
     onhover={onHover}
     onview={(s) => (scope = s)}
     onusermove={onUserMove}
   />
-  <AltitudeSlider bind:altitude={filters.altitude} />
+  {#if variant === 'B'}<VariantMapBar {use} {option} {ranking} onuse={choose} onoption={setOption} />{/if}
 
   <section
     class="panel"
@@ -395,6 +436,26 @@
         onengage={() => moveSheet('full')}
         showResults={!phone.current || snap === 'full'}
       />
+      {#if variant === 'A'}
+        <VariantTabs {use} {option} {ranking} onuse={choose} onoption={setOption} />
+      {:else if variant === 'C'}
+        <VariantQuestions
+          {use}
+          {option}
+          {ranking}
+          {landing}
+          features={areas?.features ?? []}
+          {april}
+          onuse={choose}
+          onoption={setOption}
+          onpreview={(id) => (preview = id)}
+          onback={() => {
+            if (selectedId !== null) close()
+            chosen = null
+          }}
+        />
+      {/if}
+      {#if !landing}
       <FiltersSection
         bind:filters
         features={areas?.features ?? []}
@@ -416,7 +477,8 @@
           showCount={!phone.current}
           outerScroller={phone.current ? content : undefined}
           altitude={filters.altitude}
-          bind:sort
+          {sort}
+          {ranking}
           {hoverId}
           open={selected}
           onhover={onHover}
@@ -424,8 +486,11 @@
           onclose={close}
         />
       </div>
+      {/if}
     </div>
   </section>
+
+  <Switcher {variant} onchange={(v) => (variant = v)} />
 
   {#if error}
     <div class="error" role="alert">Could not load ski area data ({error}).</div>

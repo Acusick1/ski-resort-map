@@ -2,11 +2,12 @@
   // An area at a glance, beside the mouse.
   import DifficultyBar from './DifficultyBar.svelte'
   import { countryNames, km, verticalLabel } from './format'
+  import type { Fact } from './prototype/useCases'
   import type { ScreenRect } from './results'
   import { placeTooltip, type Point } from './tooltip'
   import { UNNAMED, type AreaProperties } from './types'
 
-  let { area, at, visible }: { area: AreaProperties; at: Point; visible: ScreenRect } = $props()
+  let { fact, area, at, visible }: { fact: Fact; area: AreaProperties; at: Point; visible: ScreenRect } = $props()
 
   let width = $state(0)
   let height = $state(0)
@@ -24,6 +25,7 @@
 >
   <span class="name">{area.name ?? UNNAMED}</span>
   <span class="countries">{countryNames(area.countries)}</span>
+  <b>{fact.text}</b>
   <span class="stats">
     <span>{km(area.piste_km)}</span>
     <span>{verticalLabel(area.vertical_m)}</span>

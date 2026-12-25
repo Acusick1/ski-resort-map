@@ -1,26 +1,28 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import AreaDetail from './AreaDetail.svelte'
-  import DifficultyBar from './DifficultyBar.svelte'
-  import { count, countryNames, km, verticalLabel } from './format'
+  import { count, countryNames } from './format'
   import MatchCount from './MatchCount.svelte'
-  import { ROW_LIMIT, SORTS, sortAreas, sortValueLabel, type ResultsStatus, type SortKey } from './results'
+  import { ROW_LIMIT, sortAreas, type ResultsStatus, type SortKey } from './results'
+  import type { Ranking } from './prototype/useCases'
   import { UNNAMED, type AreaFeature, type AreaProperties } from './types'
 
   let {
+    ranking,
     status,
     inView,
     matches,
     showCount,
     outerScroller,
     altitude,
-    sort = $bindable(),
+    sort,
     hoverId,
     open,
     onhover,
     onselect,
     onclose,
   }: {
+    ranking: Ranking
     status: ResultsStatus
     inView: AreaFeature[]
     matches: AreaFeature[]
@@ -44,7 +46,9 @@
   const scroller = $derived(outerScroller ?? ownScroller!)
   let detail = $state<AreaDetail>()
 
-  const sorted = $derived(sortAreas(inView, sort, altitude))
+  const sorted = $derived(
+    sortAreas(inView, sort, altitude).sort((a, b) => ranking.value(b.properties) - ranking.value(a.properties)),
+  )
   const rows = $derived(sorted.slice(0, ROW_LIMIT))
   const openId = $derived(open?.id ?? null)
   const listed = $derived(rows.some((f) => f.properties.id === openId))
@@ -172,14 +176,6 @@
 <section class="results" aria-labelledby="results-heading" bind:this={section}>
   <div class="head" bind:this={head}>
     {#if showCount}<MatchCount {status} inView={inView.length} matching={matches.length} />{/if}
-    <label>
-      Sort
-      <select bind:value={sort}>
-        {#each SORTS as s (s.key)}
-          <option value={s.key}>{s.label}</option>
-        {/each}
-      </select>
-    </label>
   </div>
 
   {#if open && !listed}
@@ -209,11 +205,11 @@
               <span class="name">{p.name ?? UNNAMED}</span>
               <span class="country">{countryNames(p.countries)}</span>
               <span class="stats">
-                <span>{km(p.piste_km)}</span>
-                <span>{verticalLabel(p.vertical_m)}</span>
-                {#if sortValueLabel(p, sort)}<span class="extra">{sortValueLabel(p, sort)}</span>{/if}
+                <b>{ranking.fact(p).text}</b>
               </span>
-              <DifficultyBar area={p} />
+              <span class="meter" aria-hidden="true">
+                <i style:width="{ranking.fact(p).share * 100}%" style:background={ranking.fact(p).colour}></i>
+              </span>
             </button>
             {#if open && openId === p.id}
               <AreaDetail bind:this={detail} area={open} {altitude} place="row" {onclose} />
@@ -326,6 +322,20 @@
     color: #33404d;
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
+  }
+
+  .meter {
+    grid-column: 1 / -1;
+    height: 6px;
+    margin-top: 3px;
+    border-radius: 3px;
+    background: #e3e8ee;
+  }
+
+  .meter i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
   }
 
   .extra {

@@ -4,6 +4,9 @@ export const NAMES = 'area-names'
 // The hovered and open areas' names, which show even where they cover others.
 export const ACTIVE_NAMES = 'area-active-names'
 
+// PROTOTYPE. The areas from afar.
+export const DOTS = 'area-dots'
+
 export const OUTLINE_SOURCE = 'outlines'
 export const FILLS = 'area-fills'
 // More fill for the hovered and open areas.

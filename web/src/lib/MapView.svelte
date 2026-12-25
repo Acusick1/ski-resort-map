@@ -7,17 +7,22 @@
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
   import type { Altitude } from './filters'
   import { landColour } from './land'
-  import { addAreas, addLand, EMPTY, NONE, PISTE_ZOOM } from './mapLayers'
+  import { addAreas, addLand, AREA_COLOUR, EMPTY, NONE, PISTE_ZOOM } from './mapLayers'
+  import { DIFFICULTIES } from './format'
+  import { TEAL, type Ranking } from './prototype/useCases'
   import {
     ACTIVE_FILLS,
     ACTIVE_NAMES,
     BORDER,
     BORDER_EDGE,
+    DOTS,
     FILLS,
+    HILLSHADE,
     LAND,
     NAMES,
     OUTLINE_SOURCE,
     PISTE_SOURCE,
+    PISTES,
     SOURCE,
   } from './layers'
   import { MAX_PITCH, MIN_PITCH, PITCH, withCamera, withPitch, type Camera } from './mapHash'
@@ -35,6 +40,8 @@
     selectedId,
     hoverId,
     altitude,
+    ranking,
+    april,
     obscured,
     onselect,
     onhover,
@@ -47,6 +54,9 @@
     selectedId: string | null
     hoverId: string | null
     altitude: Altitude
+    ranking: Ranking
+    // Whether to colour the pistes by April snow.
+    april: boolean
     obscured: Obscured
     onselect: (id: string | null) => void
     onhover: (id: string | null) => void
@@ -129,6 +139,7 @@
       .map((f) => f.properties.id)
       .join('\n')
   })
+  const pisteFile = (id: string): string => `${april ? 'april' : 'difficulty'}/${id}`
   let pistes = $state.raw<ReadonlyMap<string, PisteCollection>>(new Map())
   // The hash `keepView` wrote, for a hash change that is still to come.
   let keptHash: string | null = null
@@ -206,7 +217,7 @@
         layer.id !== FILLS || zoom > (appearsById.get(id as string) ?? 0)
       const hit = (at: maplibregl.Point | [maplibregl.PointLike, maplibregl.PointLike]): string | undefined =>
         instance
-          .queryRenderedFeatures(at, { layers: [ACTIVE_NAMES, NAMES, ACTIVE_FILLS, FILLS] })
+          .queryRenderedFeatures(at, { layers: [ACTIVE_NAMES, NAMES, ACTIVE_FILLS, FILLS, DOTS] })
           .find(visible)?.properties['id'] as string | undefined
       return (
         hit(point) ??
@@ -402,7 +413,23 @@
 
   $effect(() => {
     if (!map || !styled) return
-    map.getSource<maplibregl.GeoJSONSource>(SOURCE)?.setData(areas ?? EMPTY)
+    map.getSource<maplibregl.GeoJSONSource>(SOURCE)?.setData(
+      areas
+        ? {
+            ...areas,
+            features: areas.features.map((f) => ({
+              ...f,
+              properties: {
+                id: f.properties.id,
+                name: f.properties.name,
+                piste_km: f.properties.piste_km,
+                rank: ranking.value(f.properties),
+                colour: ranking.colour?.(f.properties) ?? '#ffb000',
+              },
+            })),
+          }
+        : EMPTY,
+    )
   })
 
   // Keep the map's centre in the part the panel doesn't cover. The padding change is a move,
@@ -425,7 +452,11 @@
       features: shapes.map(({ type, geometry, properties: { id } }) => ({
         type,
         geometry,
-        properties: { id, appears_at: appearsById.get(id) },
+        properties: {
+          id,
+          appears_at: appearsById.get(id),
+          colour: areaById.has(id) ? (ranking.colour?.(areaById.get(id)!) ?? '#ffb000') : '#ffb000',
+        },
       })),
     })
   })
@@ -435,6 +466,7 @@
     const shown = idIn(shownIds)
     map.setFilter(NAMES, shown)
     map.setFilter(FILLS, shown)
+    map.setFilter(DOTS, shown)
   })
 
   $effect(() => {
@@ -454,27 +486,45 @@
 
   $effect(() => {
     if (!map || !styled) return
-    map.setPaintProperty(LAND, 'color-relief-color', landColour(altitude))
+    const plain: Expression = ['interpolate', ['linear'], ['elevation'], 0, '#f1f3f4', 4000, '#fbfcfd']
+    map.setPaintProperty(LAND, 'color-relief-color', ranking.colour ? plain : landColour(altitude))
+    map.setPaintProperty(
+      HILLSHADE,
+      'hillshade-exaggeration',
+      ranking.colour ? 0.15 : ['interpolate', ['linear'], ['zoom'], 5, 0.12, 10, 0.45],
+    )
+    const fill: Expression = ranking.colour ? ['get', 'colour'] : AREA_COLOUR
+    map.setPaintProperty(FILLS, 'fill-color', fill)
+    map.setPaintProperty(ACTIVE_FILLS, 'fill-color', fill)
+    map.setPaintProperty(BORDER, 'line-color', fill)
+    map.setPaintProperty(
+      PISTES,
+      'line-color',
+      (april
+        ? ['match', ['coalesce', ['get', 'april'], -1], ...TEAL.flatMap((c, i) => [i, c]), '#9aa3ad']
+        : ['match', ['coalesce', ['get', 'difficulty'], ''], ...DIFFICULTIES.flatMap((d) => [d.key, d.colour]), '#7a8290']) as unknown as Expression,
+    )
   })
 
   $effect(() => {
     for (const id of pisteKey.split('\n')) {
-      if (id === '' || untrack(() => pistes.has(id))) continue
-      void loadPistes(id).then((data) => {
-        if (data && !pistes.has(id)) pistes = new Map(pistes).set(id, data)
+      const key = pisteFile(id)
+      if (id === '' || untrack(() => pistes.has(key))) continue
+      void loadPistes(id, april ? 'prototype-april' : 'pistes').then((data) => {
+        if (data && !pistes.has(key)) pistes = new Map(pistes).set(key, data)
       })
     }
   })
 
   $effect(() => {
     if (!map || !styled) return
-    const features = pisteKey.split('\n').flatMap((id) => pistes.get(id)?.features ?? [])
+    const features = pisteKey.split('\n').flatMap((id) => pistes.get(pisteFile(id))?.features ?? [])
     map.getSource<maplibregl.GeoJSONSource>(PISTE_SOURCE)?.setData({ type: 'FeatureCollection', features })
   })
 </script>
 
 <div class="map" bind:this={container}></div>
-{#if mouse && pointed}<AreaTooltip area={pointed} at={mouse} visible={visibleRect()} />{/if}
+{#if mouse && pointed}<AreaTooltip fact={ranking.fact(pointed)} area={pointed} at={mouse} visible={visibleRect()} />{/if}
 
 <style>
   .map {

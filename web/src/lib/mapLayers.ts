@@ -6,6 +6,7 @@ import {
   ACTIVE_NAMES,
   BORDER,
   BORDER_EDGE,
+  DOTS,
   ELEVATION,
   FILLS,
   HILLSHADE,
@@ -38,7 +39,7 @@ const EXAGGERATION = 1.3
 
 export const PISTE_ZOOM = 9
 // Stands out from afar; white by the time the pistes show, so that they stand out.
-const AREA_COLOUR: Expression = ['interpolate', ['linear'], ['zoom'], PISTE_ZOOM - 1, '#ffb000', PISTE_ZOOM, '#ffffff']
+export const AREA_COLOUR: Expression = ['interpolate', ['linear'], ['zoom'], PISTE_ZOOM - 1, '#ffb000', PISTE_ZOOM, '#ffffff']
 const LIFT_ZOOM = 10.5
 
 // Each area fades in over the zoom level after it stops being a speck. Close up the fill thins out,
@@ -202,6 +203,30 @@ export const addAreas = (m: maplibregl.Map): void => {
   )
 
   m.addSource(SOURCE, { type: 'geojson', data: EMPTY })
+  // PROTOTYPE. From afar the areas are too small to show a colour, so dots do.
+  m.addLayer({
+    id: DOTS,
+    type: 'circle',
+    source: SOURCE,
+    filter: NONE,
+    maxzoom: 9,
+    paint: {
+      'circle-color': ['get', 'colour'],
+      'circle-radius': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        4,
+        ['interpolate', ['linear'], ['sqrt', ['get', 'piste_km']], 3, 2.5, 22, 8],
+        8,
+        ['interpolate', ['linear'], ['sqrt', ['get', 'piste_km']], 3, 5, 22, 15],
+      ],
+      'circle-stroke-color': '#fff',
+      'circle-stroke-width': 1,
+      'circle-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, 0.95, 8.75, 0],
+      'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, 0.95, 8.75, 0],
+    },
+  })
   // On top, so the basemap's names give way.
   const name: Pick<maplibregl.SymbolLayerSpecification, 'type' | 'source' | 'filter' | 'paint'> = {
     type: 'symbol',
@@ -219,7 +244,7 @@ export const addAreas = (m: maplibregl.Map): void => {
     'text-radial-offset': 0.7,
     'text-justify': 'auto',
     // Larger areas first.
-    'symbol-sort-key': ['-', 0, ['get', 'piste_km']],
+    'symbol-sort-key': ['-', 0, ['get', 'rank']],
     'text-padding': 6,
   }
   m.addLayer({ ...name, id: NAMES, layout })
