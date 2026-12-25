@@ -19,6 +19,7 @@ import {
   hoverLngLat,
   jumpTo,
   markedIds,
+  moveTo,
   namedIds,
   openFilters,
   outlinedIds,
@@ -91,8 +92,6 @@ test('markers show from afar, follow the filters and are gone once the pistes sh
 
 test('every matching area has the same outline once zoomed in, also when one is open', async ({ page }) => {
   await load(page)
-  await jumpTo(page, ARLBERG, 5)
-  expect(await outlinedIds(page)).toEqual([])
   await jumpTo(page, ARLBERG, 9)
   await expect.poll(() => outlinedIds(page)).toEqual(['arlberg-east', 'arlberg-west'])
   await row(page, /^Arlberg East/).click()
@@ -202,6 +201,22 @@ test('markers and names thinned out from afar appear on the way in', async ({ pa
   await jumpTo(page, [10.15, 47], 8)
   await expect.poll(() => namedIds(page)).toEqual(['big', 'small'])
 })
+
+// A tilted map is drawn from tiles of several zooms, deeper close to the camera.
+for (const zoom of [8.5, 9.1]) {
+  test(`at zoom ${zoom} an area keeps its name, and its marker until zoom 9, near and far`, async ({ page }) => {
+    await load(page)
+    await jumpTo(page, CHAMONIX, zoom)
+    const { width, height } = (await page.locator('.map').boundingBox())!
+    // In short steps, as `moveTo` can overshoot on longer ones.
+    for (const down of [0.95, 0.7, 0.5, 0.3, 0.15]) {
+      await moveTo(page, CHAMONIX, width * 0.6, height * down)
+      await expect.poll(() => namedIds(page)).toContain('chamonix')
+      expect((await markedIds(page)).includes('chamonix')).toBe(zoom < 9)
+      await expect.poll(() => outlinedIds(page)).toContain('chamonix')
+    }
+  })
+}
 
 test('clicking a marker opens its area', async ({ page }) => {
   await page.route('**/data/outlines.geojson', (route) => route.abort())

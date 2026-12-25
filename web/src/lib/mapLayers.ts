@@ -73,7 +73,7 @@ const byZoom = (...stops: [zoom: number, value: number][]): Expression => [
   ...stops.flat(),
 ]
 
-// Wider where they first show, so that the colours aren't lost.
+// Up to zoom 10, a fifth wider than an even growth would be, so that the colours aren't lost.
 const pisteWidth = (far: number, near: number): Expression =>
   byZoom([PISTE_ZOOM, far * 1.2], [10, (far + (near - far) / 5) * 1.2], [14, near])
 
@@ -130,6 +130,14 @@ export const repaint = (style: maplibregl.StyleSpecification): maplibregl.StyleS
     return layer
   }),
 })
+
+// Not zoom limits on the layers: those also apply to each tile, and a tilted map is drawn from tiles
+// of several zooms.
+export const showMarkers = (m: maplibregl.Map, show: boolean): void => {
+  for (const layer of [MARKERS, ACTIVE_MARKERS, MARKED_NAMES])
+    m.setLayoutProperty(layer, 'visibility', show ? 'visible' : 'none')
+  m.setLayoutProperty(NAMES, 'visibility', show ? 'none' : 'visible')
+}
 
 // Under the roads and names.
 export const addLand = (m: maplibregl.Map): void => {
@@ -198,7 +206,6 @@ export const addAreas = (m: maplibregl.Map): void => {
       id: OUTLINES,
       type: 'line',
       source: OUTLINE_SOURCE,
-      minzoom: OUTLINE_ZOOM,
       filter: NONE,
       layout: { 'line-join': 'round' },
       paint: {
@@ -265,7 +272,7 @@ export const addAreas = (m: maplibregl.Map): void => {
   m.addImage(MARKER, drawMarker(3), { pixelRatio: 3 })
   // Larger areas first.
   const sort: Expression = ['-', 0, ['get', 'piste_km']]
-  // Shared, so that both layers thin out the same markers.
+  // Shared, so that MARKERS and MARKED_NAMES thin out the same markers.
   const icon = { 'icon-padding': 1, 'symbol-sort-key': sort } as const
 
   m.addSource(MARKER_SOURCE, { type: 'geojson', data: EMPTY })
@@ -275,7 +282,6 @@ export const addAreas = (m: maplibregl.Map): void => {
   const markerLayer = {
     type: 'symbol',
     source: MARKER_SOURCE,
-    maxzoom: PISTE_ZOOM,
     filter: NONE,
     paint: { 'icon-opacity': MARKER_OPACITY },
   } as const
@@ -300,12 +306,11 @@ export const addAreas = (m: maplibregl.Map): void => {
   m.addLayer({
     ...nameLayer,
     id: MARKED_NAMES,
-    maxzoom: PISTE_ZOOM,
     layout: { ...nameLayout, ...icon, 'icon-image': MARKER, 'text-optional': true },
     paint: { ...nameLayer.paint, 'icon-opacity': MARKER_OPACITY },
   })
-  // A layer of its own, as faded markers would still take up room and clicks.
-  m.addLayer({ ...nameLayer, id: NAMES, minzoom: PISTE_ZOOM, layout: nameLayout })
+  // A layer of its own, for when the markers have faded, as they would still take up room and clicks.
+  m.addLayer({ ...nameLayer, id: NAMES, layout: nameLayout })
   m.addLayer({ ...markerLayer, id: ACTIVE_MARKERS, layout: { ...icon, 'icon-image': MARKER, 'icon-allow-overlap': true } })
   m.addLayer({ ...nameLayer, id: ACTIVE_NAMES, layout: { ...nameLayout, 'text-allow-overlap': true } })
 }

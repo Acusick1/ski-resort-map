@@ -311,7 +311,7 @@
   }
 
   .clear:hover {
-    background: var(--heading-surface-hover);
+    background: var(--nested-hover);
   }
 
   .levels {

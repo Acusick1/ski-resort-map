@@ -7,7 +7,7 @@
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
   import type { Altitude } from './filters'
   import { landColour, LOWLAND } from './land'
-  import { addAreas, addLand, EMPTY, NONE, OUTLINE_SEEN_ZOOM, PISTE_ZOOM, repaint } from './mapLayers'
+  import { addAreas, addLand, EMPTY, NONE, OUTLINE_SEEN_ZOOM, PISTE_ZOOM, repaint, showMarkers } from './mapLayers'
   import {
     ACTIVE_FILLS,
     ACTIVE_MARKERS,
@@ -99,6 +99,8 @@
   let mouse = $state.raw<maplibregl.Point | null>(null)
   // The area under the mouse.
   let pointedId = $state<string | null>(null)
+  // Whether the map is close enough for the pistes, where the areas' markers are gone.
+  let closeUp = $state(false)
   // Goes up once the map has come to rest or resized.
   let restVersion = $state(0)
   const areaById = $derived(new Map(areas?.features.map((f) => [f.properties.id, f.properties])))
@@ -206,7 +208,8 @@
       if (!styled) return null
       const reach = byMouse ? MOUSE_REACH : TOUCH_REACH
       const zoom = instance.getZoom()
-      // The fill of an area too small to see is on the map all the same. Its outline shows where it is.
+      // The fill of an area too small to see is on the map all the same, but
+      // counts only once its outline shows where it is.
       const visible = ({ layer, properties: { id } }: maplibregl.MapGeoJSONFeature): boolean =>
         layer.id !== FILLS || zoom > Math.min(OUTLINE_SEEN_ZOOM, appearsById.get(id as string) ?? 0)
       const hit = (at: maplibregl.Point | [maplibregl.PointLike, maplibregl.PointLike]): string | undefined =>
@@ -302,6 +305,11 @@
     // An effect that moves the map can end an earlier move at once. Untracked, so what this reads
     // doesn't run that effect again, which would move the map for ever.
     instance.on('moveend', () => untrack(onRest))
+    const onZoom = (): void => {
+      closeUp = instance.getZoom() >= PISTE_ZOOM
+    }
+    onZoom()
+    instance.on('zoom', onZoom)
     // At the end of a move the names can still be where they were drawn before it.
     instance.on('idle', () => {
       if (mouse) pointAt(mouse)
@@ -451,6 +459,11 @@
     // Not the active ones, as there can be room for their names a second time.
     const others = idIn([...shownIds].filter((id) => !active.includes(id)))
     for (const layer of [MARKED_NAMES, NAMES]) map.setFilter(layer, others)
+  })
+
+  $effect(() => {
+    if (!map || !styled) return
+    showMarkers(map, !closeUp)
   })
 
   $effect(() => {

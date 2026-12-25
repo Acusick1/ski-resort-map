@@ -16,6 +16,7 @@ import {
   isPhone,
   jumpTo,
   listScroller,
+  markedIds,
   openFilters,
   pagePoint,
   raiseSheet,
@@ -89,6 +90,8 @@ const openManyAreas = async (page: Page, spacing = CLOSE) => {
   const middle: [number, number] = [9 + 5.5 * spacing, 46 + 3.4 * spacing]
   await jumpTo(page, middle, spacing === APART ? 7.5 : 10 - Math.log2(spacing / CLOSE))
   if (spacing !== APART) await expect(heading(page)).toHaveText('120 in map view of 120 matching')
+  // Loaded, the map can still be placing the markers, which are all there is to click.
+  else await expect.poll(() => markedIds(page)).toContain('area-30')
 }
 
 test('areas open in turn under their rows and up close on the map, and Back returns', async ({ page }) => {
