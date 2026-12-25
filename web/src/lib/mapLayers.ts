@@ -11,7 +11,6 @@ import {
   HILLSHADE,
   LAND,
   LIFTS,
-  MARKED_NAMES,
   MARKER_SOURCE,
   MARKERS,
   NAMES,
@@ -131,12 +130,11 @@ export const repaint = (style: maplibregl.StyleSpecification): maplibregl.StyleS
   }),
 })
 
-// Not zoom limits on the layers: those also apply to each tile, and a tilted map is drawn from tiles
-// of several zooms.
+// Takes the faded markers off the map, as they would still take up room and clicks. Not by zoom
+// limits: those also apply to each tile, and a tilted map is drawn from tiles of several zooms.
 export const showMarkers = (m: maplibregl.Map, show: boolean): void => {
-  for (const layer of [MARKERS, ACTIVE_MARKERS, MARKED_NAMES])
-    m.setLayoutProperty(layer, 'visibility', show ? 'visible' : 'none')
-  m.setLayoutProperty(NAMES, 'visibility', show ? 'none' : 'visible')
+  for (const layer of [MARKERS, ACTIVE_MARKERS]) m.setLayoutProperty(layer, 'visibility', show ? 'visible' : 'none')
+  m.setLayoutProperty(NAMES, 'icon-image', show ? MARKER : undefined)
 }
 
 // Under the roads and names.
@@ -272,13 +270,13 @@ export const addAreas = (m: maplibregl.Map): void => {
   m.addImage(MARKER, drawMarker(3), { pixelRatio: 3 })
   // Larger areas first.
   const sort: Expression = ['-', 0, ['get', 'piste_km']]
-  // Shared, so that MARKERS and MARKED_NAMES thin out the same markers.
+  // Shared, so that MARKERS and NAMES thin out the same markers.
   const icon = { 'icon-padding': 1, 'symbol-sort-key': sort } as const
 
   m.addSource(MARKER_SOURCE, { type: 'geojson', data: EMPTY })
   m.addSource(SOURCE, { type: 'geojson', data: EMPTY })
   // The map places symbols from the top layer down, each where those before it leave room. So the
-  // basemap's names give way to these, and a marker in MARKERS shows only where MARKED_NAMES has none yet.
+  // basemap's names give way to these, and a marker in MARKERS shows only where NAMES has none yet.
   const markerLayer = {
     type: 'symbol',
     source: MARKER_SOURCE,
@@ -305,12 +303,10 @@ export const addAreas = (m: maplibregl.Map): void => {
   m.addLayer({ ...markerLayer, id: MARKERS, layout: { ...icon, 'icon-image': MARKER } })
   m.addLayer({
     ...nameLayer,
-    id: MARKED_NAMES,
+    id: NAMES,
     layout: { ...nameLayout, ...icon, 'icon-image': MARKER, 'text-optional': true },
     paint: { ...nameLayer.paint, 'icon-opacity': MARKER_OPACITY },
   })
-  // A layer of its own, for when the markers have faded, as they would still take up room and clicks.
-  m.addLayer({ ...nameLayer, id: NAMES, layout: nameLayout })
   m.addLayer({ ...markerLayer, id: ACTIVE_MARKERS, layout: { ...icon, 'icon-image': MARKER, 'icon-allow-overlap': true } })
   m.addLayer({ ...nameLayer, id: ACTIVE_NAMES, layout: { ...nameLayout, 'text-allow-overlap': true } })
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ACTIVE_MARKERS, ACTIVE_NAMES, FILLS, HILLSHADE, LAND, LIFTS, OUTLINE_SOURCE } from '../src/lib/layers'
+import { ACTIVE_MARKERS, ACTIVE_NAMES, FILLS, HILLSHADE, LAND, LIFTS, NAMES, OUTLINE_SOURCE } from '../src/lib/layers'
 import {
   altitudeSlider,
   brightnessAt,
@@ -202,6 +202,19 @@ test('markers and names thinned out from afar appear on the way in', async ({ pa
   await expect.poll(() => namedIds(page)).toEqual(['big', 'small'])
 })
 
+// Whether a name is right above or below a point, clear of its marker.
+const nameBeside = (page: Page, lngLat: [number, number]) =>
+  page.evaluate(
+    ([c, layer]) => {
+      const { x, y } = window.__map.project(c)
+      return [-1, 1].some((side) => {
+        const edges = [y + side * 11, y + side * 18].sort((a, b) => a - b) as [number, number]
+        return window.__map.queryRenderedFeatures([[x - 5, edges[0]], [x + 5, edges[1]]], { layers: [layer] }).length > 0
+      })
+    },
+    [lngLat, NAMES] as const,
+  )
+
 // A tilted map is drawn from tiles of several zooms, deeper close to the camera.
 for (const zoom of [8.5, 9.1]) {
   test(`at zoom ${zoom} an area keeps its name, and its marker until zoom 9, near and far`, async ({ page }) => {
@@ -211,12 +224,52 @@ for (const zoom of [8.5, 9.1]) {
     // In short steps, as `moveTo` can overshoot on longer ones.
     for (const down of [0.95, 0.7, 0.5, 0.3, 0.15]) {
       await moveTo(page, CHAMONIX, width * 0.6, height * down)
-      await expect.poll(() => namedIds(page)).toContain('chamonix')
+      await expect.poll(() => nameBeside(page, CHAMONIX)).toBe(true)
       expect((await markedIds(page)).includes('chamonix')).toBe(zoom < 9)
       await expect.poll(() => outlinedIds(page)).toContain('chamonix')
     }
   })
 }
+
+test('names stay while the map crosses the zoom where the markers go, both ways', async ({ page }) => {
+  // So that only the name is white.
+  await page.route('**/data/{outlines.geojson,pistes/**}', (route) => route.abort())
+  await load(page)
+  await jumpTo(page, CHAMONIX, 8.6)
+  for (const zoom of [9.4, 8.6]) {
+    await expect.poll(() => nameBeside(page, CHAMONIX)).toBe(true)
+    // For the name to fade in.
+    await page.waitForTimeout(500)
+    const whitest = await page.evaluate(
+      ([to, at]) =>
+        new Promise<number[]>((resolve) => {
+          const m = window.__map
+          const frames: number[] = []
+          const look = () => {
+            const gl = m.getCanvas().getContext('webgl2')!
+            const scale = m.getPixelRatio()
+            const { x, y } = m.project(at)
+            const [width, height] = [120 * scale, 60 * scale]
+            const pixels = new Uint8Array(width * height * 4)
+            // Beside the marker, from the bottom up as WebGL counts.
+            const read = (top: number) => {
+              gl.readPixels((x - 60) * scale, gl.drawingBufferHeight - (y + top + 60) * scale, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+              return pixels.reduce((most, v, i) => (i % 4 === 0 ? Math.max(most, v) : most), 0)
+            }
+            frames.push(Math.max(read(8), read(-68)))
+          }
+          m.on('render', look)
+          m.once('moveend', () => {
+            m.off('render', look)
+            resolve(frames)
+          })
+          m.easeTo({ zoom: to, duration: 1500 })
+        }),
+      [zoom, CHAMONIX] as const,
+    )
+    expect(Math.min(...whitest)).toBeGreaterThan(200)
+  }
+})
 
 test('clicking a marker opens its area', async ({ page }) => {
   await page.route('**/data/outlines.geojson', (route) => route.abort())

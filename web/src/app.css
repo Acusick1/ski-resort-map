@@ -8,8 +8,6 @@
   --raised: #243047;
   --heading-surface: #2a374f;
   --heading-surface-hover: #364663;
-  /* On a row that is itself hovered. */
-  --nested-hover: #364663;
   --hover: #283650;
   --open: #2c3f61;
   --input: #141c2b;

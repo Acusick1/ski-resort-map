@@ -14,7 +14,6 @@
     ACTIVE_NAMES,
     FILLS,
     LAND,
-    MARKED_NAMES,
     MARKER_SOURCE,
     MARKERS,
     NAMES,
@@ -73,7 +72,7 @@
   const MOUSE_REACH = 6
   const TOUCH_REACH = 14
 
-  const HIT_LAYERS = [ACTIVE_NAMES, ACTIVE_MARKERS, NAMES, MARKED_NAMES, MARKERS, ACTIVE_FILLS, FILLS]
+  const HIT_LAYERS = [ACTIVE_NAMES, ACTIVE_MARKERS, NAMES, MARKERS, ACTIVE_FILLS, FILLS]
 
   // How close together two clicks or taps are one double click: as MapLibre has it for taps.
   const DOUBLE_CLICK_MS = 500
@@ -457,8 +456,7 @@
     const active = [selectedId, hoverId].filter((id): id is string => id !== null && shownIds.has(id))
     for (const layer of [ACTIVE_NAMES, ACTIVE_MARKERS, ACTIVE_FILLS]) map.setFilter(layer, idIn(active))
     // Not the active ones, as there can be room for their names a second time.
-    const others = idIn([...shownIds].filter((id) => !active.includes(id)))
-    for (const layer of [MARKED_NAMES, NAMES]) map.setFilter(layer, others)
+    map.setFilter(NAMES, idIn([...shownIds].filter((id) => !active.includes(id))))
   })
 
   $effect(() => {
