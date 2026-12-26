@@ -188,5 +188,5 @@ export const loadApril = async (): Promise<Record<string, April>> => {
 }
 
 // The app's usual filters.
-export const OWN = { id: 'own', name: 'Build your own', tab: 'Your own' } as const
+export const OWN = { id: 'own', name: 'Custom', tab: 'Custom' } as const
 export type Mode = UseCaseId | typeof OWN.id
