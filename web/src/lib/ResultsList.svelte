@@ -2,9 +2,9 @@
   import { tick } from 'svelte'
   import AreaDetail from './AreaDetail.svelte'
   import DifficultyBar from './DifficultyBar.svelte'
-  import { count, countryNames } from './format'
+  import { count, countryNames, km, verticalLabel } from './format'
   import MatchCount from './MatchCount.svelte'
-  import { ROW_LIMIT, sortAreas, type ResultsStatus, type SortKey } from './results'
+  import { ROW_LIMIT, SORTS, sortAreas, sortValueLabel, type ResultsStatus, type SortKey } from './results'
   import type { Ranking } from './prototype/useCases'
   import { UNNAMED, type AreaFeature, type AreaProperties } from './types'
 
@@ -16,14 +16,15 @@
     showCount,
     outerScroller,
     altitude,
-    sort,
+    sort = $bindable(),
     hoverId,
     open,
     onhover,
     onselect,
     onclose,
   }: {
-    ranking: Ranking
+    // Orders the list and says why. Null with the usual filters, where the sort does.
+    ranking: Ranking | null
     status: ResultsStatus
     inView: AreaFeature[]
     matches: AreaFeature[]
@@ -48,7 +49,9 @@
   let detail = $state<AreaDetail>()
 
   const sorted = $derived(
-    sortAreas(inView, sort, altitude).sort((a, b) => ranking.value(b.properties) - ranking.value(a.properties)),
+    ranking
+      ? inView.toSorted((a, b) => ranking.value(b.properties) - ranking.value(a.properties))
+      : sortAreas(inView, sort, altitude),
   )
   const rows = $derived(sorted.slice(0, ROW_LIMIT))
   const openId = $derived(open?.id ?? null)
@@ -177,6 +180,14 @@
 <section class="results" aria-labelledby="results-heading" bind:this={section}>
   <div class="head" bind:this={head}>
     {#if showCount}<MatchCount {status} inView={inView.length} matching={matches.length} />{/if}
+    {#if !ranking}<label>
+      Sort
+      <select bind:value={sort}>
+        {#each SORTS as s (s.key)}
+          <option value={s.key}>{s.label}</option>
+        {/each}
+      </select>
+    </label>{/if}
   </div>
 
   {#if open && !listed}
@@ -206,12 +217,15 @@
               <span class="name">{p.name ?? UNNAMED}</span>
               <span class="country">{countryNames(p.countries)}</span>
               <span class="stats">
-                <b>{ranking.fact(p).text}</b>
+                {#if ranking}<b>{ranking.fact(p).text}</b>{:else}
+                <span>{km(p.piste_km)}</span>
+                <span>{verticalLabel(p.vertical_m)}</span>
+                {#if sortValueLabel(p, sort)}<span class="extra">{sortValueLabel(p, sort)}</span>{/if}{/if}
               </span>
-              {#if ranking.byDifficulty}
-                <DifficultyBar area={p} />
-              {:else}
+              {#if ranking && !ranking.byDifficulty}
                 <span class="meter" aria-hidden="true"><i style:width="{ranking.fact(p).share * 100}%"></i></span>
+              {:else}
+                <DifficultyBar area={p} />
               {/if}
             </button>
             {#if open && openId === p.id}

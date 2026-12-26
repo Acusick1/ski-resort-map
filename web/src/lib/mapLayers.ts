@@ -139,10 +139,19 @@ export const showMarkers = (m: maplibregl.Map, show: boolean): void => {
   m.setLayoutProperty(NAMES, 'icon-image', show ? MARKER : undefined)
 }
 
-// PROTOTYPE. Fades the pistes that don't matter to the group. Their colours stay as they are.
+// PROTOTYPE. Fades the pistes the use case isn't about. Their colours stay as they are.
 export const fadePistes = (m: maplibregl.Map, faded: readonly string[]): void => {
   const at = (full: number): Expression | number =>
-    faded.length === 0 ? full : ['match', ['coalesce', ['get', 'difficulty'], ''], [...faded], 0.15 * full, full]
+    faded.length === 0 ? full : ['match', ['coalesce', ['get', 'difficulty'], ''], [...faded], 0.4 * full, full]
+  // The rest also widen, as black pistes are otherwise lost on the grey of an area.
+  const wide = (far: number, near: number): Expression => {
+    const width = (w: number): Expression | number =>
+      faded.length === 0 ? w : ['match', ['coalesce', ['get', 'difficulty'], ''], [...faded], w, w * 1.7]
+    return ['interpolate', ['linear'], ['zoom'], PISTE_ZOOM, width(far * 1.2), 10, width((far + (near - far) / 5) * 1.2), 14, width(near)]
+  }
+  m.setPaintProperty(PISTES, 'line-width', wide(0.8, 4))
+  m.setPaintProperty(PISTE_EDGES, 'line-width', wide(1.5, 6.5))
+  m.setLayoutProperty(PISTES, 'line-sort-key', at(1))
   m.setPaintProperty(PISTES, 'line-opacity', at(1))
   m.setPaintProperty(PISTE_EDGES, 'line-opacity', ['interpolate', ['linear'], ['zoom'], PISTE_ZOOM - 0.5, 0, PISTE_ZOOM + 0.5, at(0.9)])
 }

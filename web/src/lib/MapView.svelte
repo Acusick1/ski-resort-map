@@ -53,7 +53,8 @@
     selectedId: string | null
     hoverId: string | null
     altitude: Altitude
-    ranking: Ranking
+    // Null with the usual filters.
+    ranking: Ranking | null
     // The least April snow, in percent, to colour the land from. Null colours it by altitude.
     april: number | null
     obscured: Obscured
@@ -372,6 +373,12 @@
     replaceHash(keptHash)
   }
 
+  // PROTOTYPE. Back to the opening view.
+  export function resetView(): void {
+    flyingFrame = null
+    map?.easeTo({ center: [10, 47], zoom: 4.5, pitch: PITCH, bearing: 0, padding: padding(), duration: 900 })
+  }
+
   export function setView(view: Camera): void {
     map?.jumpTo({ ...view, padding: padding() })
   }
@@ -481,7 +488,7 @@
 
   $effect(() => {
     if (!map || !styled) return
-    fadePistes(map, ranking.faded ?? [])
+    fadePistes(map, ranking?.faded ?? [])
   })
 
   $effect(() => {
@@ -501,7 +508,7 @@
 </script>
 
 <div class="map" style:background={LOWLAND} bind:this={container}></div>
-{#if mouse && pointed}<AreaTooltip fact={ranking.fact(pointed)} area={pointed} at={mouse} visible={visibleRect()} />{/if}
+{#if mouse && pointed}<AreaTooltip fact={ranking?.fact(pointed).text} area={pointed} at={mouse} visible={visibleRect()} />{/if}
 
 <style>
   .map {

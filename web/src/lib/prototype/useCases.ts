@@ -1,5 +1,5 @@
-// PROTOTYPE, throwaway. Three ways to pick a use case, switchable via `?variant=`, on the app's one
-// page. A use case is a question, one control and a ranking. As #66 decided, areas are only ever white,
+// PROTOTYPE, throwaway. The app opens on a choice of what matters most; each use case is one control
+// and a ranking, and the last choice is the app's usual filters. As #66 decided, areas are only ever white,
 // so what a use case changes on the map is which areas show, the land's colour, and which pistes fade.
 import type { ExpressionSpecification } from 'maplibre-gl'
 import { kmAbove } from '../filters'
@@ -23,10 +23,11 @@ export type Ranking = {
 }
 export type UseCase = {
   id: UseCaseId
+  name: string
   tab: string
-  question: string
   explain: (option: string) => string
-  prompt: string
+  // What the land's colour shows, where that is the point.
+  land?: 'altitude' | 'april'
   options: Option[]
   initial: string
   rank: (option: string, april: Record<string, April>) => Ranking
@@ -61,15 +62,14 @@ const MIN_KM_ABOVE: Record<string, number> = { 1500: 40, 2000: 40, 2500: 20, 300
 export const USE_CASES: UseCase[] = [
   {
     id: 'size',
-    tab: 'Biggest',
-    question: 'Where can I cover the most ground?',
-    explain: () => 'Pistes you can ski between without a bus. Larger resorts keep their marker and name first.',
-    prompt: 'At least',
+    name: 'Resort size',
+    tab: 'Size',
+    explain: () => 'Linked pistes only: what you can ski without a bus.',
     options: [
       { value: '0', label: 'Any' },
-      { value: '50', label: '50 km' },
-      { value: '100', label: '100 km' },
-      { value: '200', label: '200 km' },
+      { value: '50', label: '50 km+' },
+      { value: '100', label: '100 km+' },
+      { value: '200', label: '200 km+' },
     ],
     initial: '0',
     rank: (option) => {
@@ -85,11 +85,11 @@ export const USE_CASES: UseCase[] = [
   },
   {
     id: 'high',
-    tab: 'High up',
-    question: 'Where can I ski high?',
-    explain: (o) => `Lighter land is above ${num(+o)} m, up to white. Ranked by how much of the resort is up there, with at least ${MIN_KM_ABOVE[o]} km.`,
-    prompt: 'Above',
-    options: ['1500', '2000', '2500', '3000'].map((value) => ({ value, label: `${num(+value)} m` })),
+    name: 'Resort height',
+    tab: 'Height',
+    land: 'altitude',
+    explain: (o) => `Ranked by how much of each resort is above ${num(+o)} m, with at least ${MIN_KM_ABOVE[o]} km.`,
+    options: ['1500', '2000', '2500', '3000'].map((value) => ({ value, label: `${num(+value)} m+` })),
     initial: '2000',
     rank: (option) => ({
       matches: (p) => kmAbove(p, +option) >= MIN_KM_ABOVE[option]!,
@@ -102,11 +102,11 @@ export const USE_CASES: UseCase[] = [
   },
   {
     id: 'spring',
-    tab: 'Spring',
-    question: 'Where does the snow last into April?',
+    name: 'Spring snow',
+    tab: 'Spring snow',
+    land: 'april',
     explain: (o) =>
-      `Lighter land had snow in April more often, up to white for always. Ranked by how much of the resort had natural snow at least ${o}% of the time in April, seen by satellite 2010–2019, with at least ${MIN_KM} km. Lifts may close sooner.`,
-    prompt: 'Snow in April',
+      `Ranked by how much of each resort had natural snow at least ${o}% of the time, seen by satellite, with at least ${MIN_KM} km. Lifts may close sooner.`,
     options: [
       { value: '80', label: '80%+' },
       { value: '90', label: '90%+' },
@@ -127,19 +127,18 @@ export const USE_CASES: UseCase[] = [
   },
   {
     id: 'group',
-    tab: 'Our group',
-    question: 'Where suits the people I ski with?',
+    name: 'Piste difficulty',
+    tab: 'Difficulty',
     explain: (o) =>
       ({
-        easy: 'Ranked by the share of pistes that are green or blue, with at least 40 km of them. Red and black pistes fade close up.',
+        easy: 'Ranked by the share of pistes that are green or blue, with at least 40 km of them.',
         mixed: 'Ranked so both halves have plenty: the smaller of easy (green, blue) and harder (red, black) km.',
-        hard: 'Ranked by km of black piste. Other pistes fade close up.',
+        hard: 'Ranked by km of black piste.',
       })[o]!,
-    prompt: "We're",
     options: [
-      { value: 'easy', label: 'Learning' },
-      { value: 'mixed', label: 'Mixed' },
-      { value: 'hard', label: 'Experts' },
+      { value: 'easy', label: 'Mostly easy' },
+      { value: 'mixed', label: 'Even mix' },
+      { value: 'hard', label: 'Most black' },
     ],
     initial: 'easy',
     rank: (option) => {
@@ -188,9 +187,6 @@ export const loadApril = async (): Promise<Record<string, April>> => {
   return response.ok ? ((await response.json()) as Record<string, April>) : {}
 }
 
-export type VariantId = 'A' | 'B' | 'C'
-export const VARIANTS: Record<VariantId, string> = {
-  A: 'Tabs in the panel',
-  B: 'Buttons on the map',
-  C: 'Start with a question',
-}
+// The app's usual filters.
+export const OWN = { id: 'own', name: 'Build your own', tab: 'Your own' } as const
+export type Mode = UseCaseId | typeof OWN.id
