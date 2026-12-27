@@ -14,7 +14,7 @@ from ski_pipeline.config import DIFFICULTIES, LEVELS, Config, Override
 from ski_pipeline.geo import band_km, line_km, segment_midpoints
 from ski_pipeline.glacier import GlacierIndex
 from ski_pipeline.network import VertexSet
-from ski_pipeline.outline import Outline, outline, outline_line
+from ski_pipeline.outline import Outline, inside_point, outline, outline_line
 from ski_pipeline.pistes import PisteFeature, PisteLine, piste_coordinates, piste_features
 from ski_pipeline.snow import SnowInputs, SnowKind, SnowReliability, SnowSource
 from ski_pipeline.snow_cover import SnowCover
@@ -371,6 +371,7 @@ def _feature(
     config: Config,
     snow: SnowSource,
     override: Override | None,
+    shape: Outline | None,
 ) -> LinkedAreaFeature | None:
     ordered, majority = _candidates(component, kept, totals)
     centre = component.centroid.mean()
@@ -379,7 +380,6 @@ def _feature(
     display = ordered[0]
     majority_ids = sorted(a.id for a in ordered if a.id in majority)
     contributing = [a for a in ordered if component.area_km[a.id] > 0]
-    location = display.location if display.id in majority and display.location else centre
     top, base = component.elevation.max_z, component.elevation.min_z
     summit = None if top is None else round(top)
     bottom = None if base is None else round(base)
@@ -394,6 +394,12 @@ def _feature(
         area_id = majority_ids[0]
     else:
         area_id = f"component-{component.first_id}"
+    if shape is None:
+        raise BuildError(f"linked area {area_id} has no outline")
+    if not shape.is_valid:
+        raise BuildError(f"linked area {area_id} has an invalid outline after rounding")
+    source = [display.location] if display.id in majority and display.location else []
+    location = inside_point(shape, [*source, centre])
     piste_elevation = component.snow.mean_elevation()
     metric = (
         None
@@ -411,7 +417,7 @@ def _feature(
         "type": "Feature",
         "geometry": {
             "type": "Point",
-            "coordinates": [round(location[0], 5), round(location[1], 5)],
+            "coordinates": list(location),
         },
         "properties": {
             "id": area_id,
@@ -575,17 +581,11 @@ def build(
             component.pistes.clear()
             continue
         override = by_key.get(group) if isinstance(group, str) else None
-        emitted = _feature(component, kept, totals, config, snow, override)
-        if emitted is not None:
+        shape = outline(component.outline_lines, config.outline_buffer_m, config.outline_simplify_m)
+        emitted = _feature(component, kept, totals, config, snow, override, shape)
+        if emitted is not None and shape is not None:
             features.append(emitted)
             area_id = emitted["properties"]["id"]
-            shape = outline(
-                component.outline_lines, config.outline_buffer_m, config.outline_simplify_m
-            )
-            if shape is None:
-                raise BuildError(f"linked area {area_id} has no outline")
-            if not shape.is_valid:
-                raise BuildError(f"linked area {area_id} has an invalid outline after rounding")
             outlines.append(_outline_feature(area_id, shape))
             pistes[area_id] = _collection(piste_features(component.pistes))
         component.outline_lines.clear()

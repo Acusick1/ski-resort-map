@@ -1,8 +1,8 @@
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString, MultiPolygon, Polygon
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.validation import make_valid
 
@@ -10,6 +10,9 @@ from ski_pipeline.network import Floats, project, unproject
 
 # 4 decimal places of a degree is about 10 m.
 DECIMALS = 4
+# An area's map point is rounded to 5 decimal places, about 1 m.
+POINT_DECIMALS = 5
+WIDEST_TOLERANCE_M = 10.0
 
 Outline = Polygon | MultiPolygon
 
@@ -36,6 +39,20 @@ def outline(lines: Sequence[LineString], buffer_m: float, simplify_m: float) -> 
     simplified = shapely.simplify(filled, simplify_m, preserve_topology=True)
     lonlat = shapely.transform(simplified, unproject)
     return rounded(lonlat)
+
+
+def inside_point(shape: Outline, candidates: Iterable[tuple[float, float]]) -> tuple[float, float]:
+    """The first candidate inside shape once rounded to POINT_DECIMALS, else the centre of the
+    widest spot of its largest part, which is where the most skiing is."""
+    for lon, lat in candidates:
+        point = (round(lon, POINT_DECIMALS), round(lat, POINT_DECIMALS))
+        if shape.contains(Point(point)):
+            return point
+    largest = max(shapely.get_parts(shape), key=lambda part: part.area)
+    metres = shapely.transform(largest, project)
+    centre = shapely.get_point(shapely.maximum_inscribed_circle(metres, WIDEST_TOLERANCE_M), 0)
+    lon, lat = unproject(np.array([[centre.x, centre.y]]))[0]
+    return (round(float(lon), POINT_DECIMALS), round(float(lat), POINT_DECIMALS))
 
 
 def _round_coords(coords: Floats) -> Floats:
