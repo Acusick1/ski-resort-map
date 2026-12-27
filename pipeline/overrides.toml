@@ -33,10 +33,13 @@ villages = [
   "Champagny-en-Vanoise", "Montchavin-Les Coches", "Montalbert",
 ]
 
+# Morzine and Les Gets join Avoriaz by lift, but OpenSkiMap maps them apart.
 [portes-du-soleil]
 name = "Portes du Soleil"
-at = [[6.79399, 46.20908]]
-villages = ["Avoriaz", "Champéry", "Les Crosets", "Champoussin", "Morgins", "Châtel"]
+at = [[6.79399, 46.20908], [6.70353, 46.15223], [6.65510, 46.16745]]
+villages = [
+  "Avoriaz", "Champéry", "Les Crosets", "Champoussin", "Morgins", "Châtel", "Morzine", "Les Gets",
+]
 
 # Both Livigno sides belong to one OpenSkiMap ski area but are not linked by lift.
 [livigno-carosello]
@@ -48,3 +51,215 @@ villages = ["Livigno"]
 name = "Livigno Mottolino"
 at = [[10.15461, 46.52510]]
 villages = ["Livigno", "Trepalle"]
+
+# Named after its largest ski area, Alta Badia.
+[sella-ronda]
+name = "Sella Ronda"
+at = [[11.90340, 46.56326]]
+
+# Named after its largest ski area, Montgenèvre.
+[via-lattea]
+name = "Via Lattea"
+at = [[6.73175, 44.92796]]
+
+# Areas below are one ski area split by gaps in the OpenSkiMap links, joined here.
+
+# Pal and Arinsal join by a cable car that belongs to no ski area in OpenSkiMap.
+[pal-arinsal]
+name = "Pal-Arinsal"
+at = [[1.48478, 42.53781], [1.46148, 42.57135]]
+
+# The Horn joins the Hahnenkamm by the ski bus through Kitzbühel, like Rendl in Ski Arlberg.
+[kitzski]
+name = "KitzSki"
+at = [[12.35491, 47.33722], [12.42472, 47.46287]]
+
+[are]
+name = "Åre"
+at = [[13.03674, 63.41340], [12.95191, 63.40039]]
+
+[silvretta-montafon]
+name = "Silvretta Montafon"
+at = [[9.98899, 47.01453], [9.96936, 47.07142]]
+
+[hochkonig]
+name = "Hochkönig"
+at = [[13.05122, 47.37983], [12.94087, 47.38451]]
+
+[seiser-alm]
+name = "Seiser Alm"
+at = [[11.63618, 46.54055], [11.66652, 46.52242]]
+
+[gitschberg-jochtal]
+name = "Gitschberg Jochtal"
+at = [[11.63037, 46.83551], [11.60289, 46.84317]]
+
+[bad-kleinkirchheim]
+name = "Bad Kleinkirchheim"
+at = [[13.78382, 46.81243], [13.75331, 46.83546]]
+
+[turracher-hohe]
+name = "Turracher Höhe"
+at = [[13.87258, 46.92758], [13.88642, 46.92548]]
+
+[mariborsko-pohorje]
+name = "Mariborsko Pohorje"
+at = [[15.55485, 46.51331], [15.58950, 46.52179]]
+
+[strandafjellet]
+name = "Strandafjellet"
+at = [[6.83615, 62.29118], [6.84827, 62.29695]]
+
+# Areas below are split for real: no lift joins them, so they only get their own names.
+
+[mayrhofen]
+name = "Mayrhofen"
+at = [[11.78587, 47.16297]]
+
+[mayrhofen-ahorn]
+name = "Mayrhofen Ahorn"
+at = [[11.86196, 47.14041]]
+
+# The gondola between them is only proposed.
+[axamer-lizum]
+name = "Axamer Lizum"
+at = [[11.31709, 47.19768]]
+
+[muttereralm]
+name = "Muttereralm"
+at = [[11.33816, 47.21462]]
+
+# Cordon, mapped as part of Les Portes du Mont-Blanc.
+[cordon]
+name = "Cordon"
+at = [[6.58703, 45.91303]]
+
+# Areas below only get a readable name in place of OpenSkiMap's, which joins several names.
+
+[zermatt-cervinia]
+name = "Zermatt–Cervinia"
+at = [[7.71719, 45.96133]]
+
+[kronplatz]
+name = "Kronplatz"
+at = [[11.95425, 46.74183]]
+
+[drei-zinnen]
+name = "Drei Zinnen"
+at = [[12.37069, 46.66157]]
+
+[klausberg]
+name = "Klausberg"
+at = [[11.99166, 46.97889]]
+
+[plose]
+name = "Plose"
+at = [[11.71352, 46.68801]]
+
+[schoneben]
+name = "Schöneben"
+at = [[10.51003, 46.79394]]
+
+[paganella]
+name = "Paganella"
+at = [[11.02393, 46.15470]]
+
+[folgaria]
+name = "Folgaria"
+at = [[11.20425, 45.89768]]
+
+[monte-cimone]
+name = "Monte Cimone"
+at = [[10.70574, 44.20875]]
+
+[zoncolan]
+name = "Zoncolan"
+at = [[12.93390, 46.50579]]
+
+[tarvisio]
+name = "Tarvisio"
+at = [[13.52521, 46.47710]]
+
+[sella-nevea]
+name = "Sella Nevea–Kanin"
+at = [[13.48108, 46.36718]]
+
+[nassfeld]
+name = "Nassfeld"
+at = [[13.26141, 46.58211]]
+
+[brigels-waltensburg-andiast]
+name = "Brigels-Waltensburg-Andiast"
+at = [[9.07866, 46.78770]]
+
+[font-romeu]
+name = "Font-Romeu Pyrénées 2000"
+at = [[2.02900, 42.52422]]
+
+[les-angles]
+name = "Les Angles"
+at = [[2.05187, 42.57056]]
+
+[chaillol]
+name = "Chaillol"
+at = [[6.16035, 44.69079]]
+
+[la-pierre-saint-martin]
+name = "La Pierre Saint-Martin"
+at = [[-0.73961, 42.97546]]
+
+[valgrande-pajares]
+name = "Valgrande-Pajares"
+at = [[-5.78037, 42.97311]]
+
+[sierra-nevada]
+name = "Sierra Nevada"
+at = [[-3.38869, 37.07579]]
+
+[grosser-arber]
+name = "Großer Arber"
+at = [[13.13953, 49.12128]]
+
+[jested]
+name = "Ještěd"
+at = [[14.99901, 50.72665]]
+
+[kotelnica-bialczanska]
+name = "Kotelnica Białczańska"
+at = [[20.08848, 49.38039]]
+
+[bukovel]
+name = "Bukovel"
+at = [[24.39594, 48.36024]]
+
+[jahorina]
+name = "Jahorina"
+at = [[18.57465, 43.72728]]
+
+[chepelare]
+name = "Chepelare"
+at = [[24.67362, 41.69964]]
+
+[kalavryta]
+name = "Kalavryta"
+at = [[22.19223, 37.99908]]
+
+[levi]
+name = "Levi"
+at = [[24.85672, 67.78549]]
+
+[yllas]
+name = "Ylläs"
+at = [[24.22292, 67.56451]]
+
+[pallas]
+name = "Pallas"
+at = [[24.04667, 68.05607]]
+
+[saariselka]
+name = "Saariselkä"
+at = [[27.44989, 68.42700]]
+
+[ruka]
+name = "Ruka"
+at = [[29.17352, 66.16795]]
