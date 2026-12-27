@@ -8,7 +8,7 @@ from ski_pipeline.geo import segment_km, segment_midpoints
 from ski_pipeline.pistes import PisteLine
 from ski_pipeline.snow_cover import SnowCover
 
-# Shares of clear April observations, in percent, that april_snow_km counts piste km at.
+# Shares, in percent, that april_snow_km is published at.
 APRIL_SNOW_SHARES = (80, 90, 95)
 
 

@@ -411,6 +411,7 @@ def _feature(
             )
         )
     )
+    # Summed by segment, so it can drift a hair above piste_km, which is measured by line.
     snow_km = component.snow.april_snow_km()
     return {
         "type": "Feature",

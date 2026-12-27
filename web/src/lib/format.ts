@@ -1,4 +1,4 @@
-import type { AreaProperties, Level } from './types'
+import type { AprilSnowKm, Level } from './types'
 
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
 
@@ -32,8 +32,8 @@ export const verticalLabel = (metres: number | null): string =>
   metres === null ? 'Vertical unknown' : `${count(metres)} m vertical`
 
 // The piste km with snow in at least 95% of clear April observations, or null for a dataset without it.
-export const aprilSnowLabel = (area: AreaProperties): string | null => {
-  if (area.april_snow_km === undefined) return null
-  if (area.april_snow_km === null) return 'No April snow data'
-  return `${num(area.april_snow_km['95'])} of ${km(area.piste_km)} with April snow`
+export const aprilSnowLabel = (snowKm: AprilSnowKm | null | undefined, pisteKm: number): string | null => {
+  if (snowKm === undefined) return null
+  if (snowKm === null) return 'No April snow data'
+  return `${num(snowKm['95'])} of ${km(pisteKm)} with April snow`
 }

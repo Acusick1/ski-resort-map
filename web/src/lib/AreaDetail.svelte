@@ -31,7 +31,7 @@
     return root
   }
 
-  const aprilSnow = $derived(aprilSnowLabel(area))
+  const aprilSnow = $derived(aprilSnowLabel(area.april_snow_km, area.piste_km))
 
   const metres = (value: number | null): string => (value === null ? 'Unknown' : `${count(value)} m`)
 
