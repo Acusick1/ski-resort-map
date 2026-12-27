@@ -3,6 +3,9 @@ export type Level = (typeof LEVELS)[number]
 export type PisteKmByDifficulty = { green: number; blue: number; red: number; black: number }
 // Band floor in metres, as a string key, to downhill piste km; zero bands are omitted.
 export type PisteKmByBand = Record<string, number>
+// Share of clear April satellite observations, in percent, to piste km whose cell showed snow in at
+// least that share. Piste without observations counts as without snow.
+export type AprilSnowKm = Record<'80' | '90' | '95', number>
 
 export type AreaProperties = {
   id: string
@@ -17,6 +20,8 @@ export type AreaProperties = {
   freeride_km: number
   good_for: Level[]
   snow: { value: number; kind: 'estimate' } | null
+  // Null without observations; missing from datasets built before it was published.
+  april_snow_km?: AprilSnowKm | null
   glacier: boolean
   villages: string[]
   lift_count: number

@@ -373,6 +373,7 @@ class TestOutput:
             "freeride_km": 0.0,
             "good_for": [],
             "snow": None,
+            "april_snow_km": None,
             "glacier": False,
             "lift_count": 0,
             "openskimap_url": "https://openskimap.org/?obj=zzz",
@@ -1049,6 +1050,60 @@ class TestSnowReliability:
         assert source.metric(on_band) == SnowMetric(5, "estimate")
         half_covered = SnowInputs(46.0, 2000.0, april_cover=0.0, cover_fraction=0.5)
         assert source.metric(half_covered) == SnowMetric(1, "estimate")
+
+
+class TestAprilSnowKm:
+    # Runs of at least 4 km have 1 km segments, so no two runs share a cell.
+    def test_piste_km_by_share_of_april_observations_with_snow(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        shares = [(4, (95, 5)), (5, (92, 8)), (6, (80, 20)), (4, (79, 21)), (4, None)]
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = []
+        counts: dict[tuple[int, int], tuple[int, int]] = {}
+        lat0 = LAT0
+        for i, (km, seen) in enumerate(shares):
+            piste = meridian(km, lat0=lat0)
+            dataset.runs.append(run(f"r{i}", ["a"], piste))
+            lat0 = end_lat(piste)
+            if seen is not None:
+                counts |= cover_at(midpoints(piste), *seen).counts
+        (feature,) = emit(dataset, tmp_path, make_config(), snow_cover=SnowCover(counts))
+        by_share = props(feature)["april_snow_km"]
+        assert isinstance(by_share, dict)
+        # A cell exactly on a share reaches it, and unseen piste counts as without snow.
+        assert by_share == {
+            "80": pytest.approx(15, abs=0.2),
+            "90": pytest.approx(9, abs=0.2),
+            "95": pytest.approx(4, abs=0.2),
+        }
+        assert props(feature)["piste_km"] >= by_share["80"] >= by_share["90"] >= by_share["95"]
+
+    def test_freeride_runs_and_lifts_do_not_count(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        piste = meridian(12)
+        beyond = meridian(8, lat0=end_lat(piste))
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [
+            run("piste", ["a"], piste),
+            run("steep", ["a"], beyond, difficulty="freeride"),
+        ]
+        dataset.lifts = [lift("l", ["a"], beyond)]
+        # The piste is seen without snow, and the freeride run and lift with it.
+        counts = cover_at(midpoints(piste), 0, 1).counts | cover_at(midpoints(beyond), 1, 0).counts
+        (feature,) = emit(dataset, tmp_path, make_config(), snow_cover=SnowCover(counts))
+        assert props(feature)["april_snow_km"] == {"80": 0, "90": 0, "95": 0}
+
+    def test_none_when_no_piste_has_observations(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        piste = meridian(12)
+        dataset.ski_areas = [ski_area("a", "A")]
+        dataset.runs = [run("r", ["a"], piste)]
+        elsewhere = cover_at([(LON + 1, LAT0)], 1, 0)
+        (feature,) = emit(dataset, tmp_path, make_config(), snow_cover=elsewhere)
+        assert props(feature)["april_snow_km"] is None
 
 
 class TestSnowCover:
