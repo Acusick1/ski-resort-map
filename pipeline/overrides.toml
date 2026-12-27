@@ -52,12 +52,12 @@ name = "Livigno Mottolino"
 at = [[10.15461, 46.52510]]
 villages = ["Livigno", "Trepalle"]
 
-# Named after its largest ski area, Alta Badia.
+# OpenSkiMap names it after its largest ski area, Alta Badia.
 [sella-ronda]
 name = "Sella Ronda"
 at = [[11.90340, 46.56326]]
 
-# Named after its largest ski area, Montgenèvre.
+# OpenSkiMap names it after its largest ski area, Montgenèvre.
 [via-lattea]
 name = "Via Lattea"
 at = [[6.73175, 44.92796]]
@@ -69,7 +69,7 @@ at = [[6.73175, 44.92796]]
 name = "Pal-Arinsal"
 at = [[1.48478, 42.53781], [1.46148, 42.57135]]
 
-# The Horn joins the Hahnenkamm by the ski bus through Kitzbühel, like Rendl in Ski Arlberg.
+# The Horn joins the Hahnenkamm by the ski bus through Kitzbühel.
 [kitzski]
 name = "KitzSki"
 at = [[12.35491, 47.33722], [12.42472, 47.46287]]
@@ -110,11 +110,8 @@ at = [[15.55485, 46.51331], [15.58950, 46.52179]]
 name = "Strandafjellet"
 at = [[6.83615, 62.29118], [6.84827, 62.29695]]
 
-# Areas below are split for real: no lift joins them, so they only get their own names.
-
-[mayrhofen]
-name = "Mayrhofen"
-at = [[11.78587, 47.16297]]
+# Areas below share an OpenSkiMap ski area, but no lift joins them, so they are kept apart and
+# only renamed.
 
 [mayrhofen-ahorn]
 name = "Mayrhofen Ahorn"
@@ -129,7 +126,7 @@ at = [[11.31709, 47.19768]]
 name = "Muttereralm"
 at = [[11.33816, 47.21462]]
 
-# Cordon, mapped as part of Les Portes du Mont-Blanc.
+# Cordon, mapped as part of Les Portes du Mont-Blanc. Its lifts are not linked to Combloux.
 [cordon]
 name = "Cordon"
 at = [[6.58703, 45.91303]]
