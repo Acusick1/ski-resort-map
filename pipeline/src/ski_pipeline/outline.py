@@ -12,6 +12,7 @@ from ski_pipeline.network import Floats, project, unproject
 DECIMALS = 4
 # An area's map point is rounded to 5 decimal places, about 1 m.
 POINT_DECIMALS = 5
+# How far off the true centre of an outline's widest spot the fallback point may be.
 WIDEST_TOLERANCE_M = 10.0
 
 Outline = Polygon | MultiPolygon
@@ -42,17 +43,24 @@ def outline(lines: Sequence[LineString], buffer_m: float, simplify_m: float) -> 
 
 
 def inside_point(shape: Outline, candidates: Iterable[tuple[float, float]]) -> tuple[float, float]:
-    """The first candidate inside shape once rounded to POINT_DECIMALS, else the centre of the
-    widest spot of its largest part, which is where the most skiing is."""
+    """A point inside shape, rounded to POINT_DECIMALS.
+
+    The first candidate inside it, else the centre of the widest spot of its largest part, which
+    is usually where its runs and lifts are densest.
+    """
     for lon, lat in candidates:
-        point = (round(lon, POINT_DECIMALS), round(lat, POINT_DECIMALS))
+        point = _round_point(lon, lat)
         if shape.contains(Point(point)):
             return point
     largest = max(shapely.get_parts(shape), key=lambda part: part.area)
     metres = shapely.transform(largest, project)
     centre = shapely.get_point(shapely.maximum_inscribed_circle(metres, WIDEST_TOLERANCE_M), 0)
     lon, lat = unproject(np.array([[centre.x, centre.y]]))[0]
-    return (round(float(lon), POINT_DECIMALS), round(float(lat), POINT_DECIMALS))
+    return _round_point(float(lon), float(lat))
+
+
+def _round_point(lon: float, lat: float) -> tuple[float, float]:
+    return (round(lon, POINT_DECIMALS), round(lat, POINT_DECIMALS))
 
 
 def _round_coords(coords: Floats) -> Floats:
