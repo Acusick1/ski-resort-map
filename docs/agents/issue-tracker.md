@@ -1,25 +1,23 @@
-# Issue tracker: GitHub
+# Issue tracker: Linear
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Tickets live in Linear: workspace [`optogo`](https://linear.app/optogo), team `OPT`, project [Ski resort map](https://linear.app/optogo/project/ski-resort-map-70a8cd4d8485). Use the Linear MCP server for tickets and `gh` for pull requests. Refer to a ticket by its identifier, such as `OPT-14`.
+
+Before the first write in a conversation, check that the connected workspace is `optogo`. If the Linear tools are missing or show another workspace, stop and say so.
+
+The specs that tickets call "the parent" are still GitHub issues: [#1](https://github.com/Acusick1/ski-resort-map/issues/1) and [#68](https://github.com/Acusick1/ski-resort-map/issues/68). Read them with `gh issue view <number>`.
 
 ## Conventions
 
-- **Create an issue**: `gh issue create --project "Personal" --title "..." --body "..."`. Use a heredoc for multi-line bodies. `--project` puts the issue on the `Personal` board; never omit it.
-- **Find unclaimed work**: `gh issue list --state open --search "no:assignee"`.
-- **Start work on an issue**:
-  1. Confirm the issue is unassigned: `gh issue view <number> --json assignees`. If it is assigned and you are not resuming your own stopped work, stop and ask: another session may hold it, since sessions share one GitHub account.
-  2. Create the branch or worktree as `<number>-<slug>` or `issue-<number>-<slug>`; branch names starting with a number are reserved for issues. The `claim-issue` git hook assigns the issue to you and prints `claim-issue: claimed issue #<number>`. If it warns that the issue is closed, or assigned when you did not assign it yourself, stop and ask. If it prints nothing or another warning, run `gh issue edit <number> --add-assignee @me`.
-  3. Open a draft PR whose body contains `Closes #<number>` as soon as the branch has its first commit. Linking the PR moves the issue to In Progress on the board; merging moves it to Done.
-  4. Once the work is complete and an agent that did not write it has reviewed the diff and its findings are fixed, mark the PR ready: `gh pr ready <pr>`.
-- **Stop work before finishing**: comment the reason on the issue and keep the assignment, so the issue shows who stopped and why. Unassign (`gh issue edit <number> --remove-assignee @me`) only when the issue is free for anyone to take.
-- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
-- **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
-- **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
-- **Comment on an issue**: `gh issue comment <number> --body "..."`
-- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: `gh issue close <number> --comment "..."`
+Most Linear tools take UUIDs, not identifiers. `RetrieveEntities` accepts an identifier and returns the UUID.
 
-Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
+- **Create an issue**: `CreateIssue` with team `OPT` and the project above. Search with `ListIssues` first, to avoid a duplicate.
+- **Read an issue**: `RetrieveEntities`, selecting `description`, `statusType`, `assignee`, `labels`, `relations`, `parentIssue`, `subIssues` and `comments`. The default selection leaves out the description and comments.
+- **List issues**: `ListIssues` with the project view, filtered by status or label. Follow `page.hasMore`.
+- **Make an issue a sub-issue of a parent**: `parent` on `CreateIssue` or `UpdateIssue`.
+- **Blocking**: an `isBlockedBy` relation. A ticket is unblocked when every blocker's status type is `completed` or `canceled`.
+- **Comment on an issue**: `PostComment`. Change your own comment in place with `EditComment`.
+- **Apply / remove labels**: `UpdateIssue`, with `add` and `remove` entries in `labels`.
+- **Close**: comment the reason, then set the status to `Done`, or `Canceled` if it won't be done.
 
 ## Pull requests as a triage surface
 
@@ -27,19 +25,34 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
 
 ## When a skill says "publish to the issue tracker"
 
-Create a GitHub issue.
+Create a Linear issue in the project above.
 
 ## When a skill says "fetch the relevant ticket"
 
 Read it as in **Read an issue** above.
 
+## Agent work
+
+- **Open**: the status type is neither `completed` nor `canceled`.
+- **Find ready work**: `Todo` tickets labelled `ready-for-agent`, unassigned, unblocked and without sub-issues, lowest number first.
+- **Read for the gate**: **Read an issue**.
+- **Assignee check**: free if unassigned, yours if assigned to you.
+- **Branch**: `agent/<identifier>`, such as `agent/OPT-14`.
+- **Linked PRs**: `gh pr list --state all --head agent/<identifier>`.
+- **PR link line**: `Fixes <identifier>`, on the first line of the PR body.
+- **Claim**: call the Skill tool with `backlog` to work the ticket. Its git claim is what stops two agents taking one.
+- **In progress**: assign the ticket to yourself and set its status to `In Progress`.
+- **Park**: comment, remove `ready-for-agent` and add `needs-info`. Keep the assignee and status, so the ticket shows who stopped and where.
+- **Unpark**: remove `needs-info` and add `ready-for-agent`.
+- **Done**: set the status to `Done`.
+
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
+Used by `/wayfinder`. The **map** is a parent issue with **child** issues as tickets.
 
-- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
-- **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
-- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). GitHub reports `issue_dependencies_summary.blocked_by` (open blockers only, the live gate). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
-- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
-- **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
-- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+- **Map**: an issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body.
+- **Child ticket**: a sub-issue of the map, labelled `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`).
+- **Blocking**: see **Blocking** under Conventions.
+- **Frontier query**: the map's **Open** sub-issues with no assignee and no open blocker, in map order. The first wins.
+- **Claim**: assign the ticket to yourself, the session's first write.
+- **Resolve**: comment the answer, set the status to `Done`, then add a context pointer (gist + link) to the map's Decisions-so-far.
