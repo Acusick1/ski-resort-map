@@ -82,10 +82,11 @@ export const enterTab = (state: QueryState, env: HistoryEnv = window): void => {
 // Puts the opening screen's entry under a link that opens on a tab, and the tab's under a link to an
 // area, so Back closes the area, then goes to the opening screen, before leaving.
 export const underlayHome = (env: HistoryEnv = window): void => {
-  if (decodeQuery(env.location.search).tab === null || isTabEntry(env)) return
+  const linked = decodeQuery(env.location.search)
+  if (linked.tab === null || isTabEntry(env)) return
   const state = env.history.state as object | null
   const area = readArea(env)
-  const tab = encodeQuery(decodeQuery(env.location.search))
+  const tab = encodeQuery(linked)
   env.history.replaceState(state, '', href(env, ''))
   env.history.pushState({ ...state, [TAB_ENTRY]: true }, '', href(env, tab))
   if (area !== null) openArea(area, env)

@@ -444,11 +444,10 @@
         if (!Array.isArray(data?.features)) throw new Error('not a set of areas')
         areas = data
         filters.countries = filters.countries.filter((c) => countryCodes.includes(c))
-        // A deep link frames its area over the link's map view; a stale id is dropped silently.
+        // A deep link frames its area over the link's map view; a stale id closes silently, as the area would.
         const linked = readArea()
         if (linked !== null) {
-          // Back from it would lead to the same tab without it.
-          if (!feature(linked)) goingBack = closeArea() === 'back'
+          if (!feature(linked)) close()
           else {
             selectedId = linked
             lowerForOpen()

@@ -48,6 +48,8 @@ const kmText = (value: number): string => (value >= 10 ? count(Math.round(value)
 const easy = (p: AreaProperties): number => p.piste_km_by_difficulty.green + p.piste_km_by_difficulty.blue
 const harder = (p: AreaProperties): number => p.piste_km_by_difficulty.red + p.piste_km_by_difficulty.black
 const black = (p: AreaProperties): number => p.piste_km_by_difficulty.black
+// The smaller of the two halves of an even mix.
+const balance = (p: AreaProperties): number => Math.min(easy(p), harder(p))
 
 const plain = { share: null, chosen: null, altitude: DEFAULT_ALTITUDE, key: false } as const
 
@@ -73,9 +75,9 @@ const DIFFICULTY_RANKINGS: Record<Difficulty, Omit<Ranking, 'share' | 'altitude'
     chosen: ['green', 'blue'],
   },
   mix: {
-    qualifies: (p) => Math.min(easy(p), harder(p)) >= MIX_KM,
-    value: (p) => Math.min(easy(p), harder(p)),
-    km: (p) => Math.min(easy(p), harder(p)),
+    qualifies: (p) => balance(p) >= MIX_KM,
+    value: balance,
+    km: balance,
     fact: (p) => `${kmText(easy(p))} km easy, ${kmText(harder(p))} km harder`,
     explain:
       `Ranked by the smaller of easy (green, blue) and harder (red, black) km, with at least ${MIX_KM} km of each.`,
