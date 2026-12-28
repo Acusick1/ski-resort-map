@@ -68,6 +68,13 @@ jobs:
         working-directory: pipeline
         run: uv run ski-pipeline build --input ../data/openskimap --output ../web/public/data/linked-areas.geojson ${{ steps.previous.outputs.args }}
 
+      # Made by hand with the april-land command, as their satellite source doesn't change.
+      - name: Download the April land tiles
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output data/april-land.tar \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/april-land/april-land.tar"
+          tar -xf data/april-land.tar -C web/public/data
+
       - name: Build site
         working-directory: web
         run: |
