@@ -673,13 +673,13 @@ test('the detail groups its facts under headings, in order', async ({ page }) =>
     /^Black\s*42 km$/,
   ])
   await expect(card(page).locator('dl > div')).toHaveText([
-    /^Snow reliability \(estimate\)\s*5 \/ 5\s*Glacier terrain$/,
+    /^Snow reliability \(estimate\)\s*5 \/ 5\s*80.4 of 112.3 km with April snow\s*Glacier terrain$/,
     /^Lifts\s*47$/,
     /^Freeride\s*30.4 km$/,
   ])
   await expect(card(page)).toContainText('Chamonix, Argentière, Les Houches')
-  // The row has the total, the vertical and the bar.
-  await expect(card(page)).not.toContainText(/Good for|112.3 km|2,807 m|not snow depth/)
+  // The row has the vertical and the bar, and the total, which the detail repeats only for April snow.
+  await expect(card(page)).not.toContainText(/Good for|2,807 m|not snow depth/)
   await expect(card(page).locator('.bar')).toHaveCount(0)
 
   await page.keyboard.press('Escape')
@@ -690,7 +690,28 @@ test('the detail groups its facts under headings, in order', async ({ page }) =>
   await page.keyboard.press('Escape')
   await row(page, /^Unnamed ski area/).click()
   await expect(card(page)).toContainText('No piste altitude data')
+  await expect(card(page).locator('dl > div').first()).toHaveText(
+    /^Snow reliability \(estimate\)\s*Unknown\s*No April snow data\s*$/,
+  )
   expect(await sectionNames(page)).toEqual(['Difficulty', 'Snow and lifts', 'Altitude'])
+})
+
+test('a dataset from before the April snow km opens areas without them', async ({ page }) => {
+  await page.route('**/data/linked-areas.geojson', async (route) => {
+    const fixture = (await (await route.fetch()).json()) as { features: { properties: Record<string, unknown> }[] }
+    for (const feature of fixture.features) delete feature.properties.april_snow_km
+    await route.fulfill({ json: fixture })
+  })
+  await page.goto('/')
+  await waitForMapIdle(page)
+  await jumpTo(page, [5.6, 45], 4)
+  await row(page, /^Chamonix Valley/).click()
+  await expect(card(page).locator('dl > div').first()).toHaveText(
+    /^Snow reliability \(estimate\)\s*5 \/ 5\s*Glacier terrain$/,
+  )
+  await page.keyboard.press('Escape')
+  await row(page, /^Unnamed ski area/).click()
+  await expect(card(page).locator('dl > div').first()).toHaveText(/^Snow reliability \(estimate\)\s*Unknown\s*$/)
 })
 
 test('the altitude line follows the altitude slider', async ({ page }) => {

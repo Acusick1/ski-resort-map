@@ -8,6 +8,9 @@ from ski_pipeline.geo import segment_km, segment_midpoints
 from ski_pipeline.pistes import PisteLine
 from ski_pipeline.snow_cover import SnowCover
 
+# Shares, in percent, that april_snow_km is published at.
+APRIL_SNOW_SHARES = (80, 90, 95)
+
 
 @dataclass(slots=True)
 class Centroid:
@@ -55,6 +58,9 @@ class SnowTerrain:
     covered_km: float = 0.0
     snow_sum: float = 0.0
     observed_sum: float = 0.0
+    # Km whose cell showed snow in at least APRIL_SNOW_SHARES[i] but not APRIL_SNOW_SHARES[i + 1]
+    # percent of clear observations.
+    share_km: list[float] = field(default_factory=lambda: [0.0] * len(APRIL_SNOW_SHARES))
 
     def add(self, lonlat: NDArray[np.float64], z: NDArray[np.float64], cover: SnowCover) -> None:
         km = segment_km(lonlat)
@@ -67,6 +73,12 @@ class SnowTerrain:
         self.covered_km += float(km[observed > 0].sum())
         self.snow_sum += float((km * seen[:, 0]).sum())
         self.observed_sum += float((km * observed).sum())
+        # Integers, so a cell exactly on a share counts as reaching it.
+        shares = np.asarray(APRIL_SNOW_SHARES)
+        reached = (seen[:, :1] * 100 >= shares * observed[:, None]).sum(axis=1)
+        reached[observed == 0] = 0
+        for i in range(len(APRIL_SNOW_SHARES)):
+            self.share_km[i] += float(km[reached == i + 1].sum())
 
     def merge(self, other: "SnowTerrain") -> None:
         self.elevation_km += other.elevation_km
@@ -74,12 +86,26 @@ class SnowTerrain:
         self.covered_km += other.covered_km
         self.snow_sum += other.snow_sum
         self.observed_sum += other.observed_sum
+        for i, km in enumerate(other.share_km):
+            self.share_km[i] += km
 
     def mean_elevation(self) -> float | None:
         return self.elevation_sum / self.elevation_km if self.elevation_km else None
 
     def april_cover(self) -> float | None:
         return self.snow_sum / self.observed_sum if self.observed_sum else None
+
+    def april_snow_km(self) -> dict[int, float] | None:
+        """Km with snow in at least each share of April observations. None if no km has any."""
+        if not self.covered_km:
+            return None
+        # Summed from the highest share down, so the km never grow with the share.
+        totals: dict[int, float] = {}
+        running = 0.0
+        for share, km in reversed(list(zip(APRIL_SNOW_SHARES, self.share_km, strict=True))):
+            running += km
+            totals[share] = running
+        return dict(sorted(totals.items()))
 
 
 @dataclass(slots=True)

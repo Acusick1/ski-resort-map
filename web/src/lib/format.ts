@@ -1,4 +1,4 @@
-import type { Level } from './types'
+import type { AprilSnowKm, Level } from './types'
 
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
 
@@ -30,3 +30,10 @@ export const count = (value: number): string => value.toLocaleString('en')
 
 export const verticalLabel = (metres: number | null): string =>
   metres === null ? 'Vertical unknown' : `${count(metres)} m vertical`
+
+// The piste km with snow in at least 95% of clear April observations, or null for a dataset without it.
+export const aprilSnowLabel = (snowKm: AprilSnowKm | null | undefined, pisteKm: number): string | null => {
+  if (snowKm === undefined) return null
+  if (snowKm === null) return 'No April snow data'
+  return `${num(snowKm['95'])} of ${km(pisteKm)} with April snow`
+}

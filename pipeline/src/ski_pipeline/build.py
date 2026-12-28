@@ -110,6 +110,10 @@ class FeatureProperties(TypedDict):
     # A 1-5 estimate of how reliably natural snow stays, from the pistes' elevation, latitude and
     # April snow cover. Not snow depth or piste conditions.
     snow: SnowProperty | None
+    # Keyed by share of clear April satellite observations, in percent: piste km whose cell showed
+    # snow in at least that share. Piste without observations counts as not known to have snow.
+    # None when the area has no observations at all.
+    april_snow_km: dict[str, float] | None
     # Has glacier terrain. Doesn't mean summer skiing.
     glacier: bool
     lift_count: int
@@ -407,6 +411,8 @@ def _feature(
             )
         )
     )
+    # Summed by segment, so it can drift a hair above piste_km, which is measured by line.
+    snow_km = component.snow.april_snow_km()
     return {
         "type": "Feature",
         "geometry": {
@@ -427,6 +433,9 @@ def _feature(
             "freeride_km": round(component.off_piste_km, 1),
             "good_for": _good_for_levels(by_difficulty, config),
             "snow": None if metric is None else {"value": metric.value, "kind": metric.kind},
+            "april_snow_km": None
+            if snow_km is None
+            else {str(share): round(min(km, component.km), 1) for share, km in snow_km.items()},
             "glacier": component.glacier_km >= config.min_glacier_overlap_km,
             "lift_count": component.lifts,
             "openskimap_url": f"{OPENSKIMAP_URL}{display.id}",

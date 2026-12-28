@@ -2,7 +2,7 @@
   // An area's detail, under its row in the results list, or above the list when it has no row.
   import DifficultyBar from './DifficultyBar.svelte'
   import { kmAbove } from './filters'
-  import { count, countryNames, DIFFICULTIES, km, verticalLabel } from './format'
+  import { aprilSnowLabel, count, countryNames, DIFFICULTIES, km, verticalLabel } from './format'
   import { altitudeProfile } from './profile'
   import { UNNAMED, type AreaProperties } from './types'
 
@@ -30,6 +30,8 @@
   export function element(): HTMLElement {
     return root
   }
+
+  const aprilSnow = $derived(aprilSnowLabel(area.april_snow_km, area.piste_km))
 
   const metres = (value: number | null): string => (value === null ? 'Unknown' : `${count(value)} m`)
 
@@ -68,6 +70,7 @@
     <div>
       <dt>Snow reliability (estimate)</dt>
       <dd>{area.snow ? `${area.snow.value} / 5` : 'Unknown'}</dd>
+      {#if aprilSnow}<dd class="april">{aprilSnow}</dd>{/if}
       {#if area.glacier}<dd class="glacier">Glacier terrain</dd>{/if}
     </div>
     <div>
@@ -201,6 +204,12 @@
     margin: 2px 0 0;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+  }
+
+  dd.april {
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 400;
   }
 
   dd.glacier {
