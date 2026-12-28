@@ -111,15 +111,13 @@ def _april_land(args: argparse.Namespace) -> None:
     print(f"{count} tiles written to {args.output}", file=sys.stderr)
 
 
+COMMANDS = {"build": _build, "snow-cover": _snow_cover, "april-land": _april_land}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        if args.command == "build":
-            _build(args)
-        elif args.command == "snow-cover":
-            _snow_cover(args)
-        else:
-            _april_land(args)
+        COMMANDS[args.command](args)
     except (OSError, ValueError, KeyError, BuildError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

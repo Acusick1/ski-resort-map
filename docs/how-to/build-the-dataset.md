@@ -37,6 +37,7 @@ uv run ski-pipeline snow-cover --input ../data/openskimap
 The deploy serves map tiles of how often the land had snow in April from the `april-land` release. They only need remaking when their format or extent changes. This downloads about 300 MB of satellite images, which it doesn't keep:
 
 ```sh
+rm -rf ../web/public/data/april-land
 uv run ski-pipeline april-land --output ../web/public/data/april-land
 tar -czf ../data/april-land.tar.gz -C ../web/public/data april-land
 gh release upload april-land ../data/april-land.tar.gz --clobber
@@ -45,6 +46,7 @@ gh release upload april-land ../data/april-land.tar.gz --clobber
 To use the published tiles locally instead:
 
 ```sh
+mkdir -p ../web/public/data
 curl --fail --location https://github.com/Acusick1/ski-resort-map/releases/download/april-land/april-land.tar.gz \
   | tar -xz -C ../web/public/data
 ```
