@@ -1,7 +1,9 @@
 """Map tiles of how often all the land, not just the pistes, had snow in April.
 
 Each tile is a terrarium-encoded elevation PNG whose "metres" are ten times the percentage of clear
-April observations with snow, so MapLibre can recolour it live like the altitude tiles.
+April observations with snow, so MapLibre can recolour it live like the altitude tiles. Percentages
+are whole, rounded down, and 0 below the lowest share the app offers. With so few values the PNGs
+can be palette images, a third the size of RGB ones.
 """
 
 import tomllib
@@ -16,12 +18,16 @@ from rasterio.errors import NotGeoreferencedWarning
 from rasterio.io import MemoryFile
 
 from ski_pipeline.snow_cover import TILE_CELLS, SnowCover, cells, centres
+from ski_pipeline.stats import APRIL_SNOW_SHARES
 
 TILE_PX = 512
 # Tiles reach this far past the outermost piste, so no area sits at their edge.
 MARGIN_DEG = 1.0
+MIN_PERCENT = APRIL_SNOW_SHARES[0]
 TERRARIUM_OFFSET_M = 32768
 M_PER_PERCENT = 10
+# Shares are ratios of counts below 100, so this only undoes float error, as in 0.9 * 100 = 89.99...
+ROUNDING_SLACK = 1e-4
 
 Tile = tuple[int, int]
 Share = dict[Tile, NDArray[np.float32]]
@@ -31,7 +37,6 @@ Share = dict[Tile, NDArray[np.float32]]
 class AprilLandConfig:
     min_zoom: int
     max_zoom: int
-    min_percent: int
     max_mb: float
 
 
@@ -41,7 +46,6 @@ def load_april_land_config(path: Path) -> AprilLandConfig:
     config = AprilLandConfig(
         min_zoom=int(raw["min_zoom"]),
         max_zoom=int(raw["max_zoom"]),
-        min_percent=int(raw["min_percent"]),
         max_mb=float(raw["max_mb"]),
     )
     if not 0 <= config.min_zoom <= config.max_zoom:
@@ -101,20 +105,27 @@ def _parents(level: dict[Tile, NDArray[np.float32]]) -> dict[Tile, NDArray[np.fl
         return {tile: total[tile] / seen[tile] for tile in total}
 
 
-def encode(values: NDArray[np.float32], min_percent: int) -> NDArray[np.uint8]:
-    """Terrarium RGB of whole percentages, with those below min_percent and unseen ones 0."""
-    percent = np.round(np.nan_to_num(values) * 100).astype(np.int64)
-    metres = np.where(percent >= min_percent, percent, 0) * M_PER_PERCENT + TERRARIUM_OFFSET_M
-    return np.stack([metres // 256, metres % 256, np.zeros_like(metres)]).astype(np.uint8)
+def percentages(values: NDArray[np.float32]) -> NDArray[np.uint8]:
+    """Whole percentages rounded down, with those below MIN_PERCENT and unseen ones 0."""
+    percent = np.floor(np.nan_to_num(values).astype(np.float64) * 100 + ROUNDING_SLACK)
+    return np.where(percent >= MIN_PERCENT, percent, 0).astype(np.uint8)
 
 
-def _png(rgb: NDArray[np.uint8]) -> bytes:
-    shape = {"width": TILE_PX, "height": TILE_PX, "count": 3, "dtype": "uint8"}
+# Palette index n is the terrarium colour of n percent.
+PALETTE = {
+    n: ((n * M_PER_PERCENT + TERRARIUM_OFFSET_M) // 256, (n * M_PER_PERCENT) % 256, 0)
+    for n in range(101)
+}
+
+
+def _png(percent: NDArray[np.uint8]) -> bytes:
+    shape = {"width": TILE_PX, "height": TILE_PX, "count": 1, "dtype": "uint8"}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", NotGeoreferencedWarning)
         with MemoryFile() as memory:
             with memory.open(driver="PNG", zlevel=9, **shape) as image:
-                image.write(rgb)
+                image.write(percent, 1)
+                image.write_colormap(1, PALETTE)
             return memory.read()
 
 
@@ -134,7 +145,7 @@ def tiles(
     }
     for zoom in range(config.max_zoom, config.min_zoom - 1, -1):
         for (x, y), values in level.items():
-            yield (zoom, x, y), _png(encode(values, config.min_percent))
+            yield (zoom, x, y), _png(percentages(values))
         level = _parents(level)
 
 

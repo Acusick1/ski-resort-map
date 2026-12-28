@@ -38,13 +38,13 @@ The deploy serves map tiles of how often the land had snow in April from the `ap
 
 ```sh
 uv run ski-pipeline april-land --output ../web/public/data/april-land
-tar -cf ../data/april-land.tar -C ../web/public/data april-land
-gh release upload april-land ../data/april-land.tar --clobber
+tar -czf ../data/april-land.tar.gz -C ../web/public/data april-land
+gh release upload april-land ../data/april-land.tar.gz --clobber
 ```
 
 To use the published tiles locally instead:
 
 ```sh
-curl --fail --location https://github.com/Acusick1/ski-resort-map/releases/download/april-land/april-land.tar \
-  | tar -x -C ../web/public/data
+curl --fail --location https://github.com/Acusick1/ski-resort-map/releases/download/april-land/april-land.tar.gz \
+  | tar -xz -C ../web/public/data
 ```

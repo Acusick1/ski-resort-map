@@ -20,21 +20,28 @@ from ski_pipeline.snow_cover import TILE_CELLS, SnowCover, cells, centres
 # Tiles carry no georeferencing; their place is in their path.
 pytestmark = pytest.mark.filterwarnings("ignore::rasterio.errors.NotGeoreferencedWarning")
 SHIPPED = Path(__file__).parents[1]
-CONFIG = AprilLandConfig(min_zoom=5, max_zoom=7, min_percent=75, max_mb=15)
+CONFIG = AprilLandConfig(min_zoom=5, max_zoom=7, max_mb=15)
 # In MODIS tile h18v04.
 ZERMATT = (7.75, 46.0)
 
 
+def decode(png: bytes) -> NDArray[np.float64]:
+    """Percentages of a tile, read through its palette as a browser would, then as terrarium."""
+    with MemoryFile(png) as m, m.open() as image:
+        palette = image.colormap(1)
+        index = image.read(1)
+    lookup = np.array([palette.get(i, (0, 0, 0))[:3] for i in range(256)], dtype=np.float64)
+    r, g, b = np.moveaxis(lookup[index], -1, 0)
+    return (r * 256 + g + b / 256 - 32768) / 10
+
+
 def percent_at(output: Path, zoom: int, lon: float, lat: float) -> float:
-    """Decodes the terrarium tile holding the point and reads its pixel as a percentage."""
+    """Percentage at the pixel of the tile holding the point."""
     n = 2**zoom
     fx = (lon + 180) / 360 * n
     fy = (1 - np.arcsinh(np.tan(np.radians(lat))) / np.pi) / 2 * n
-    with MemoryFile((output / str(zoom) / str(int(fx)) / f"{int(fy)}.png").read_bytes()) as m:
-        with m.open() as image:
-            rgb = image.read().astype(np.float64)
-    r, g, b = rgb[:, int(fy % 1 * TILE_PX), int(fx % 1 * TILE_PX)]
-    return (r * 256 + g + b / 256 - 32768) / 10
+    values = decode((output / str(zoom) / str(int(fx)) / f"{int(fy)}.png").read_bytes())
+    return float(values[int(fy % 1 * TILE_PX), int(fx % 1 * TILE_PX)])
 
 
 def share_of(value: float) -> dict[tuple[int, int], NDArray[np.float32]]:
@@ -60,8 +67,10 @@ class TestTiles:
         assert south == pytest.approx(36.1, abs=0.01)
         assert north == pytest.approx(66.6, abs=0.01)
 
-    @pytest.mark.parametrize(("share", "percent"), [(0.904, 90), (0.756, 76), (0.74, 0)])
-    def test_pixels_read_whole_percentages_with_low_ones_as_zero(
+    @pytest.mark.parametrize(
+        ("share", "percent"), [(0.9, 90), (0.909, 90), (0.8, 80), (0.799, 0), (1.0, 100)]
+    )
+    def test_pixels_read_whole_percentages_rounded_down_and_below_80_as_zero(
         self, tmp_path: Path, share: float, percent: int
     ) -> None:
         write_tiles(share_of(share), extent(cover_near(*ZERMATT)), tmp_path / "t", CONFIG)
@@ -81,13 +90,11 @@ class TestTiles:
         share = np.tile(np.array([1.0, 0.8], np.float32), (TILE_CELLS, TILE_CELLS // 2))
         made = dict(tiles({(18, 4): share}, extent(cover_near(*ZERMATT)), CONFIG))
 
-        def percents(zoom: int) -> set[int]:
-            found: set[int] = set()
+        def percents(zoom: int) -> set[float]:
+            found: set[float] = set()
             for (z, _, _), png in made.items():
                 if z == zoom:
-                    with MemoryFile(png) as m, m.open() as image:
-                        rgb = image.read().astype(np.int64)
-                    found |= set(((rgb[0] * 256 + rgb[1] - 32768) // 10).ravel().tolist())
+                    found |= set(decode(png).ravel().tolist())
             return found
 
         assert {80, 100} <= percents(7) <= {0, 80, 100}
@@ -102,7 +109,7 @@ class TestTiles:
             assert by_zoom[zoom] == {(x // 2, y // 2) for x, y in by_zoom[zoom + 1]}
 
     def test_tiles_over_the_size_limit_are_not_written(self, tmp_path: Path) -> None:
-        small = AprilLandConfig(min_zoom=5, max_zoom=7, min_percent=75, max_mb=0.001)
+        small = AprilLandConfig(min_zoom=5, max_zoom=7, max_mb=0.001)
         with pytest.raises(ValueError, match="over april_land.max_mb"):
             write_tiles(share_of(0.9), extent(cover_near(*ZERMATT)), tmp_path / "t", small)
         assert not (tmp_path / "t").exists()
@@ -129,20 +136,19 @@ class TestCommand:
         ) -> Iterator[tuple[tuple[int, int], NDArray[np.uint8]]]:
             wanted.extend(tiles)
             for tile in tiles:
-                # Snow, snow, no snow and cloud: two of three clear observations had snow.
-                for value in (modis.SNOW, modis.SNOW, modis.NO_SNOW, 50):
+                # Four of five clear observations had snow, and one was cloudy.
+                snow, no_snow = modis.SNOW, modis.NO_SNOW
+                for value in (snow, snow, snow, snow, no_snow, 50):
                     yield tile, np.full((TILE_CELLS, TILE_CELLS), value, dtype=np.uint8)
 
         monkeypatch.setattr(modis, "april_tiles", fake_tiles)
         cover = tmp_path / "cover.csv"
         cover_near(*ZERMATT).write(cover)
         config = tmp_path / "config.toml"
-        config.write_text(
-            "[april_land]\nmin_zoom = 6\nmax_zoom = 7\nmin_percent = 50\nmax_mb = 15\n"
-        )
+        config.write_text("[april_land]\nmin_zoom = 6\nmax_zoom = 7\nmax_mb = 15\n")
         output = tmp_path / "tiles"
         args = ["--snow-cover", str(cover), "--config", str(config), "--output", str(output)]
         assert cli.main(["april-land", *args]) == 0
         assert wanted == [(18, 4)]
-        assert percent_at(output, 7, *ZERMATT) == 67
-        assert percent_at(output, 6, *ZERMATT) == 67
+        assert percent_at(output, 7, *ZERMATT) == 80
+        assert percent_at(output, 6, *ZERMATT) == 80
