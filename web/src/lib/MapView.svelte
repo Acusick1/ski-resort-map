@@ -37,7 +37,7 @@
     selectedId,
     hoverId,
     altitude,
-    faded,
+    chosen,
     obscured,
     onselect,
     onhover,
@@ -50,8 +50,8 @@
     selectedId: string | null
     hoverId: string | null
     altitude: Altitude
-    // The difficulties whose pistes fade.
-    faded: readonly string[]
+    // The difficulties whose pistes stand out, the rest fading. Null draws them all as usual.
+    chosen: readonly string[] | null
     obscured: Obscured
     onselect: (id: string | null) => void
     onhover: (id: string | null) => void
@@ -481,7 +481,7 @@
 
   $effect(() => {
     if (!map || !styled) return
-    fadePistes(map, faded)
+    fadePistes(map, chosen)
   })
 
   $effect(() => {

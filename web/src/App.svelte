@@ -487,7 +487,7 @@
     {selectedId}
     {hoverId}
     {altitude}
-    faded={shown?.faded ?? []}
+    chosen={shown?.chosen ?? null}
     {obscured}
     onselect={onArea}
     onhover={onHover}

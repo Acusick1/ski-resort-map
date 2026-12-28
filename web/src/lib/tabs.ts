@@ -21,8 +21,8 @@ export type Ranking = {
   share: ((p: AreaProperties) => number) | null
   // How the list is ranked, with the minimum.
   explain: string
-  // The difficulties whose pistes fade.
-  faded: readonly string[]
+  // The difficulties whose pistes stand out, the rest fading. Null draws them all as usual.
+  chosen: readonly string[] | null
   // Where the land's colours start.
   altitude: Altitude
   // Whether the map's key shows.
@@ -49,7 +49,7 @@ const easy = (p: AreaProperties): number => p.piste_km_by_difficulty.green + p.p
 const harder = (p: AreaProperties): number => p.piste_km_by_difficulty.red + p.piste_km_by_difficulty.black
 const black = (p: AreaProperties): number => p.piste_km_by_difficulty.black
 
-const plain = { share: null, faded: [], altitude: DEFAULT_ALTITUDE, key: false } as const
+const plain = { share: null, chosen: null, altitude: DEFAULT_ALTITUDE, key: false } as const
 
 const SIZES = ['any', '50', '100', '200'] as const
 
@@ -65,7 +65,7 @@ const DIFFICULTY_RANKINGS: Record<Difficulty, Omit<Ranking, 'share' | 'altitude'
     km: easy,
     fact: (p) => `${kmText(easy(p))} of ${kmText(p.piste_km)} km green or blue`,
     explain: 'Ranked by the share of piste that is green or blue, with at least 40 km of it.',
-    faded: ['red', 'black'],
+    chosen: ['green', 'blue'],
   },
   mix: {
     qualifies: (p) => Math.min(easy(p), harder(p)) >= 10,
@@ -74,7 +74,7 @@ const DIFFICULTY_RANKINGS: Record<Difficulty, Omit<Ranking, 'share' | 'altitude'
     fact: (p) => `${kmText(easy(p))} km easy, ${kmText(harder(p))} km harder`,
     explain:
       'Ranked by the smaller of easy (green, blue) and harder (red, black) km, with at least 10 km of each.',
-    faded: [],
+    chosen: null,
   },
   black: {
     qualifies: (p) => black(p) >= 5,
@@ -82,7 +82,7 @@ const DIFFICULTY_RANKINGS: Record<Difficulty, Omit<Ranking, 'share' | 'altitude'
     km: black,
     fact: (p) => `${kmText(black(p))} km black`,
     explain: 'Ranked by km of black piste, with at least 5 km.',
-    faded: ['green', 'blue', 'red'],
+    chosen: ['black'],
   },
 }
 
@@ -122,7 +122,7 @@ export const RANKED_TABS: RankedTab[] = [
         fact: (p) => `${kmText(above(p))} of ${kmText(p.piste_km)} km above ${count(altitude)} m`,
         share: (p) => shareOf(above(p), p),
         explain: `Ranked by the share of piste above ${count(altitude)} m, with at least ${minimum} km above it.`,
-        faded: [],
+        chosen: null,
         altitude,
         key: true,
       }

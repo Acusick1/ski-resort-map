@@ -82,19 +82,19 @@ describe('Difficulty', () => {
     const r = ranking('difficulty', 'easy')
     expect(ids(features, r)).toEqual(['nursery', 'big-easy', 'balanced'])
     expect(r.fact(features[0]!.properties)).toBe('45 of 50 km green or blue')
-    expect(r.faded).toEqual(['red', 'black'])
+    expect(r.chosen).toEqual(['green', 'blue'])
   })
 
   it('Even mix ranks by the smaller of easy and harder km', () => {
     const r = ranking('difficulty', 'mix')
     expect(ids(features, r)).toEqual(['big-easy', 'balanced', 'steep'])
-    expect(r.faded).toEqual([])
+    expect(r.chosen).toBeNull()
   })
 
   it('Most black ranks by black km, with at least 5 km', () => {
     const r = ranking('difficulty', 'black')
     expect(ids(features, r)).toEqual(['steep', 'big-easy', 'balanced'])
-    expect(r.faded).toEqual(['green', 'blue', 'red'])
+    expect(r.chosen).toEqual(['black'])
   })
 })
 

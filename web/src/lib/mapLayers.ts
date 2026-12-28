@@ -90,21 +90,22 @@ const pisteWidth = (far: number, near: number, scale: (width: number) => Express
 const PISTE_EDGE_OPACITY = 0.9
 // What a faded piste keeps. Any less and areas look empty, and black pistes vanish on the dark map.
 const FADED_OPACITY = 0.4
-// How much wider the pistes that aren't faded are.
+// How much wider the chosen pistes are.
 const CHOSEN_WIDTH = 1.7
 
-// Fades the pistes of the given difficulties and widens the rest. None given draws them all as usual.
-export const fadePistes = (m: maplibregl.Map, faded: readonly string[]): void => {
+// Widens the pistes of the chosen difficulties and fades the rest, ungraded ones included. Null draws
+// them all as usual.
+export const fadePistes = (m: maplibregl.Map, chosen: readonly string[] | null): void => {
   const by = (yes: number, no: number): Expression | number =>
-    faded.length === 0 ? no : (['match', ['coalesce', ['get', 'difficulty'], ''], [...faded], yes, no] as Expression)
-  const scale = (w: number): Expression | number => by(w, w * CHOSEN_WIDTH)
+    chosen === null ? yes : (['match', ['coalesce', ['get', 'difficulty'], ''], [...chosen], yes, no] as Expression)
+  const scale = (w: number): Expression | number => (chosen === null ? w : by(w * CHOSEN_WIDTH, w))
   m.setPaintProperty(PISTES, 'line-width', pisteWidth(0.8, 4, scale))
   m.setPaintProperty(PISTE_EDGES, 'line-width', pisteWidth(1.5, 6.5, scale))
-  m.setPaintProperty(PISTES, 'line-opacity', by(FADED_OPACITY, 1))
-  m.setPaintProperty(PISTE_EDGES, 'line-opacity', pisteEdgeOpacity(by(FADED_OPACITY * PISTE_EDGE_OPACITY, PISTE_EDGE_OPACITY)))
+  m.setPaintProperty(PISTES, 'line-opacity', by(1, FADED_OPACITY))
+  m.setPaintProperty(PISTE_EDGES, 'line-opacity', pisteEdgeOpacity(by(PISTE_EDGE_OPACITY, FADED_OPACITY * PISTE_EDGE_OPACITY)))
   // The chosen ones on top.
-  m.setLayoutProperty(PISTES, 'line-sort-key', by(0, 1))
-  m.setLayoutProperty(PISTE_EDGES, 'line-sort-key', by(0, 1))
+  m.setLayoutProperty(PISTES, 'line-sort-key', by(1, 0))
+  m.setLayoutProperty(PISTE_EDGES, 'line-sort-key', by(1, 0))
 }
 
 // Half faded in when the pistes first show, so that the edges don't wash out their colours.
