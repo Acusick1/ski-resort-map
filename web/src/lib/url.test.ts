@@ -237,18 +237,26 @@ describe('the tab in history', () => {
     expect(b.length()).toBe(2)
   })
 
-  it('puts the opening screen under a link to a tab, once', () => {
+  it('puts the opening screen under a link to a tab, and the tab under a linked area, once', () => {
     const b = browser('/?good_for=expert&area=chamonix#map=9/45.9/6.9', { other: 1 })
     underlayHome(b.env)
-    expect(b.current()).toBe('/?good_for=expert&area=chamonix#map=9/45.9/6.9')
-    expect(b.length()).toBe(2)
+    expect(b.current()).toBe('/?tab=custom&good_for=expert&area=chamonix#map=9/45.9/6.9')
+    expect(b.length()).toBe(3)
     underlayHome(b.env)
-    expect(b.length()).toBe(2)
-    // Closing the linked area removes it in place, as before.
-    expect(closeArea(b.env)).toBe('replaced')
+    expect(b.length()).toBe(3)
+    expect(closeArea(b.env)).toBe('back')
+    expect(b.current()).toBe('/?tab=custom&good_for=expert#map=9/45.9/6.9')
+    expect(isTabEntry(b.env)).toBe(true)
     b.env.history.back()
     expect(b.current()).toBe('/#map=9/45.9/6.9')
     expect(b.env.history.state).toEqual({ other: 1 })
+  })
+
+  it('puts only the opening screen under a link to a tab without an area', () => {
+    const b = browser('/?tab=size&size=100')
+    underlayHome(b.env)
+    expect(b.current()).toBe('/?tab=size&size=100')
+    expect(b.length()).toBe(2)
   })
 
   it('leaves a plain visit as it is', () => {

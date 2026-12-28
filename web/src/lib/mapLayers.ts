@@ -65,27 +65,13 @@ const FILL_OPACITY = [
   ]),
 ] as unknown as Expression
 
-const byZoom = (...stops: [zoom: number, value: number][]): Expression => [
-  'interpolate',
-  ['linear'],
-  ['zoom'],
-  ...stops.flat(),
-]
+const byZoom = (...stops: [zoom: number, value: Expression | number][]): Expression =>
+  ['interpolate', ['linear'], ['zoom'], ...stops.flat()] as unknown as Expression
 
 // Up to zoom 10, a fifth wider than an even growth would be, so that the colours aren't lost. `scale`
 // widens each piste by its difficulty.
 const pisteWidth = (far: number, near: number, scale: (width: number) => Expression | number = (w) => w): Expression =>
-  [
-    'interpolate',
-    ['linear'],
-    ['zoom'],
-    PISTE_ZOOM,
-    scale(far * 1.2),
-    10,
-    scale((far + (near - far) / 5) * 1.2),
-    14,
-    scale(near),
-  ] as unknown as Expression
+  byZoom([PISTE_ZOOM, scale(far * 1.2)], [10, scale((far + (near - far) / 5) * 1.2)], [14, scale(near)])
 
 const PISTE_EDGE_OPACITY = 0.9
 // What a faded piste keeps. Any less and areas look empty, and black pistes vanish on the dark map.
@@ -109,8 +95,7 @@ export const fadePistes = (m: maplibregl.Map, chosen: readonly string[] | null):
 }
 
 // Half faded in when the pistes first show, so that the edges don't wash out their colours.
-const pisteEdgeOpacity = (full: Expression | number): Expression =>
-  ['interpolate', ['linear'], ['zoom'], PISTE_ZOOM - 0.5, 0, PISTE_ZOOM + 0.5, full] as unknown as Expression
+const pisteEdgeOpacity = (full: Expression | number): Expression => byZoom([PISTE_ZOOM - 0.5, 0], [PISTE_ZOOM + 0.5, full])
 
 // The areas take over from their markers.
 const MARKER_OPACITY = byZoom([PISTE_ZOOM - 1, 1], [PISTE_ZOOM, 0])

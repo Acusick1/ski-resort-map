@@ -58,30 +58,35 @@ const heightMinimum = (altitude: Altitude): number => (altitude === 3000 ? 5 : 2
 
 type Difficulty = 'easy' | 'mix' | 'black'
 
+// The least km of what each ranks by.
+const EASY_KM = 40
+const MIX_KM = 10
+const BLACK_KM = 5
+
 const DIFFICULTY_RANKINGS: Record<Difficulty, Omit<Ranking, 'share' | 'altitude' | 'key'>> = {
   easy: {
-    qualifies: (p) => easy(p) >= 40,
+    qualifies: (p) => easy(p) >= EASY_KM,
     value: (p) => shareOf(easy(p), p),
     km: easy,
     fact: (p) => `${kmText(easy(p))} of ${kmText(p.piste_km)} km green or blue`,
-    explain: 'Ranked by the share of piste that is green or blue, with at least 40 km of it.',
+    explain: `Ranked by the share of piste that is green or blue, with at least ${EASY_KM} km of it.`,
     chosen: ['green', 'blue'],
   },
   mix: {
-    qualifies: (p) => Math.min(easy(p), harder(p)) >= 10,
+    qualifies: (p) => Math.min(easy(p), harder(p)) >= MIX_KM,
     value: (p) => Math.min(easy(p), harder(p)),
     km: (p) => Math.min(easy(p), harder(p)),
     fact: (p) => `${kmText(easy(p))} km easy, ${kmText(harder(p))} km harder`,
     explain:
-      'Ranked by the smaller of easy (green, blue) and harder (red, black) km, with at least 10 km of each.',
+      `Ranked by the smaller of easy (green, blue) and harder (red, black) km, with at least ${MIX_KM} km of each.`,
     chosen: null,
   },
   black: {
-    qualifies: (p) => black(p) >= 5,
+    qualifies: (p) => black(p) >= BLACK_KM,
     value: black,
     km: black,
     fact: (p) => `${kmText(black(p))} km black`,
-    explain: 'Ranked by km of black piste, with at least 5 km.',
+    explain: `Ranked by km of black piste, with at least ${BLACK_KM} km.`,
     chosen: ['black'],
   },
 }
@@ -115,12 +120,13 @@ export const RANKED_TABS: RankedTab[] = [
       const altitude = ALTITUDES.find((a) => String(a) === setting) ?? DEFAULT_ALTITUDE
       const minimum = heightMinimum(altitude)
       const above = (p: AreaProperties): number => kmAbove(p, altitude)
+      const share = (p: AreaProperties): number => shareOf(above(p), p)
       return {
         qualifies: (p) => above(p) >= minimum,
-        value: (p) => shareOf(above(p), p),
+        value: share,
         km: above,
         fact: (p) => `${kmText(above(p))} of ${kmText(p.piste_km)} km above ${count(altitude)} m`,
-        share: (p) => shareOf(above(p), p),
+        share,
         explain: `Ranked by the share of piste above ${count(altitude)} m, with at least ${minimum} km above it.`,
         chosen: null,
         altitude,

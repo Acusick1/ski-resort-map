@@ -164,6 +164,49 @@ test('switching resets the settings, filters, sort, open area and map position, 
   await expect.poll(() => atStart(page)).toBe(true)
 })
 
+test('switching from one ranked tab to another closes the open area and adds no history', async ({ page }) => {
+  await page.goto('about:blank')
+  await load(page, '/?tab=height&height=3000')
+  await row(page, /^Chamonix Valley/).click()
+  await expect(card(page)).toBeVisible()
+  await tab(page, 'Difficulty').click()
+  await expect(card(page)).toHaveCount(0)
+  await expect.poll(() => search(page)).toBe('?tab=difficulty')
+  await expect(setting(page, 'Mostly easy')).toBeChecked()
+  await expect.poll(() => atStart(page)).toBe(true)
+  await page.goBack()
+  await expect(boxes(page)).toBeVisible()
+})
+
+test('Back from an open area keeps a setting changed since it opened', async ({ page }) => {
+  await load(page, '/?tab=height')
+  await page.evaluate(() => window.__map.jumpTo({ center: [6, 45], zoom: 6 }))
+  await settled(page)
+  await row(page, /^Chamonix Valley/).click()
+  await expect(card(page)).toBeVisible()
+  await setting(page, '2,500 m+').check({ force: true })
+  await settled(page)
+  await page.goBack()
+  await expect(card(page)).toHaveCount(0)
+  await expect(setting(page, '2,500 m+')).toBeChecked()
+  expect(search(page)).toBe('?tab=height&height=2500')
+  // Back to the view from before the area opened, not where the map starts.
+  await expect.poll(async () => Math.round((await view(page)).zoom)).toBe(6)
+})
+
+test('Back on a link to an area closes it, then returns to the opening screen, then leaves', async ({ page }) => {
+  await page.goto('about:blank')
+  await load(page, '/?area=chamonix')
+  await expect(card(page)).toBeVisible()
+  await page.goBack()
+  await expect(card(page)).toHaveCount(0)
+  await expect(tab(page, 'Custom')).toHaveAttribute('aria-selected', 'true')
+  await page.goBack()
+  await expect(boxes(page)).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL('about:blank')
+})
+
 test('choosing the first box leaves the map where it is', async ({ page }) => {
   await load(page, '/#map=6/46/8')
   await box(page, 'Resort size').click()
@@ -241,7 +284,7 @@ test('from the opening screen, an area opened by search or on the map goes to Cu
   await expect(tab(page, 'Custom')).toHaveAttribute('aria-selected', 'true')
 })
 
-test('pointing at a box previews its tab on the map', async ({ page, isMobile }) => {
+test('pointing at or focusing a box previews its tab on the map', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A finger does not point.')
   await load(page)
   await expect.poll(() => namedIds(page)).toContain('chamonix')
@@ -251,6 +294,9 @@ test('pointing at a box previews its tab on the map', async ({ page, isMobile })
   await expect.poll(() => namedIds(page)).toContain('arlberg-west')
   await page.mouse.move(800, 10)
   await expect.poll(() => namedIds(page)).toContain('chamonix')
+  // And by keyboard.
+  await box(page, 'Piste difficulty').focus()
+  await expect.poll(() => namedIds(page)).not.toContain('chamonix')
 })
 
 // The opacity and width each difficulty is drawn with, close up.

@@ -286,7 +286,8 @@
       return
     }
     const query = readQuery()
-    if (!sameTab(query.tab, tab)) {
+    // By id: the entry under an open area can predate a change to the setting, as to the filters.
+    if (query.tab?.id !== tab?.id) {
       // Back or Forward to another tab, or to the opening screen, starts it as its entry has it.
       mapView.keepView()
       startAfresh(query.tab)
@@ -319,8 +320,6 @@
     if (selectedId !== null) void finishClose(false)
     else writeQuery({ tab, filters, sort })
   }
-
-  const sameTab = (a: Tab | null, b: Tab | null): boolean => a?.id === b?.id && a?.setting === b?.setting
 
   // What to do once a Back this page made arrives.
   let afterBack: (() => void) | null = null
@@ -448,7 +447,8 @@
         // A deep link frames its area over the link's map view; a stale id is dropped silently.
         const linked = readArea()
         if (linked !== null) {
-          if (!feature(linked)) dropArea()
+          // Back from it would lead to the same tab without it.
+          if (!feature(linked)) goingBack = closeArea() === 'back'
           else {
             selectedId = linked
             lowerForOpen()

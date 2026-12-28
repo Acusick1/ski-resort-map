@@ -68,8 +68,10 @@ export const readArea = (env: UrlEnv = window): string | null =>
 // the entry below stays. The entries for an area opened on the tab carry it too.
 const TAB_ENTRY = 'tabEntry'
 
-export const isTabEntry = (env: UrlEnv = window): boolean =>
-  typeof env.history.state === 'object' && env.history.state !== null && TAB_ENTRY in env.history.state
+const hasMark = (env: UrlEnv, mark: string): boolean =>
+  typeof env.history.state === 'object' && env.history.state !== null && mark in env.history.state
+
+export const isTabEntry = (env: UrlEnv = window): boolean => hasMark(env, TAB_ENTRY)
 
 // Going from the opening screen to a tab pushes an entry, so Back returns to it.
 export const enterTab = (state: QueryState, env: HistoryEnv = window): void => {
@@ -77,13 +79,16 @@ export const enterTab = (state: QueryState, env: HistoryEnv = window): void => {
   env.history.pushState(marked, '', href(env, encodeQuery(state)))
 }
 
-// Puts the opening screen's entry under a link that opens on a tab, so Back goes there before leaving.
+// Puts the opening screen's entry under a link that opens on a tab, and the tab's under a link to an
+// area, so Back closes the area, then goes to the opening screen, before leaving.
 export const underlayHome = (env: HistoryEnv = window): void => {
   if (decodeQuery(env.location.search).tab === null || isTabEntry(env)) return
-  const link = href(env, env.location.search)
   const state = env.history.state as object | null
+  const area = readArea(env)
+  const tab = encodeQuery(decodeQuery(env.location.search))
   env.history.replaceState(state, '', href(env, ''))
-  env.history.pushState({ ...state, [TAB_ENTRY]: true }, '', link)
+  env.history.pushState({ ...state, [TAB_ENTRY]: true }, '', href(env, tab))
+  if (area !== null) openArea(area, env)
 }
 
 // The current entry as the state, with no area: for a tab switched to or reset in place. The
@@ -94,14 +99,13 @@ export const replaceQuery = (state: QueryState, env: UrlEnv = window): void => {
   env.history.replaceState(next, '', href(env, encodeQuery(state)))
 }
 
-// Whether the current entry is one an area opened, on top of the entry for its tab.
-export const isAreaEntry = (env: UrlEnv = window): boolean =>
-  typeof env.history.state === 'object' && env.history.state !== null && OPENED_BY in env.history.state
-
 // Marks the history entries this page pushed, so closing knows whether Back leads somewhere in the
 // app. An entry pushed before a reload carries an older mark.
 const OPENED_BY = 'areaOpenedBy'
 const PAGE = Math.random().toString(36).slice(2)
+
+// Whether the current entry is one an area opened, on top of the entry for its tab.
+export const isAreaEntry = (env: UrlEnv = window): boolean => hasMark(env, OPENED_BY)
 
 const queryWithout = (env: UrlEnv): URLSearchParams => {
   const params = new URLSearchParams(env.location.search)

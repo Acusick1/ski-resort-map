@@ -10,7 +10,7 @@
   }: {
     features: AreaFeature[]
     onchoose: (id: TabId) => void
-    // While a box is pointed at, the map shows its tab. Null when none is.
+    // While a box is pointed at or focused, the map shows its tab. Null when none is.
     onpreview: (id: TabId | null) => void
   } = $props()
 
@@ -32,6 +32,8 @@
           onclick={() => onchoose(tab.id)}
           onmouseenter={() => onpreview(tab.id)}
           onmouseleave={() => onpreview(null)}
+          onfocus={() => onpreview(tab.id)}
+          onblur={() => onpreview(null)}
         >
           <span class="name">{tab.name}</span>
           {#if best.length > 0}
