@@ -5,6 +5,7 @@
   import { count, countryNames, km, verticalLabel } from './format'
   import MatchCount from './MatchCount.svelte'
   import { ROW_LIMIT, SORTS, sortAreas, sortValueLabel, type ResultsStatus, type SortKey } from './results'
+  import { rankAreas, type Ranking } from './tabs'
   import { UNNAMED, type AreaFeature, type AreaProperties } from './types'
 
   let {
@@ -14,6 +15,7 @@
     showCount,
     outerScroller,
     altitude,
+    ranking,
     sort = $bindable(),
     hoverId,
     open,
@@ -29,6 +31,8 @@
     // What scrolls the list when something around it does, as in the phone sheet.
     outerScroller?: HTMLElement
     altitude: number
+    // Orders the rows and says why, in place of the sort. Null on Custom.
+    ranking: Ranking | null
     sort: SortKey
     hoverId: string | null
     // The area open in the list.
@@ -44,7 +48,7 @@
   const scroller = $derived(outerScroller ?? ownScroller!)
   let detail = $state<AreaDetail>()
 
-  const sorted = $derived(sortAreas(inView, sort, altitude))
+  const sorted = $derived(ranking ? rankAreas(inView, ranking) : sortAreas(inView, sort, altitude))
   const rows = $derived(sorted.slice(0, ROW_LIMIT))
   const openId = $derived(open?.id ?? null)
   const listed = $derived(rows.some((f) => f.properties.id === openId))
@@ -79,7 +83,7 @@
   // area stays where it was on screen as things come and go above it, and so does its row when it
   // closes.
   let shown: { id: string; listed: boolean; scroller?: HTMLElement } | null = null
-  let lastInputs: { matches: AreaFeature[]; sort: SortKey } | null = null
+  let lastInputs: { matches: AreaFeature[]; sort: SortKey; ranking: Ranking | null } | null = null
   // The list can change again before the hold takes effect.
   let pending: Hold | null = null
 
@@ -120,9 +124,11 @@
     void rows
     const last = shown
     const next = openId === null ? null : { id: openId, listed, scroller: outerScroller }
-    const byControl = lastInputs !== null && (lastInputs.matches !== matches || lastInputs.sort !== sort)
+    const byControl =
+      lastInputs !== null &&
+      (lastInputs.matches !== matches || lastInputs.sort !== sort || lastInputs.ranking !== ranking)
     shown = next
-    lastInputs = { matches, sort }
+    lastInputs = { matches, sort, ranking }
     if (last || next) apply(nextHold(last, next, byControl), last !== null && openHasFocus())
   })
 
@@ -170,16 +176,19 @@
 
 <!-- MatchCount carries the heading's id, wherever it shows. -->
 <section class="results" aria-labelledby="results-heading" bind:this={section}>
-  <div class="head" bind:this={head}>
+  <!-- Empty on a ranked tab on a phone, where the count is in the sheet's header. -->
+  <div class={['head', { empty: !showCount && ranking }]} bind:this={head}>
     {#if showCount}<MatchCount {status} inView={inView.length} matching={matches.length} />{/if}
-    <label>
-      Sort
-      <select bind:value={sort}>
-        {#each SORTS as s (s.key)}
-          <option value={s.key}>{s.label}</option>
-        {/each}
-      </select>
-    </label>
+    {#if !ranking}
+      <label>
+        Sort
+        <select bind:value={sort}>
+          {#each SORTS as s (s.key)}
+            <option value={s.key}>{s.label}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
   </div>
 
   {#if open && !listed}
@@ -188,7 +197,9 @@
 
   <div class={['scroll', { flat: outerScroller }]} bind:this={ownScroller}>
     {#if status === 'ready' && inView.length === 0}
-      <p class="note">No matching areas in this part of the map. Zoom out or loosen a filter.</p>
+      <p class="note">
+        No matching areas in this part of the map. Zoom out or {ranking ? 'change the setting' : 'loosen a filter'}.
+      </p>
     {:else}
       <ol>
         {#each rows as { properties: p } (p.id)}
@@ -209,11 +220,19 @@
               <span class="name">{p.name ?? UNNAMED}</span>
               <span class="country">{countryNames(p.countries)}</span>
               <span class="stats">
-                <span>{km(p.piste_km)}</span>
-                <span>{verticalLabel(p.vertical_m)}</span>
-                {#if sortValueLabel(p, sort)}<span class="extra">{sortValueLabel(p, sort)}</span>{/if}
+                {#if ranking}
+                  <span class="extra">{ranking.fact(p)}</span>
+                {:else}
+                  <span>{km(p.piste_km)}</span>
+                  <span>{verticalLabel(p.vertical_m)}</span>
+                  {#if sortValueLabel(p, sort)}<span class="extra">{sortValueLabel(p, sort)}</span>{/if}
+                {/if}
               </span>
-              <DifficultyBar area={p} />
+              {#if ranking?.share}
+                <span class="share" aria-hidden="true"><i style:width="{ranking.share(p) * 100}%"></i></span>
+              {:else}
+                <DifficultyBar area={p} />
+              {/if}
             </button>
             {#if open && openId === p.id}
               <AreaDetail bind:this={detail} area={open} {altitude} place="row" {onclose} />
@@ -243,6 +262,10 @@
     gap: 8px;
     padding: 8px 16px;
     border-bottom: 1px solid var(--line);
+  }
+
+  .head.empty {
+    display: none;
   }
 
   label {
@@ -326,6 +349,21 @@
     color: var(--text-soft);
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
+  }
+
+  .share {
+    grid-column: 1 / -1;
+    height: 4px;
+    margin-top: 4px;
+    border-radius: 2px;
+    background: var(--line);
+  }
+
+  .share i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent-text);
   }
 
   .extra {

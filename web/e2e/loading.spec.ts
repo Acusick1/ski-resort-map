@@ -1,7 +1,7 @@
 import { expect, test, type Route } from '@playwright/test'
 import { DATA, heading, holdData, row, skiPanel, stubTiles } from './helpers'
 
-const ALL_FOUR = '/#map=4/45/5.6'
+const ALL_FOUR = '/?tab=custom#map=4/45/5.6'
 
 test('while the data loads the panel says so, then gives the count', async ({ page }) => {
   await stubTiles(page)

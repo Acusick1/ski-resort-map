@@ -65,16 +65,37 @@ const FILL_OPACITY = [
   ]),
 ] as unknown as Expression
 
-const byZoom = (...stops: [zoom: number, value: number][]): Expression => [
-  'interpolate',
-  ['linear'],
-  ['zoom'],
-  ...stops.flat(),
-]
+const byZoom = (...stops: [zoom: number, value: Expression | number][]): Expression =>
+  ['interpolate', ['linear'], ['zoom'], ...stops.flat()] as unknown as Expression
 
-// Up to zoom 10, a fifth wider than an even growth would be, so that the colours aren't lost.
-const pisteWidth = (far: number, near: number): Expression =>
-  byZoom([PISTE_ZOOM, far * 1.2], [10, (far + (near - far) / 5) * 1.2], [14, near])
+// Up to zoom 10, a fifth wider than an even growth would be, so that the colours aren't lost. `scale`
+// widens each piste by its difficulty.
+const pisteWidth = (far: number, near: number, scale: (width: number) => Expression | number = (w) => w): Expression =>
+  byZoom([PISTE_ZOOM, scale(far * 1.2)], [10, scale((far + (near - far) / 5) * 1.2)], [14, scale(near)])
+
+const PISTE_EDGE_OPACITY = 0.9
+// What a faded piste keeps. Any less and areas look empty, and black pistes vanish on the dark map.
+const FADED_OPACITY = 0.4
+// How much wider the chosen pistes are.
+const CHOSEN_WIDTH = 1.7
+
+// Widens the pistes of the chosen difficulties and fades the rest, ungraded ones included. Null draws
+// them all as usual.
+export const fadePistes = (m: maplibregl.Map, chosen: readonly string[] | null): void => {
+  const by = (yes: number, no: number): Expression | number =>
+    chosen === null ? yes : (['match', ['coalesce', ['get', 'difficulty'], ''], [...chosen], yes, no] as Expression)
+  const scale = (w: number): Expression | number => (chosen === null ? w : by(w * CHOSEN_WIDTH, w))
+  m.setPaintProperty(PISTES, 'line-width', pisteWidth(0.8, 4, scale))
+  m.setPaintProperty(PISTE_EDGES, 'line-width', pisteWidth(1.5, 6.5, scale))
+  m.setPaintProperty(PISTES, 'line-opacity', by(1, FADED_OPACITY))
+  m.setPaintProperty(PISTE_EDGES, 'line-opacity', pisteEdgeOpacity(by(PISTE_EDGE_OPACITY, FADED_OPACITY * PISTE_EDGE_OPACITY)))
+  // The chosen ones on top.
+  m.setLayoutProperty(PISTES, 'line-sort-key', by(1, 0))
+  m.setLayoutProperty(PISTE_EDGES, 'line-sort-key', by(1, 0))
+}
+
+// Half faded in when the pistes first show, so that the edges don't wash out their colours.
+const pisteEdgeOpacity = (full: Expression | number): Expression => byZoom([PISTE_ZOOM - 0.5, 0], [PISTE_ZOOM + 0.5, full])
 
 // The areas take over from their markers.
 const MARKER_OPACITY = byZoom([PISTE_ZOOM - 1, 1], [PISTE_ZOOM, 0])
@@ -240,8 +261,7 @@ export const addAreas = (m: maplibregl.Map): void => {
       paint: {
         'line-color': AREA_COLOUR,
         'line-width': pisteWidth(1.5, 6.5),
-        // Half faded in when the pistes first show, so that the edges don't wash out their colours.
-        'line-opacity': byZoom([PISTE_ZOOM - 0.5, 0], [PISTE_ZOOM + 0.5, 0.9]),
+        'line-opacity': pisteEdgeOpacity(PISTE_EDGE_OPACITY),
       },
     },
     names,

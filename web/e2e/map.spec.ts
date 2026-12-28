@@ -37,7 +37,7 @@ test.beforeEach(({ page }) => stubTiles(page))
 
 const ARLBERG: [number, number] = [10.25, 47.1]
 
-const load = async (page: Page, url = '/') => {
+const load = async (page: Page, url = '/?tab=custom') => {
   await page.goto(url)
   await waitForMapIdle(page)
 }
@@ -76,7 +76,7 @@ test('piste files load only close up, once each, and draw by difficulty', async 
 test('markers show from afar, follow the filters and are gone once the pistes show', async ({ page }) => {
   // So that nothing else is drawn where the marker is.
   await page.route('**/data/{outlines.geojson,pistes/**}', (route) => route.abort())
-  await load(page, '/#map=4/45/5.6')
+  await load(page, '/?tab=custom#map=4/45/5.6')
   await expect.poll(() => markedIds(page)).toEqual(['arlberg-west', 'chamonix', 'pyrenees-small'])
   await expect.poll(() => brightnessAt(page, CHAMONIX)).toBeGreaterThan(0.9)
   await jumpTo(page, CHAMONIX, 8)
@@ -273,7 +273,7 @@ test('names stay while the map crosses the zoom where the markers go, both ways'
 
 test('clicking a marker opens its area', async ({ page }) => {
   await page.route('**/data/outlines.geojson', (route) => route.abort())
-  await load(page, '/#map=4/45/5.6')
+  await load(page, '/?tab=custom#map=4/45/5.6')
   await expect.poll(() => markedIds(page)).toContain('chamonix')
   await clickLngLat(page, CHAMONIX)
   await expect(row(page, /^Chamonix Valley/)).toHaveAttribute('aria-expanded', 'true')
@@ -309,7 +309,7 @@ for (const [what, pattern] of [
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     await page.route(pattern, (route) => route.abort())
-    await page.goto('/#map=4/45/5.6')
+    await page.goto('/?tab=custom#map=4/45/5.6')
     await expect.poll(() => namedIds(page)).toContain('chamonix')
     await clickLngLat(page, CHAMONIX)
     await expect(card(page)).toBeVisible()
@@ -329,7 +329,7 @@ test('while the outlines hang an area opens at its centre, and is framed once th
     await held
     await route.continue()
   })
-  await page.goto('/#map=4/45/5.6')
+  await page.goto('/?tab=custom#map=4/45/5.6')
   await expect.poll(() => namedIds(page)).toContain('chamonix')
   await clickLngLat(page, CHAMONIX)
   await expect(card(page)).toBeVisible()
@@ -342,7 +342,7 @@ test('while the outlines hang an area opens at its centre, and is framed once th
 
 test('resizing the map while it zooms to an area still frames it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A phone’s map is resized with its sheet.')
-  await load(page, '/#map=4/45/5.6')
+  await load(page, '/?tab=custom#map=4/45/5.6')
   // From in the page, as on a slow machine a resized window can reach the map after the flight.
   await page.evaluate(() => {
     const m = window.__map
@@ -362,7 +362,7 @@ test('resizing the map while it zooms to an area still frames it', async ({ page
 
 test('turning the map with the compass counts as the user moving it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Drags the compass with a mouse.')
-  await load(page, '/#map=4/45/5.6')
+  await load(page, '/?tab=custom#map=4/45/5.6')
   await row(page, /^Chamonix Valley/).click()
   await expect.poll(async () => (await view(page)).zoom).toBeGreaterThan(9)
   await settled(page)

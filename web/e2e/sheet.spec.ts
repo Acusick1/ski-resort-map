@@ -32,7 +32,7 @@ test.skip(({ isMobile }) => !isMobile, 'The bottom sheet is the phone layout.')
 test.use({ viewport: { width: 375, height: 812 } })
 test.beforeEach(({ page }) => stubTiles(page))
 
-const HEIGHTS = { peek: 144, half: 406, full: 747 }
+const HEIGHTS = { peek: 189, half: 406, full: 747 }
 
 const grabber = (page: Page) => page.getByRole('button', { name: /^Panel height/ })
 const searchBox = (page: Page) => page.getByRole('searchbox', { name: 'Search areas and villages' })
@@ -56,7 +56,7 @@ const dragTo = async (page: Page, height: number) => {
   await dragFrom(page, 100, box.y + 30, 812 - height + 30)
 }
 
-const load = async (page: Page, url = '/') => {
+const load = async (page: Page, url = '/?tab=custom') => {
   await page.goto(url)
   await waitForMapIdle(page)
 }
@@ -254,7 +254,7 @@ test('moving the sheet while the map flies to an area still frames it', async ({
 
 test('a sheet already full when the data loads holds the first scope', async ({ page }) => {
   const release = await holdData(page)
-  await page.goto('/#map=9/47.1/10.25')
+  await page.goto('/?tab=custom#map=9/47.1/10.25')
   await searchBox(page).tap()
   await expectSnap(page, 'full')
   release()
@@ -429,7 +429,7 @@ test('a double tap on an area at peek zooms to it, though the first tap moves th
 for (const [what, y] of [
   ['the grabber', 430],
   ['the open row', 480],
-  ['the detail', 590],
+  ['the detail', 550],
 ] as const) {
   test(`a double tap at peek zooms though the sheet rises under it, to ${what}`, async ({ page }) => {
     await load(page)
@@ -533,7 +533,7 @@ test('the in-view count leaves out what the sheet covers at peek and half', asyn
   await dragTo(page, HEIGHTS.peek)
   await expectSnap(page, 'peek')
   // The map's centre moves down with the sheet, so the area does too; it stays above the peek sheet.
-  await expect.poll(async () => Math.round(await y())).toBe(631)
+  await expect.poll(async () => Math.round(await y())).toBe(609)
   await expect(heading(page)).toHaveText('1 in map view of 4 matching')
 })
 
@@ -598,7 +598,7 @@ test('at full a failed load shows its message over the credits and clear of the 
   await page.setViewportSize({ width: 320, height: 568 })
   // A long message: the parse error quotes the page.
   await page.route(DATA, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Sign in</title>' }))
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await searchBox(page).tap()
   await expect.poll(async () => (await skiPanel(page).boundingBox())?.height).toBe(Math.round(568 * 0.92))
   const alert = page.getByRole('alert')

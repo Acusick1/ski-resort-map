@@ -85,7 +85,7 @@ const routeManyAreas = (page: Page, spacing: number) =>
 
 const openManyAreas = async (page: Page, spacing = CLOSE) => {
   await routeManyAreas(page, spacing)
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   const middle: [number, number] = [9 + 5.5 * spacing, 46 + 3.4 * spacing]
   await jumpTo(page, middle, spacing === APART ? 7.5 : 10 - Math.log2(spacing / CLOSE))
@@ -95,7 +95,7 @@ const openManyAreas = async (page: Page, spacing = CLOSE) => {
 }
 
 test('areas open in turn under their rows and up close on the map, and Back returns', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   const before = await view(page)
@@ -136,7 +136,7 @@ test('areas open in turn under their rows and up close on the map, and Back retu
 })
 
 test('Enter opens and closes a row, and Escape closes it', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
   const east = row(page, /^Arlberg East/)
@@ -233,7 +233,7 @@ test('an area past the row limit opens above the list, which keeps its place', a
 })
 
 test('an open area moves above the list when it stops matching, and back', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
   await openFilters(page)
@@ -252,7 +252,7 @@ test('an open area moves above the list when it stops matching, and back', async
 })
 
 test('Enter on a search result already in the list opens it and leaves it open', async ({ page }) => {
-  await page.goto('/#map=4/45/5.6')
+  await page.goto('/?tab=custom#map=4/45/5.6')
   const chamonix = row(page, /^Chamonix Valley/)
   await expect(chamonix).toBeVisible()
   await search(page).fill('chamonix')
@@ -275,7 +275,7 @@ test('Enter on a search result already in the list opens it and leaves it open',
 })
 
 test('a search result out of view zooms to it, and closing returns unless the user moved the map', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
   const before = await view(page)
@@ -304,7 +304,7 @@ test('a search result out of view zooms to it, and closing returns unless the us
 })
 
 test('one click on an area’s name opens it and frames its outline', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   const before = await view(page)
@@ -321,7 +321,7 @@ test('one click on an area’s name opens it and frames its outline', async ({ p
 })
 
 test('closing after zooming leaves the map where the user moved it', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
@@ -360,13 +360,13 @@ test('a deep link opens zoomed to the outline, and closing keeps that view', asy
 
   await page.keyboard.press('Escape')
   await expect(card(page)).toHaveCount(0)
-  expect(new URL(page.url()).search).toBe('')
+  expect(new URL(page.url()).search).toBe('?tab=custom')
   await expectView(page, framed)
 })
 
 test('without outlines an area still opens from its name, centred', async ({ page }) => {
   await page.route('**/data/outlines.geojson', (route) => route.fulfill({ status: 404 }))
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await clickLngLat(page, CHAMONIX)
@@ -377,7 +377,7 @@ test('without outlines an area still opens from its name, centred', async ({ pag
 
 test('a single notch of the mouse wheel counts as the user moving the map', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Phones have no wheel.')
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
@@ -428,7 +428,7 @@ test('closing twice in quick succession goes back only once', async ({ page }) =
 })
 
 test('opening another area mid-flight still returns to the view before the first', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   const before = await view(page)
@@ -446,7 +446,7 @@ test('opening another area mid-flight still returns to the view before the first
 test('closing on desktop an area opened in the phone layout leaves the map alone', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Resizes from the phone layout to the desktop one.')
   await page.setViewportSize({ width: 500, height: 800 })
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
@@ -502,7 +502,7 @@ test('zooming to an outline the map already fits does nothing', async ({ page })
 })
 
 test('a double click on an area opens and zooms to it; elsewhere it zooms the map a step', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   const before = await view(page)
@@ -524,7 +524,7 @@ test('a double click on an area opens and zooms to it; elsewhere it zooms the ma
 })
 
 test('Z zooms back from the open row or detail, and nowhere else', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   const before = await view(page)
@@ -557,7 +557,7 @@ test('Z zooms back from the open row or detail, and nowhere else', async ({ page
 })
 
 test('Z still zooms after a click on the detail’s text', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
@@ -570,7 +570,7 @@ test('Z still zooms after a click on the detail’s text', async ({ page }) => {
 })
 
 test('opening on a turned and tilted map keeps it so, and closing brings the view back', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await page.evaluate(() => window.__map.jumpTo({ bearing: 45, pitch: 40 }))
@@ -592,7 +592,7 @@ test('opening on a turned and tilted map keeps it so, and closing brings the vie
 })
 
 test('a second click soon after one that closes an area opens nothing, though the map has moved back', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   // Chamonix is high up the map, clear of the area that opens in the middle.
   await jumpTo(page, [6.87, 39.5], 5)
@@ -621,7 +621,7 @@ test('closing keeps the row where it was on screen', async ({ page }) => {
 })
 
 test('Z typed in the search box with an area open does not zoom', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
@@ -642,7 +642,7 @@ test('changing between the layouts keeps an area open', async ({ page }) => {
     { width: 500, height: 800 },
   ]
   await page.setViewportSize(sizes[0]!)
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
@@ -661,7 +661,7 @@ test('changing between the layouts keeps an area open', async ({ page }) => {
 const sectionNames = (page: Page) => card(page).getByRole('heading', { level: 3 }).allTextContents()
 
 test('the detail groups its facts under headings, in order', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
@@ -702,7 +702,7 @@ test('a dataset from before the April snow km opens areas without them', async (
     for (const feature of fixture.features) delete feature.properties.april_snow_km
     await route.fulfill({ json: fixture })
   })
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await row(page, /^Chamonix Valley/).click()
@@ -715,7 +715,7 @@ test('a dataset from before the April snow km opens areas without them', async (
 })
 
 test('the altitude line follows the altitude slider', async ({ page }) => {
-  await page.goto('/#map=9/47.1/10.25')
+  await page.goto('/?tab=custom#map=9/47.1/10.25')
   await waitForMapIdle(page)
   await row(page, /^Arlberg East/).click()
   await expect(card(page)).toContainText('44.5 km of pistes above 2,000 m')
@@ -756,7 +756,7 @@ test('an area with no graded pistes has no difficulty section', async ({ page })
     for (const f of data.features) f.properties['piste_km_by_difficulty'] = { green: 0, blue: 0, red: 0, black: 0 }
     await route.fulfill({ json: data })
   })
-  await page.goto('/#map=9/47.1/10.25')
+  await page.goto('/?tab=custom#map=9/47.1/10.25')
   await waitForMapIdle(page)
   await row(page, /^Arlberg East/).click()
   expect(await sectionNames(page)).toEqual(['Snow and lifts', 'Altitude', 'Villages'])
