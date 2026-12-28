@@ -33,7 +33,7 @@ import {
 test.beforeEach(({ page }) => stubTiles(page))
 
 const openArea = async (page: Page, lngLat: [number, number]) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await page.evaluate((c) => window.__map.jumpTo({ center: c, zoom: 9 }), lngLat)
   await page.waitForFunction(() => window.__map.loaded())
@@ -43,7 +43,7 @@ const openArea = async (page: Page, lngLat: [number, number]) => {
 }
 
 test('loads the page with the areas’ names on a tilted map', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await expect(page).toHaveTitle(/ski areas/i)
   await waitForMapIdle(page)
   await expect.poll(() => namedIds(page)).toContain('chamonix')
@@ -77,7 +77,7 @@ test('unnamed area and unknown elevations show fallbacks', async ({ page }) => {
 const rows = (page: Page) => page.getByRole('region', { name: /in map view/ }).getByRole('listitem')
 
 test('the list shows the fixture areas in view, sorted by piste km', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await expect(heading(page)).toHaveText('4 in map view of 4 matching')
@@ -90,7 +90,7 @@ test('the list shows the fixture areas in view, sorted by piste km', async ({ pa
 })
 
 test('the list follows pan and zoom, and leaves out areas under the panel', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
   await expect(heading(page)).toHaveText('2 in map view of 4 matching')
@@ -116,7 +116,7 @@ test('the list follows pan and zoom, and leaves out areas under the panel', asyn
 })
 
 test('the sort control reorders the list and lives in the URL', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await page.getByLabel('Sort').selectOption('vertical')
@@ -146,7 +146,7 @@ const pistesAt = (page: Page, lngLat: [number, number]) =>
   )
 
 test('hovering a row highlights its area, and hovering an area highlights its row', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
   await row(page, /^Arlberg East/).hover()
@@ -178,7 +178,7 @@ test('areas that do not match are not on the map, and come back with the filter 
 
 test('an open area that stops matching stays open and on the map', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A phone hides the filters while an area is open; the next test covers it by link.')
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
   await row(page, /^Arlberg East/).click()
@@ -205,7 +205,7 @@ test('a link to an area its filters exclude opens it, on the map', async ({ page
 
 test('on desktop every filter and its value shows on load, above the list', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A phone starts with the filters collapsed.')
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [5.6, 45], 4)
   await expect(filterRow(page, 'Altitude')).toHaveText(/Any km above 2,000 m/)
@@ -223,7 +223,7 @@ test('on desktop every filter and its value shows on load, above the list', asyn
 })
 
 test('one filter row expands at a time, and reopening the section keeps it', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await openFilters(page)
   const size = filterRow(page, 'Size')
@@ -254,7 +254,7 @@ test('one filter row expands at a time, and reopening the section keeps it', asy
 test('an expanded filter leaves the list 200px and scrolls into view', async ({ page, isMobile }) => {
   test.skip(isMobile, 'The desktop panel; the sheet has its own test.')
   await page.setViewportSize({ width: 950, height: 716 })
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   for (const label of ['Size', 'Country']) {
     await expandFilter(page, label)
@@ -269,7 +269,7 @@ test('a row expanded after a tall one above it stays in sight', async ({ page, i
   test.skip(isMobile, 'The desktop panel.')
   // Short enough that the rows still scroll once the tall one has collapsed.
   await page.setViewportSize({ width: 950, height: 480 })
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await expandFilter(page, 'Size')
   await filterRow(page, 'Snow').click()
@@ -279,7 +279,7 @@ test('a row expanded after a tall one above it stays in sight', async ({ page, i
 
 test('opening an area leaves the filters open', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A phone hides the filters while an area is open.')
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)
   await expandFilter(page, 'Size')
@@ -289,7 +289,7 @@ test('opening an area leaves the filters open', async ({ page, isMobile }) => {
 })
 
 test('every filter arrow is big enough to notice and shows whether its button is open', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await openFilters(page)
   const arrows = filtersSection(page).locator('.chevron')
   await expect(arrows).toHaveCount(5)
@@ -305,7 +305,7 @@ test('every filter arrow is big enough to notice and shows whether its button is
 })
 
 test('the filters heading stands apart from the filters it holds', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await openFilters(page)
   const look = (locator: Locator) =>
     locator.evaluate((el) => {
@@ -347,7 +347,7 @@ test('the filters heading stands apart from the filters it holds', async ({ page
 })
 
 test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await expect(credits(page)).toContainText('OpenSkiMap')
   await expect(credits(page).getByRole('link', { name: '© Mapterhorn' })).toHaveAttribute(
@@ -364,7 +364,7 @@ test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page })
 })
 
 test('the dataset is offered through ODbL in the credits, not a download button', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await expect(credits(page).getByRole('link', { name: 'ODbL' })).toHaveAttribute(
     'href',
     'https://github.com/Acusick1/ski-resort-map#dataset',
@@ -374,7 +374,7 @@ test('the dataset is offered through ODbL in the credits, not a download button'
 
 test('on desktop the credits stay clear of the panel at every width', async ({ page, isMobile }) => {
   test.skip(isMobile, 'The phone sheet has its own test.')
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await expect(credits(page)).toContainText('OpenFreeMap')
   for (const width of [641, 700, 950, 1200, 1600]) {
@@ -398,7 +398,7 @@ const chooseCountry = async (page: Page, name: string) => {
 }
 
 test('filters change the count and the URL, and Clear all restores', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await openFilters(page)
   await expectMatching(page, 4)
 
@@ -415,11 +415,11 @@ test('filters change the count and the URL, and Clear all restores', async ({ pa
   await filtersSection(page).getByRole('button', { name: 'Clear all' }).click()
   await expect(filtersHeading(page)).toBeFocused()
   await expectMatching(page, 4)
-  await expect.poll(() => new URL(page.url()).search).toBe('')
+  await expect.poll(() => new URL(page.url()).search).toBe('?tab=custom')
 })
 
 test('a cross-border area matches either of its countries', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await openFilters(page)
   await chooseCountry(page, 'Switzerland')
   await expectMatching(page, 1)
@@ -428,7 +428,7 @@ test('a cross-border area matches either of its countries', async ({ page }) => 
 })
 
 test('the country list offers only countries with an area', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await expandFilter(page, 'Country')
   await expect(page.getByRole('group', { name: 'Countries' }).getByRole('checkbox')).toHaveCount(4)
@@ -438,14 +438,14 @@ const slider = (page: Page, name: string) => page.getByRole('slider', { name, ex
 const rangeGroup = (page: Page, name: string) => page.getByRole('group', { name, exact: true })
 
 test('summit and base filters are gone', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await expandFilter(page, 'Size')
   await expect(slider(page, 'Minimum Piste length')).toBeVisible()
   await expect(page.getByText(/Summit|Base elevation/)).toHaveCount(0)
 })
 
 test('a range slider steps through stops and always shows values', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await expandFilter(page, 'Size')
   const group = rangeGroup(page, 'Piste length')
@@ -476,11 +476,11 @@ test('a range slider steps through stops and always shows values', async ({ page
   await page.keyboard.press('End')
   await expect(selection).toHaveText('12–161 km')
   await expectMatching(page, 4)
-  await expect.poll(() => new URL(page.url()).search).toBe('')
+  await expect.poll(() => new URL(page.url()).search).toBe('?tab=custom')
 })
 
 test('the Min and Max boxes take values between stops', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await expandFilter(page, 'Size')
   const group = rangeGroup(page, 'Piste length')
@@ -500,7 +500,7 @@ test('the Min and Max boxes take values between stops', async ({ page }) => {
 })
 
 test('the altitude filter counts km of piste above the chosen altitude', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await expandFilter(page, 'Altitude')
   // The map's slider sets the altitude.
@@ -527,7 +527,7 @@ test('the altitude filter counts km of piste above the chosen altitude', async (
 test('the km-above filter starts at Any and leaves areas with nothing above out of its histogram', async ({
   page,
 }) => {
-  await page.goto('/?km_above_min=0')
+  await page.goto('/?tab=custom&km_above_min=0')
   await waitForMapIdle(page)
   await expandFilter(page, 'Altitude')
   const group = rangeGroup(page, 'Km above 2,000 m')
@@ -602,11 +602,11 @@ test('each set filter clears from its row, and Clear all resets the rest', async
   await expect(page.getByRole('button', { name: 'Clear all' })).toHaveCount(0)
   await expectMatching(page, 4)
   // The altitude is the map's setting.
-  await expect.poll(() => new URL(page.url()).search).toBe('?altitude=2500')
+  await expect.poll(() => new URL(page.url()).search).toBe('?tab=custom&altitude=2500')
 })
 
 test('glacier and snow filters narrow the count and the URL', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?tab=custom')
   await expandFilter(page, 'Snow')
   await page.getByLabel('Glacier terrain only').check()
   await expectMatching(page, 1)
@@ -635,7 +635,7 @@ test('links with retired summit and base parameters still load, without them', a
   await page.goto('/?summit_min=3000&base_max=1000&good_for=expert')
   await waitForMapIdle(page)
   await expect(heading(page)).toContainText('of 2 matching')
-  await expect.poll(() => new URL(page.url()).search).toBe('?good_for=expert')
+  await expect.poll(() => new URL(page.url()).search).toBe('?tab=custom&good_for=expert')
 })
 
 test('the list sorts by km above the chosen altitude', async ({ page }) => {
@@ -662,7 +662,7 @@ test('filters and sort survive a map move, and the map view survives a filter ch
   expect(await page.evaluate(() => window.__map.getPitch())).toBe(62)
   await page.evaluate(() => window.__map.jumpTo({ center: [10, 47], zoom: 7 }))
   await expect.poll(() => new URL(page.url()).hash).toMatch(/^#map=7\//)
-  expect(new URL(page.url()).search).toBe('?good_for=expert&sort=name')
+  expect(new URL(page.url()).search).toBe('?tab=custom&good_for=expert&sort=name')
 
   const hash = new URL(page.url()).hash
   await expandFilter(page, 'Snow')
@@ -681,7 +681,7 @@ test('a stale area id reached through history is dropped silently', async ({ pag
     history.pushState(null, '', '/?sort=name')
   })
   await page.goBack()
-  await expect.poll(() => new URL(page.url()).search).toBe('?sort=name')
+  await expect.poll(() => new URL(page.url()).search).toBe('?tab=custom&sort=name')
   await expect(card(page)).toBeHidden()
 })
 
@@ -689,7 +689,7 @@ test('a stale area id is dropped from the URL silently', async ({ page }) => {
   await page.goto('/?sort=name&area=gone-since-the-rebuild')
   await waitForMapIdle(page)
   await expect(heading(page)).toContainText('of 4 matching')
-  await expect.poll(() => new URL(page.url()).search).toBe('?sort=name')
+  await expect.poll(() => new URL(page.url()).search).toBe('?tab=custom&sort=name')
   await expect(card(page)).toBeHidden()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })

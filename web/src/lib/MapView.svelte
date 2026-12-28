@@ -7,7 +7,7 @@
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
   import type { Altitude } from './filters'
   import { landColour, LOWLAND } from './land'
-  import { addAreas, addLand, EMPTY, NONE, OUTLINE_SEEN_ZOOM, PISTE_ZOOM, repaint, showMarkers } from './mapLayers'
+  import { addAreas, addLand, EMPTY, fadePistes, NONE, OUTLINE_SEEN_ZOOM, PISTE_ZOOM, repaint, showMarkers } from './mapLayers'
   import {
     ACTIVE_FILLS,
     ACTIVE_MARKERS,
@@ -37,6 +37,7 @@
     selectedId,
     hoverId,
     altitude,
+    faded,
     obscured,
     onselect,
     onhover,
@@ -49,6 +50,8 @@
     selectedId: string | null
     hoverId: string | null
     altitude: Altitude
+    // The difficulties whose pistes fade.
+    faded: readonly string[]
     obscured: Obscured
     onselect: (id: string | null) => void
     onhover: (id: string | null) => void
@@ -67,6 +70,9 @@
     const list = [...new Set(ids)]
     return list.length === 0 ? NONE : ['match', ['get', 'id'], list, true, false]
   }
+
+  // Where the map starts, and goes back to when the tab changes.
+  const START = { center: [10, 47] as [number, number], zoom: 4.5, bearing: 0, pitch: PITCH }
 
   // How far from an area a click or hover still counts, as the smallest are a few pixels wide.
   const MOUSE_REACH = 6
@@ -176,9 +182,7 @@
     window.addEventListener('hashchange', onHashChange)
     const instance = new maplibregl.Map({
       container,
-      center: [10, 47],
-      zoom: 4.5,
-      pitch: PITCH,
+      ...START,
       minPitch: MIN_PITCH,
       maxPitch: MAX_PITCH,
       attributionControl: false,
@@ -365,6 +369,12 @@
     replaceHash(keptHash)
   }
 
+  // Back to where the map starts.
+  export function resetView(): void {
+    flyingFrame = cutShort = null
+    map?.easeTo({ ...START, padding: padding(), duration: 600 })
+  }
+
   export function setView(view: Camera): void {
     map?.jumpTo({ ...view, padding: padding() })
   }
@@ -467,6 +477,11 @@
   $effect(() => {
     if (!map || !styled) return
     map.setPaintProperty(LAND, 'color-relief-color', landColour(altitude))
+  })
+
+  $effect(() => {
+    if (!map || !styled) return
+    fadePistes(map, faded)
   })
 
   $effect(() => {

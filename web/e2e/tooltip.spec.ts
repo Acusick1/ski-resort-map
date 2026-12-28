@@ -17,7 +17,7 @@ test.beforeEach(({ page }) => stubTiles(page))
 
 const tooltip = (page: Page) => page.getByRole('tooltip')
 
-const load = async (page: Page, url = '/') => {
+const load = async (page: Page, url = '/?tab=custom') => {
   await page.goto(url)
   await waitForMapIdle(page)
   await jumpTo(page, [10.25, 47.1], 9)

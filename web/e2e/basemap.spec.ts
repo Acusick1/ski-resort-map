@@ -37,7 +37,7 @@ const hangBasemap = async (page: Page, hanging: 'tiles' | 'style') => {
 
 const stopped = (page: Page) => page.waitForFunction(() => !window.__map.isMoving())
 
-const ALL_FOUR = '/#map=4/45/5.6'
+const ALL_FOUR = '/?tab=custom#map=4/45/5.6'
 
 test('the list, count and areas appear while the tiles and label fonts hang', async ({ page }) => {
   await hangBasemap(page, 'tiles')

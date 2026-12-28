@@ -6,22 +6,42 @@
   import type { Camera } from './lib/mapHash'
   import FiltersSection from './lib/FiltersSection.svelte'
   import MatchCount from './lib/MatchCount.svelte'
+  import OpeningScreen from './lib/OpeningScreen.svelte'
+  import Tabs from './lib/Tabs.svelte'
   import ResultsList from './lib/ResultsList.svelte'
   import SearchBox from './lib/SearchBox.svelte'
   import SheetHeader from './lib/SheetHeader.svelte'
   import { createSearch } from './lib/search'
   import { DATA_URL } from './lib/data'
-  import { countryOptions, matchingAreas } from './lib/filters'
-  import { type Obscured, type ResultsStatus, type Scope } from './lib/results'
+  import { ALTITUDES, countryOptions, emptyFilters, matchingAreas, type Altitude } from './lib/filters'
+  import { DEFAULT_SORT, type Obscured, type ResultsStatus, type Scope } from './lib/results'
+  import { CUSTOM, rankingOf, startTab, type Tab, type TabId } from './lib/tabs'
   import { loadOutlines, outlineBounds, type OutlineCollection } from './lib/outlines'
   import { snapHeights, type Snap } from './lib/sheet'
-  import { closeArea, dropArea, openArea, readArea, readQuery, writeQuery } from './lib/url'
+  import {
+    closeArea,
+    dropArea,
+    enterTab,
+    isAreaEntry,
+    isTabEntry,
+    openArea,
+    readArea,
+    readQuery,
+    replaceQuery,
+    underlayHome,
+    writeQuery,
+  } from './lib/url'
   import type { AreaCollection } from './lib/types'
 
+  underlayHome()
   const initial = readQuery()
 
   let areas = $state<AreaCollection | null>(null)
   let error = $state<string | null>(null)
+  // Null on the opening screen.
+  let tab = $state<Tab | null>(initial.tab)
+  // The tab whose box is pointed at on the opening screen.
+  let preview = $state<TabId | null>(null)
   let filters = $state(initial.filters)
   let sort = $state(initial.sort)
   let selectedId = $state<string | null>(null)
@@ -32,7 +52,6 @@
   let main: HTMLElement
   let mainHeight = $state(window.innerHeight)
   let panel: HTMLElement
-  let list: HTMLElement
   let results = $state<ResultsList>()
   let content = $state<HTMLElement>()
   let outlines = $state.raw<OutlineCollection | null>(null)
@@ -66,7 +85,18 @@
     id === null ? undefined : areas?.features.find((f) => f.properties.id === id)
   const selected = $derived(feature(selectedId)?.properties ?? null)
 
-  const matches = $derived(matchingAreas(areas?.features ?? [], filters))
+  // What the list ranks by, and what the map shows: the tab, or the box pointed at.
+  const ranking = $derived(rankingOf(tab))
+  const shown = $derived(rankingOf(tab ?? (preview === null ? null : startTab(preview))))
+  // On Height the map's key sets the tab's altitude; on Custom, the filters'.
+  const altitude = $derived(shown?.altitude ?? filters.altitude)
+  const showKey = $derived(tab?.id === CUSTOM.id || (tab !== null && !!ranking?.key))
+
+  const matches = $derived(
+    shown
+      ? (areas?.features ?? []).filter((f) => shown.qualifies(f.properties))
+      : matchingAreas(areas?.features ?? [], filters),
+  )
   const matchIds = $derived(new Set(matches.map((f) => f.properties.id)))
   // Every area in view, matching or not, so filters still apply while the scope is held.
   const liveIds = $derived(
@@ -173,6 +203,12 @@
   // Opening from a row, the map or a search result. The first open remembers the focus to return to.
   const open = (id: string): void => {
     if (selectedId === null) opener = document.activeElement
+    // The opening screen has no list to open it in.
+    if (tab === null) {
+      tab = startTab(CUSTOM.id)
+      preview = null
+      enterTab({ tab, filters, sort })
+    }
     openArea(id)
     show(id)
   }
@@ -217,7 +253,7 @@
     returnView = null
     heldIds = null
     // Back lands on the entry from before the open, which may predate filter changes made since.
-    writeQuery({ filters, sort })
+    writeQuery({ tab, filters, sort })
     const target = opener
     opener = null
     await tick()
@@ -242,6 +278,22 @@
 
   const onPopState = (): void => {
     goingBack = false
+    if (afterBack) {
+      const then = afterBack
+      afterBack = null
+      mapView.keepView()
+      then()
+      return
+    }
+    const query = readQuery()
+    if (!sameTab(query.tab, tab)) {
+      // Back or Forward to another tab, or to the opening screen, starts it as its entry has it.
+      mapView.keepView()
+      startAfresh(query.tab)
+      filters = query.filters
+      sort = query.sort
+      if (readArea() === null || !areas) return
+    }
     // Before the data loads, the load step reads the area from the URL itself.
     if (!areas) return
     const id = readArea()
@@ -254,7 +306,7 @@
   const applyArea = (id: string | null): void => {
     if (id !== null && feature(id)) {
       // Forward to an open area. Its entry may predate filter changes made since.
-      writeQuery({ filters, sort })
+      writeQuery({ tab, filters, sort })
       show(id)
       return
     }
@@ -265,7 +317,77 @@
     // A stale id is dropped silently, as on load. The entry isn't one this card opened, so its view stays.
     dropArea()
     if (selectedId !== null) void finishClose(false)
-    else writeQuery({ filters, sort })
+    else writeQuery({ tab, filters, sort })
+  }
+
+  const sameTab = (a: Tab | null, b: Tab | null): boolean => a?.id === b?.id && a?.setting === b?.setting
+
+  // What to do once a Back this page made arrives.
+  let afterBack: (() => void) | null = null
+
+  // Goes back over the entries `pushed` holds for, then runs `then`.
+  const unwind = (pushed: () => boolean, then: () => void): void => {
+    if (!pushed()) return then()
+    afterBack = () => unwind(pushed, then)
+    history.back()
+  }
+
+  // Each tab starts afresh, so a setting made elsewhere doesn't hide areas: with no filters, the
+  // usual sort, no open area and the map where it starts.
+  const startAfresh = (next: Tab | null): void => {
+    tab = next
+    preview = null
+    hoverId = null
+    filters = emptyFilters()
+    sort = DEFAULT_SORT
+    selectedId = null
+    onRest = null
+    returnView = opener = null
+    heldIds = null
+    mapView.resetView()
+  }
+
+  // Focuses what replaced the control that had the focus.
+  const refocus = async (selector: string): Promise<void> => {
+    await tick()
+    if (document.activeElement === document.body) panel.querySelector<HTMLElement>(selector)?.focus()
+  }
+
+  // From the opening screen, the map stays where it is.
+  const choose = (id: TabId): void => {
+    if (tab === null) {
+      tab = startTab(id)
+      preview = null
+      enterTab({ tab, filters, sort })
+      void refocus('[role="tab"][aria-selected="true"]')
+      return
+    }
+    if (id === tab.id) return
+    const next = startTab(id)
+    unwind(isAreaEntry, () => {
+      startAfresh(next)
+      replaceQuery({ tab: next, filters, sort })
+    })
+  }
+
+  const goHome = (): void =>
+    unwind(isTabEntry, () => {
+      startAfresh(null)
+      replaceQuery({ tab: null, filters, sort })
+      void refocus('.opening button')
+    })
+
+  const setSetting = (setting: string): void => {
+    if (tab) tab = { ...tab, setting }
+  }
+
+  // The map's key, which on Height sets the tab's altitude.
+  const keyAltitude = {
+    get: (): Altitude => altitude,
+    set: (a: Altitude): void => {
+      if (tab?.id === CUSTOM.id) filters.altitude = a
+      else if (ALTITUDES.includes(a)) setSetting(String(a))
+    },
   }
 
   // For the keyboard, which can't reach the map's areas. Without modifiers, so it leaves Undo alone.
@@ -287,7 +409,7 @@
     untrack(() => results?.holdPlace(expanding))
   })
 
-  $effect(() => writeQuery({ filters, sort }))
+  $effect(() => writeQuery({ tab, filters, sort }))
 
   // Holds the scope when the sheet goes full; otherwise the list follows the map. While the data loads
   // or the map is still moving, it waits for the view that results: a move's end updates `scope`,
@@ -364,14 +486,15 @@
     {matchIds}
     {selectedId}
     {hoverId}
-    altitude={filters.altitude}
+    {altitude}
+    faded={shown?.faded ?? []}
     {obscured}
     onselect={onArea}
     onhover={onHover}
     onview={(s) => (scope = s)}
     onusermove={onUserMove}
   />
-  <AltitudeSlider bind:altitude={filters.altitude} />
+  {#if showKey}<AltitudeSlider bind:altitude={keyAltitude.get, keyAltitude.set} />{/if}
 
   <section
     class="panel"
@@ -395,35 +518,41 @@
         onengage={() => moveSheet('full')}
         showResults={!phone.current || snap === 'full'}
       />
-      <FiltersSection
-        bind:filters
-        features={areas?.features ?? []}
-        {countryCodes}
-        open={filtersShown}
-        ontoggle={toggleFilters}
-      />
+      {#if tab === null}
+        <OpeningScreen features={areas?.features ?? []} onchoose={choose} onpreview={(id) => (preview = id)} />
+      {:else}
+        <Tabs {tab} onchoose={choose} onhome={goHome} onsetting={setSetting}>
+          <FiltersSection
+            bind:filters
+            features={areas?.features ?? []}
+            {countryCodes}
+            open={filtersShown}
+            ontoggle={toggleFilters}
+          />
+        </Tabs>
 
-      <div
-        class="list"
-        bind:this={list}
-        onfocusin={(e) => raiseForFocus(e.target as Element)}
-      >
-        <ResultsList
-          bind:this={results}
-          {status}
-          {inView}
-          {matches}
-          showCount={!phone.current}
-          outerScroller={phone.current ? content : undefined}
-          altitude={filters.altitude}
-          bind:sort
-          {hoverId}
-          open={selected}
-          onhover={onHover}
-          onselect={(id) => (id === selectedId ? close() : open(id))}
-          onclose={close}
-        />
-      </div>
+        <div
+          class="list"
+          onfocusin={(e) => raiseForFocus(e.target as Element)}
+        >
+          <ResultsList
+            bind:this={results}
+            {status}
+            {inView}
+            {matches}
+            showCount={!phone.current}
+            outerScroller={phone.current ? content : undefined}
+            {altitude}
+            {ranking}
+            bind:sort
+            {hoverId}
+            open={selected}
+            onhover={onHover}
+            onselect={(id) => (id === selectedId ? close() : open(id))}
+            onclose={close}
+          />
+        </div>
+      {/if}
     </div>
   </section>
 
