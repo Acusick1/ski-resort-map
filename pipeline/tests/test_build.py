@@ -346,7 +346,7 @@ class TestOutput:
         self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
     ) -> None:
         dataset.ski_areas = [
-            ski_area("zzz", "Big", downhill_km=20, center=(6.123456789, 45.987654321)),
+            ski_area("zzz", "Big", downhill_km=20, center=(7.000123456, 46.054321987)),
             ski_area("aaa", "Small", downhill_km=2, countries=["CH", "IT"]),
         ]
         first = meridian(12)
@@ -357,7 +357,7 @@ class TestOutput:
         (feature,) = emit(dataset, tmp_path, make_config())
         assert feature["geometry"] == {
             "type": "Point",
-            "coordinates": [6.12346, 45.98765],
+            "coordinates": [7.00012, 46.05432],
         }
         assert props(feature) == {
             "id": "aaa",
@@ -384,10 +384,10 @@ class TestOutput:
     ) -> None:
         square: Json = {
             "type": "Polygon",
-            "coordinates": [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]],
+            "coordinates": [[[7.99, 46], [8.01, 46], [8.01, 46.1], [7.99, 46.1], [7.99, 46]]],
         }
         dataset.ski_areas = [
-            ski_area("p", "P", center=None),
+            ski_area("p", "P", center=None, geometry={"type": "Point", "coordinates": [7, 46.05]}),
             ski_area("q", "Q", center=None, geometry=square),
         ]
         dataset.runs = [
@@ -396,10 +396,11 @@ class TestOutput:
         ]
         features = emit(dataset, tmp_path, make_config())
         by_id = {props(f)["id"]: f["geometry"] for f in features}
-        assert by_id["p"] == {"type": "Point", "coordinates": [1.0, 2.0]}
+        assert by_id["p"] == {"type": "Point", "coordinates": [7.0, 46.05]}
         q = by_id["q"]
         assert isinstance(q, dict)
-        assert q["coordinates"] == pytest.approx([0.8, 0.8])
+        # The ring's mean counts its closing vertex twice.
+        assert q["coordinates"] == pytest.approx([7.998, 46.04])
 
     def test_output_is_compact_utf8(
         self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
@@ -926,9 +927,9 @@ class TestSnowReliability:
         top_m: int,
         rating: int,
     ) -> None:
-        # The run drops 400 m evenly, so its mean elevation is its top - 200.
-        dataset.ski_areas = [ski_area("a", "A", center=(7.0, lat))]
-        dataset.runs = [run("r", ["a"], meridian(12, z0=top_m))]
+        # The run drops 400 m evenly, so its mean elevation is its top - 200. It is centred on lat.
+        dataset.ski_areas = [ski_area("a", "A", center=(LON, lat))]
+        dataset.runs = [run("r", ["a"], meridian(12, lat0=km_to_lat(-6, lat), z0=top_m))]
         (feature,) = emit(dataset, tmp_path, make_config())
         assert props(feature)["snow"] == {"value": rating, "kind": "estimate"}
 
@@ -1530,6 +1531,49 @@ def square_ring(side_km: float) -> list[Json]:
 
 def parts(geometry: BaseGeometry) -> list[Polygon]:
     return [p for p in shapely.get_parts(geometry) if isinstance(p, Polygon)]
+
+
+def point(feature: Json) -> Point:
+    geometry = feature["geometry"]
+    assert isinstance(geometry, dict)
+    return Point(geometry["coordinates"])
+
+
+class TestPointInOutline:
+    def test_source_location_inside_the_outline_is_kept(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A", center=(LON, km_to_lat(2)))]
+        dataset.runs = [run("r", ["a"], meridian(12))]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert point(feature).equals(Point(LON, round(km_to_lat(2), 5)))
+
+    def test_source_location_outside_the_outline_falls_back_to_the_vertex_mean(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        dataset.ski_areas = [ski_area("a", "A", center=(6.5, 45.5))]
+        dataset.runs = [run("r", ["a"], meridian(12))]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert point(feature).x == pytest.approx(LON)
+        assert point(feature).y == pytest.approx(km_to_lat(6), abs=1e-4)
+
+    def test_point_is_inside_the_outline_when_neither_source_nor_mean_is(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        # Three sides of a square: the vertex mean is in the open middle, away from every run.
+        dataset.ski_areas = [ski_area("a", "A", center=(6.5, 45.5))]
+        dataset.runs = square_ring(8)[:3]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert outlines(tmp_path)["a"].contains(point(feature))
+
+    def test_snow_rating_takes_its_latitude_from_the_point(
+        self, dataset: Dataset, tmp_path: Path, make_config: MakeConfig
+    ) -> None:
+        # At 60 degrees north this run would rate 5; where it is, at 46, it rates 3.
+        dataset.ski_areas = [ski_area("a", "A", center=(LON, 60.0))]
+        dataset.runs = [run("r", ["a"], meridian(12, z0=1801))]
+        (feature,) = emit(dataset, tmp_path, make_config())
+        assert props(feature)["snow"] == {"value": 3, "kind": "estimate"}
 
 
 class TestOutlines:
