@@ -28,6 +28,14 @@ def cells(lonlat: NDArray[np.float64]) -> NDArray[np.int64]:
     return np.column_stack((rows, cols)).astype(np.int64)
 
 
+def centres(rc: NDArray[np.int64]) -> NDArray[np.float64]:
+    """Longitude and latitude of the centre of each cell, given as row and column."""
+    y = GRID_TOP_M - (rc[:, 0] + 0.5) * CELL_M
+    x = GRID_LEFT_M + (rc[:, 1] + 0.5) * CELL_M
+    lat = y / EARTH_RADIUS_M
+    return np.column_stack((np.degrees(x / (EARTH_RADIUS_M * np.cos(lat))), np.degrees(lat)))
+
+
 class SnowCover:
     """How often each cell was seen with and without snow. Cloudy observations count as neither."""
 

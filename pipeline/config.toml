@@ -63,6 +63,14 @@ april_cover = 87.1
 intercept = -50.0
 per_elevation_km = 82.4
 
+# The april-land command's 512 px map tiles. At max_zoom 8 a pixel is about half a 500 m satellite
+# cell across, so most points read their own cell. The command fails when the tiles total more than
+# max_mb.
+[april_land]
+min_zoom = 2
+max_zoom = 8
+max_mb = 15
+
 # An area is good for a level when its piste km at the listed difficulties reach min_km.
 [good_for.beginner]
 difficulties = ["green", "blue"]

@@ -51,6 +51,24 @@ def _parser() -> argparse.ArgumentParser:
     )
     sc.add_argument("--output", type=Path, default=Path("snow-cover.csv"))
     sc.add_argument("--config", type=Path, default=Path("config.toml"))
+
+    al = commands.add_parser(
+        "april-land",
+        help="download satellite data to write map tiles of how often the land had snow in April",
+    )
+    al.add_argument(
+        "--output",
+        type=Path,
+        required=True,
+        help="empty or missing folder for the <zoom>/<x>/<y>.png tiles",
+    )
+    al.add_argument(
+        "--snow-cover",
+        type=Path,
+        default=Path("snow-cover.csv"),
+        help="April snow cover written by the snow-cover command; tiles cover all its pistes",
+    )
+    al.add_argument("--config", type=Path, default=Path("config.toml"))
     return parser
 
 
@@ -81,13 +99,25 @@ def _snow_cover(args: argparse.Namespace) -> None:
     print(f"{len(cover.counts)} cells written to {args.output}", file=sys.stderr)
 
 
+def _april_land(args: argparse.Namespace) -> None:
+    # Only this command needs the raster library, which is slow to import.
+    from ski_pipeline.april_land import extent, load_april_land_config, modis_tiles, write_tiles
+    from ski_pipeline.modis import april_land_share
+
+    config = load_april_land_config(args.config)
+    cover = SnowCover.read(args.snow_cover)
+    share = april_land_share(modis_tiles(cover))
+    count = write_tiles(share, extent(cover), args.output, config)
+    print(f"{count} tiles written to {args.output}", file=sys.stderr)
+
+
+COMMANDS = {"build": _build, "snow-cover": _snow_cover, "april-land": _april_land}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        if args.command == "build":
-            _build(args)
-        else:
-            _snow_cover(args)
+        COMMANDS[args.command](args)
     except (OSError, ValueError, KeyError, BuildError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

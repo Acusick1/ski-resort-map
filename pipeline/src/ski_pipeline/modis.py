@@ -132,3 +132,14 @@ def april_snow_cover(wanted: NDArray[np.int64]) -> SnowCover:
             if with_snow + without
         }
     )
+
+
+def april_land_share(tiles: set[Tile]) -> dict[Tile, NDArray[np.float32]]:
+    """Share of clear April observations with snow in each cell of the tiles, NaN if never clear."""
+    snow = {tile: np.zeros((TILE_CELLS, TILE_CELLS), dtype=np.uint16) for tile in tiles}
+    clear = {tile: np.zeros((TILE_CELLS, TILE_CELLS), dtype=np.uint16) for tile in tiles}
+    for tile, image in april_tiles(tiles):
+        snow[tile] += image == SNOW
+        clear[tile] += (image == SNOW) | (image == NO_SNOW)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return {tile: (snow[tile] / clear[tile]).astype(np.float32) for tile in tiles}
