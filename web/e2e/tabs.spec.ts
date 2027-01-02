@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { PISTE_EDGES, PISTES } from '../src/lib/layers'
 import {
-  altitudeSlider,
   APRIL_TILES,
   brightnessAt,
   card,
@@ -9,10 +8,13 @@ import {
   clickLngLat,
   ELEVATION_URL,
   filledIds,
+  expandFilter,
   filterRow,
   heading,
   isPhone,
   jumpTo,
+  landColour,
+  mapKey,
   namedIds,
   pisteColours,
   row,
@@ -94,6 +96,7 @@ test('each tab ranks, filters and explains its rows', async ({ page }) => {
   await load(page, '/?tab=height')
   await expect(page.getByRole('radiogroup', { name: 'Height' })).toBeVisible()
   await expect(setting(page, '2,000 m+')).toBeChecked()
+  await expect(page.getByRole('slider')).toHaveCount(0)
   await expect(page.getByText('Ranked by the share of piste above 2,000 m, with at least 20 km above it.')).toBeVisible()
   await expect.poll(() => rowNames(page)).toEqual(['Chamonix Valley', 'Arlberg West', 'Arlberg East'])
   await expect(row(page, /^Chamonix Valley/)).toContainText('78 of 112 km above 2,000 m')
@@ -104,6 +107,8 @@ test('each tab ranks, filters and explains its rows', async ({ page }) => {
   await expect(page.getByText('with at least 5 km above it.')).toBeVisible()
   await expect.poll(() => namedIds(page)).toEqual(['chamonix'])
   expect(search(page)).toBe('?tab=height&height=3000')
+  await expect(mapKey(page, 3000)).toBeVisible()
+  await expect.poll(() => landColour(page)).toContain('2999')
 
   await tab(page, 'Size').click()
   await settled(page)
@@ -138,18 +143,15 @@ test('each tab ranks, filters and explains its rows', async ({ page }) => {
   await expect.poll(() => namedIds(page)).toEqual(['arlberg-west', 'chamonix'])
 })
 
-test('the map’s key shows on Height and Custom, and sets the altitude there', async ({ page }) => {
+test('the map’s key shows on Height and Custom only', async ({ page }) => {
   await load(page, '/?tab=height')
-  await expect(altitudeSlider(page)).toHaveValue('2000')
-  await altitudeSlider(page).fill('2500')
-  await expect(setting(page, '2,500 m+')).toBeChecked()
-  expect(search(page)).toBe('?tab=height&height=2500')
+  await expect(mapKey(page, 2000)).toBeVisible()
   await tab(page, 'Size').click()
-  await expect(altitudeSlider(page)).toHaveCount(0)
+  await expect(mapKey(page, 2000)).toHaveCount(0)
   await tab(page, 'Difficulty').click()
-  await expect(altitudeSlider(page)).toHaveCount(0)
+  await expect(mapKey(page, 2000)).toHaveCount(0)
   await tab(page, 'Custom').click()
-  await expect(altitudeSlider(page)).toHaveValue('2000')
+  await expect(mapKey(page, 2000)).toBeVisible()
 })
 
 // Land away from the areas, the panel and the names.
@@ -471,6 +473,22 @@ test('the tabs fit in a wide font, on desktop and on a narrow phone', async ({ p
   await page.addStyleTag({ content: ':root, body { font-family: Verdana, "DejaVu Sans", sans-serif !important }' })
   const overflow = await page.getByRole('tablist').evaluate((el) => el.scrollWidth - el.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
+})
+
+test('the altitude buttons fit on one line in Custom, also on a narrow phone', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 360, height: 740 })
+  await load(page, '/?tab=custom')
+  await expandFilter(page, 'Altitude')
+  // One of these is on any machine, and wider than most system fonts.
+  await page.addStyleTag({ content: ':root, body { font-family: Verdana, "DejaVu Sans", sans-serif !important }' })
+  const group = page.getByRole('radiogroup', { name: 'Altitude', exact: true })
+  const tops = await group.locator('label').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top))
+  expect(tops).toHaveLength(4)
+  expect(new Set(tops).size).toBe(1)
+  expect(await group.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  // The minimum km control is below.
+  const km = (await page.getByRole('group', { name: 'Km above 2,000 m' }).boundingBox())!
+  expect(km.y).toBeGreaterThan(tops[0]!)
 })
 
 test.describe('on a phone', () => {

@@ -1,15 +1,21 @@
-import { countryName, LEVEL_LABELS, num, withUnit } from './format'
+import { count, countryName, LEVEL_LABELS, num, withUnit } from './format'
 import { rangeLabel } from './stops'
 import { LEVELS, type AreaFeature, type AreaProperties, type Level } from './types'
 
 export type Range = { min: number | null; max: number | null }
 
-// Altitudes the map's slider offers; each is a multiple of 500 m, so a band edge.
+// Altitudes the buttons offer; each is a multiple of 500 m, so a band edge.
 export const ALTITUDES = [1500, 2000, 2500, 3000] as const
 export type Altitude = (typeof ALTITUDES)[number]
 export const DEFAULT_ALTITUDE: Altitude = 2000
 
+export const ALTITUDE_OPTIONS = ALTITUDES.map((a) => ({ value: String(a), label: `${count(a)} m+` }))
+
+export const parseAltitude = (raw: string | null): Altitude =>
+  ALTITUDES.find((a) => String(a) === raw) ?? DEFAULT_ALTITUDE
+
 export type FilterState = {
+  // Filters nothing by itself.
   altitude: Altitude
   // Minimum km of piste above `altitude`.
   kmAbove: number | null
@@ -162,9 +168,6 @@ const parseNumber = (raw: string | null): number | null => {
   return Number.isFinite(n) ? n : null
 }
 
-const parseAltitude = (raw: string | null): Altitude =>
-  ALTITUDES.find((a) => String(a) === raw) ?? DEFAULT_ALTITUDE
-
 // Parameters it doesn't know, such as the retired `summit_*` and `base_*`, are ignored.
 export const fromSearchParams = (params: URLSearchParams): FilterState => {
   const state = emptyFilters()
@@ -222,12 +225,14 @@ export const appliedFilters = (state: FilterState): AppliedFilter[] => {
   return active
 }
 
-// Clearing altitude keeps the chosen altitude, which filters nothing without a minimum.
 export const clearGroup = (state: FilterState, group: FilterGroup): void => {
   for (const { key, applied } of RANGES) {
     if (applied.group === group) state[key] = { min: null, max: null }
   }
-  if (group === 'altitude') state.kmAbove = null
+  if (group === 'altitude') {
+    state.altitude = DEFAULT_ALTITUDE
+    state.kmAbove = null
+  }
   if (group === 'level') state.goodFor = []
   if (group === 'snow') state.glacier = false
   if (group === 'country') state.countries = []

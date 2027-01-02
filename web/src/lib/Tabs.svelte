@@ -2,6 +2,7 @@
   // The tabs, with "‹" back to the opening screen, and the selected tab's one setting. The selected tab
   // is the setting's only heading.
   import type { Snippet } from 'svelte'
+  import OptionButtons from './OptionButtons.svelte'
   import { CUSTOM, RANKED_TABS, rankedTab, rankingOf, type Tab, type TabId } from './tabs'
 
   let {
@@ -59,19 +60,8 @@
 
 <div class={['tabpanel', { custom: !def }]} role="tabpanel" id="tab-panel" aria-labelledby={tabId(tab.id)}>
   {#if def && ranking}
-    <div class="setting" role="radiogroup" aria-labelledby={tabId(tab.id)}>
-      {#each def.options as o (o.value)}
-        <label class={{ on: o.value === tab.setting }}>
-          <input
-            type="radio"
-            name="setting-{def.id}"
-            value={o.value}
-            checked={o.value === tab.setting}
-            onchange={() => onsetting(o.value)}
-          />
-          {o.label}
-        </label>
-      {/each}
+    <div class="setting">
+      <OptionButtons options={def.options} value={tab.setting} labelledby={tabId(tab.id)} onchoose={onsetting} />
     </div>
     <p class="explain">{ranking.explain}</p>
   {:else}
@@ -151,41 +141,7 @@
   }
 
   .setting {
-    display: flex;
-    gap: 4px;
     margin: 10px 16px 0;
-    padding: 3px;
-    border-radius: 8px;
-    background: var(--input);
-  }
-
-  .setting label {
-    flex: 1;
-    position: relative;
-    padding: 6px 4px;
-    border-radius: 6px;
-    color: var(--text-secondary);
-    font-size: 0.85rem;
-    font-weight: 600;
-    text-align: center;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  .setting label.on {
-    background: var(--accent);
-    color: #fff;
-  }
-
-  .setting label:has(input:focus-visible) {
-    outline: 2px solid var(--accent-text);
-  }
-
-  /* Hidden but still in the tab order, for the keyboard. */
-  input {
-    position: absolute;
-    opacity: 0;
-    pointer-events: none;
   }
 
   .explain {

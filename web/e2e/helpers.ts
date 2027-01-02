@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import { ACTIVE_FILLS, ACTIVE_MARKERS, ACTIVE_NAMES, FILLS, MARKERS, NAMES, OUTLINES, PISTES, SOURCE } from '../src/lib/layers'
+import { ACTIVE_FILLS, ACTIVE_MARKERS, ACTIVE_NAMES, FILLS, LAND, MARKERS, NAMES, OUTLINES, PISTES, SOURCE } from '../src/lib/layers'
 
 declare global {
   interface Window {
@@ -107,20 +107,22 @@ export const raiseSheet = async (page: Page) => {
   await page.waitForTimeout(400)
 }
 
-export const altitudeSlider = (page: Page) => page.getByRole('slider', { name: 'Altitude', exact: true })
+// What the land's colours mean, on the map.
+export const mapKey = (page: Page, metres: number) =>
+  page.locator('.land-key').filter({ hasText: `Above ${metres.toLocaleString('en')} m` })
 
-// Lowers a phone's full sheet meanwhile, as it hides the slider.
+// The button for an altitude, on Height or in Custom's expanded Altitude row.
+export const altitudeButton = (page: Page, metres: number) =>
+  page.getByRole('radio', { name: `${metres.toLocaleString('en')} m+`, exact: true })
+
+// On Custom, which on a phone raises the sheet.
 export const setAltitude = async (page: Page, metres: number) => {
-  const grabber = page.getByRole('button', { name: /^Panel height/ })
-  const full = isPhone(page) && (await grabber.getAttribute('aria-label')) === 'Panel height: full'
-  if (full) {
-    await grabber.click()
-    await expect(grabber).toHaveAccessibleName('Panel height: peek')
-    await grabber.click()
-  }
-  await altitudeSlider(page).fill(String(metres))
-  if (full) await raiseSheet(page)
+  await expandFilter(page, 'Altitude')
+  await altitudeButton(page, metres).check({ force: true })
 }
+
+export const landColour = (page: Page) =>
+  page.evaluate((l) => JSON.stringify(window.__map.getPaintProperty(l, 'color-relief-color')), LAND)
 
 export const jumpTo = async (page: Page, center: [number, number], zoom: number) => {
   await page.evaluate(([c, z]) => window.__map.jumpTo({ center: c as [number, number], zoom: z as number }), [

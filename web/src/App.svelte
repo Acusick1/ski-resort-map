@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import AltitudeSlider from './lib/AltitudeSlider.svelte'
-  import AprilKey from './lib/AprilKey.svelte'
+  import LandKey from './lib/LandKey.svelte'
   import MapView from './lib/MapView.svelte'
   import type { Camera } from './lib/mapHash'
   import FiltersSection from './lib/FiltersSection.svelte'
@@ -14,7 +13,7 @@
   import SheetHeader from './lib/SheetHeader.svelte'
   import { createSearch } from './lib/search'
   import { DATA_URL } from './lib/data'
-  import { ALTITUDES, countryOptions, emptyFilters, matchingAreas, type Altitude } from './lib/filters'
+  import { countryOptions, emptyFilters, matchingAreas } from './lib/filters'
   import { DEFAULT_SORT, type Obscured, type ResultsStatus, type Scope } from './lib/results'
   import { CUSTOM, rankingOf, startTab, type Tab, type TabId } from './lib/tabs'
   import { loadOutlines, outlineBounds, type OutlineCollection } from './lib/outlines'
@@ -89,8 +88,8 @@
   // What the list ranks by, and what the map shows: the tab, or the box pointed at.
   const ranking = $derived(rankingOf(tab))
   const shown = $derived(rankingOf(tab ?? (preview === null ? null : startTab(preview))))
-  // On Height the map's key sets the tab's altitude; on Custom, the filters'.
   const altitude = $derived(shown?.altitude ?? filters.altitude)
+  const april = $derived(shown?.april ?? null)
   const showKey = $derived(tab?.id === CUSTOM.id || (tab !== null && !!ranking?.key))
 
   const matches = $derived(
@@ -381,15 +380,6 @@
     if (tab) tab = { ...tab, setting }
   }
 
-  // The map's key, which on Height sets the tab's altitude.
-  const keyAltitude = {
-    get: (): Altitude => altitude,
-    set: (a: Altitude): void => {
-      if (tab?.id === CUSTOM.id) filters.altitude = a
-      else if (ALTITUDES.includes(a)) setSetting(String(a))
-    },
-  }
-
   // For the keyboard, which can't reach the map's areas. Without modifiers, so it leaves Undo alone.
   const isZoomKey = (e: KeyboardEvent): boolean =>
     e.key.toLowerCase() === 'z' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
@@ -487,7 +477,7 @@
     {selectedId}
     {hoverId}
     {altitude}
-    april={shown?.april ?? null}
+    {april}
     chosen={shown?.chosen ?? null}
     {obscured}
     onselect={onArea}
@@ -495,11 +485,7 @@
     onview={(s) => (scope = s)}
     onusermove={onUserMove}
   />
-  {#if ranking?.april}
-    <AprilKey level={ranking.april} />
-  {:else if showKey}
-    <AltitudeSlider bind:altitude={keyAltitude.get, keyAltitude.set} />
-  {/if}
+  {#if showKey}<LandKey {altitude} {april} />{/if}
 
   <section
     class="panel"

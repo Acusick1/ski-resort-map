@@ -1,33 +1,27 @@
 <script lang="ts">
-  // The map's key: what the land's colours mean, as text and a bar of them. `children` go on the bar, to
-  // set the level; without any, the key is read-only and the map can be dragged through it.
-  import type { Snippet } from 'svelte'
-  import { LOWLAND, type Stop } from './land'
+  // The map's key: what the land's colours mean.
+  import type { Altitude } from './filters'
+  import { count } from './format'
+  import { aprilRamp, landRamp, LOWLAND } from './land'
+  import type { AprilLevel } from './types'
 
-  let {
-    text,
-    stops,
-    from,
-    to,
-    children,
-  }: {
-    text: string
-    // From the level the colours start at.
-    stops: readonly Stop[]
-    // The values at the ends of the bar.
-    from: number
-    to: number
-    children?: Snippet
-  } = $props()
+  // As the map has them: null April snow is a key to the altitude.
+  let { altitude, april }: { altitude: Altitude; april: AprilLevel | null } = $props()
 
-  const percent = (value: number): number => ((value - from) / (to - from)) * 100
-  const colours = $derived(stops.map(([value, colour]) => `${colour} ${percent(value)}%`))
-  const gradient = $derived(`linear-gradient(to right, ${LOWLAND} ${percent(stops[0]![0])}%, ${colours.join(', ')})`)
+  // `from` and `to` are the values at the ends of the bar.
+  const key = $derived(
+    april === null
+      ? { text: `Above ${count(altitude)} m`, level: altitude, stops: landRamp(altitude), from: 1000, to: 3500 }
+      : { text: `April snow ${april}%+`, level: april, stops: aprilRamp(april), from: 75, to: 100 },
+  )
+  const percent = (value: number): number => ((value - key.from) / (key.to - key.from)) * 100
+  const colours = $derived(key.stops.map(([value, colour]) => `${colour} ${percent(value)}%`))
+  const gradient = $derived(`linear-gradient(to right, ${LOWLAND} ${percent(key.level)}%, ${colours.join(', ')})`)
 </script>
 
-<div class={['land-key', { readonly: !children }]}>
-  <span class="value">{text}</span>
-  <span class="bar" style:background={gradient}>{@render children?.()}</span>
+<div class="land-key">
+  <span class="value">{key.text}</span>
+  <span class="bar" style:background={gradient}></span>
 </div>
 
 <style>
@@ -47,14 +41,11 @@
     font-size: 0.75rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-  }
-
-  .readonly {
+    /* The map drags through it. */
     pointer-events: none;
   }
 
   .bar {
-    position: relative;
     width: 110px;
     height: 8px;
     border-radius: 4px;
