@@ -47,6 +47,7 @@ const april = (): maplibregl.RasterDEMSourceSpecification => ({
   tiles: [`${new URL(`${import.meta.env.BASE_URL}data/april-land/`, document.baseURI).href}{z}/{x}/{y}.png`],
   encoding: 'terrarium',
   tileSize: 512,
+  // As [april_land] in pipeline/config.toml has them.
   minzoom: 2,
   maxzoom: 8,
 })

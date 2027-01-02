@@ -58,7 +58,7 @@
     width: 110px;
     height: 8px;
     border-radius: 4px;
-    /* Shows the part below the altitude, which is as dark as the control. */
+    /* Shows the part below the level, which is as dark as the key. */
     outline: 1px solid var(--control-line);
   }
 

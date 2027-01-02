@@ -129,15 +129,14 @@ export const RANKED_TABS: RankedTab[] = [
       const above = (p: AreaProperties): number => kmAbove(p, altitude)
       const share = (p: AreaProperties): number => shareOf(above(p), p)
       return {
+        ...plain,
         qualifies: (p) => above(p) >= minimum,
         value: share,
         km: above,
         fact: (p) => `${kmText(above(p))} of ${kmText(p.piste_km)} km above ${count(altitude)} m`,
         share,
         explain: `Ranked by the share of piste above ${count(altitude)} m, with at least ${minimum} km above it.`,
-        chosen: null,
         altitude,
-        april: null,
         key: true,
       }
     },
