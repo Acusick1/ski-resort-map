@@ -154,12 +154,14 @@ test('the map’s key shows on Height and Custom, and sets the altitude there', 
 
 // Land away from the areas, the panel and the names.
 const LAND_POINT: [number, number] = [14, 49]
-const landBrightness = (page: Page) => brightnessAt(page, LAND_POINT)
+// On CI one screenshot of this map can take longer than an assertion usually has.
+const expectLand = (page: Page) => expect.poll(() => brightnessAt(page, LAND_POINT), { timeout: 60_000 })
 const DARK = 0.35
 const LIT = 0.5
 
-// Land at 2,500 m where 92% of April had snow.
+// Land at 2,500 m where 92% of April had snow, on a map small enough to draw quickly.
 const stubLand = async (page: Page) => {
+  if (!isPhone(page)) await page.setViewportSize({ width: 800, height: 400 })
   await page.route(`${ELEVATION_URL}/**`, (route) => route.fulfill({ path: 'e2e/fixtures/elevation-2500m.png' }))
   await page.route(APRIL_TILES, (route) => route.fulfill({ path: 'e2e/fixtures/april-92-percent.png' }))
 }
@@ -170,28 +172,28 @@ test('Spring snow colours the land by April snow from the chosen level, with a k
   await load(page, '/?tab=spring')
   await expect(key).toBeVisible()
   await expect(page.getByRole('slider')).toHaveCount(0)
-  await expect.poll(() => landBrightness(page)).toBeLessThan(DARK)
+  await expectLand(page).toBeLessThan(DARK)
   await setting(page, '90%+').check({ force: true })
   await expect(page.getByText('April snow 90%+', { exact: true })).toBeVisible()
-  await expect.poll(() => landBrightness(page)).toBeGreaterThan(LIT)
+  await expectLand(page).toBeGreaterThan(LIT)
 
   // By altitude again, which 3,000 m puts this land below.
   await tab(page, 'Height').click()
   await expect(page.getByText(/^April snow/)).toHaveCount(0)
-  await expect.poll(() => landBrightness(page)).toBeGreaterThan(LIT)
+  await expectLand(page).toBeGreaterThan(LIT)
   await setting(page, '3,000 m+').check({ force: true })
-  await expect.poll(() => landBrightness(page)).toBeLessThan(DARK)
+  await expectLand(page).toBeLessThan(DARK)
 })
 
 test('pointing at the Spring snow box previews its land colours', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A finger does not point.')
   await stubLand(page)
   await load(page)
-  await expect.poll(() => landBrightness(page)).toBeGreaterThan(LIT)
+  await expectLand(page).toBeGreaterThan(LIT)
   await box(page, 'Spring snow').hover()
-  await expect.poll(() => landBrightness(page)).toBeLessThan(DARK)
-  await page.mouse.move(800, 10)
-  await expect.poll(() => landBrightness(page)).toBeGreaterThan(LIT)
+  await expectLand(page).toBeLessThan(DARK)
+  await page.mouse.move(700, 10)
+  await expectLand(page).toBeGreaterThan(LIT)
 })
 
 test('without the April tiles, Spring snow still lists, draws and opens its areas', async ({ page }) => {
