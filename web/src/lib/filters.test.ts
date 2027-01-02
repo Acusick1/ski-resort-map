@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   appliedFilters,
   countryOptions,
+  DEFAULT_ALTITUDE,
   emptyFilters,
   fromSearchParams,
   clearGroup,
@@ -302,12 +303,12 @@ describe('clearGroup', () => {
   const none = { min: null, max: null }
 
   it.each([
-    ['altitude', { kmAbove: null }],
+    ['altitude', { altitude: DEFAULT_ALTITUDE, kmAbove: null }],
     ['size', { pisteKm: none, vertical: none }],
     ['level', { goodFor: [] }],
     ['snow', { snow: none, glacier: false }],
     ['country', { countries: [] }],
-  ] as const)('clears %s and nothing else, keeping the chosen altitude', (group, cleared) => {
+  ] as const)('clears %s and nothing else', (group, cleared) => {
     const state = structuredClone(all)
     clearGroup(state, group)
     expect(state).toEqual({ ...all, ...cleared })

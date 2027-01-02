@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { PISTES } from '../src/lib/layers'
 import {
   activeIds,
-  altitudeSlider,
+  altitudeButton,
   card,
   chamonixBounds,
   clickLngLat,
@@ -18,6 +18,7 @@ import {
   heading,
   hoverLngLat,
   jumpTo,
+  mapKey,
   namedIds,
   openFilters,
   pisteColours,
@@ -503,8 +504,6 @@ test('the altitude filter counts km of piste above the chosen altitude', async (
   await page.goto('/?tab=custom')
   await waitForMapIdle(page)
   await expandFilter(page, 'Altitude')
-  // The map's slider sets the altitude.
-  await expect(page.locator('#filter-altitude').getByRole('combobox')).toHaveCount(0)
   const group = rangeGroup(page, 'Km above 2,000 m')
   // The row names the altitude, so nothing under it repeats it.
   await expect(group).not.toContainText('2,000')
@@ -593,16 +592,27 @@ test('each set filter clears from its row, and Clear all resets the rest', async
   for (const label of ['Altitude', 'Snow', 'Country']) {
     await page.getByRole('button', { name: `Clear ${label}` }).click()
   }
-  await expect(filterRow(page, 'Altitude')).toHaveText(/Any km above 2,500 m/)
+  await expect(filterRow(page, 'Altitude')).toHaveText(/Any km above 2,000 m/)
+  await expect.poll(() => new URL(page.url()).searchParams.has('altitude')).toBe(false)
 
+  await setAltitude(page, 2500)
   await collapseFilters(page)
-  await expect(filtersHeading(page)).toHaveText(/Expert/)
+  await expect(filtersHeading(page)).toHaveText(/Filters\s*Expert\s*$/)
   await page.getByRole('button', { name: 'Clear all' }).click()
   await expect(filtersHeading(page)).toHaveText(/None set/)
   await expect(page.getByRole('button', { name: 'Clear all' })).toHaveCount(0)
   await expectMatching(page, 4)
-  // The altitude is the map's setting.
-  await expect.poll(() => new URL(page.url()).search).toBe('?tab=custom&altitude=2500')
+  await expect.poll(() => new URL(page.url()).search).toBe('?tab=custom')
+})
+
+test('the altitude alone filters nothing, and offers nothing to clear', async ({ page }) => {
+  await page.goto('/?tab=custom')
+  await waitForMapIdle(page)
+  await setAltitude(page, 3000)
+  await expectMatching(page, 4)
+  await expect(page.getByRole('button', { name: /^Clear/ })).toHaveCount(0)
+  await collapseFilters(page)
+  await expect(filtersHeading(page)).toHaveText(/None set/)
 })
 
 test('glacier and snow filters narrow the count and the URL', async ({ page }) => {
@@ -621,8 +631,9 @@ test('glacier and snow filters narrow the count and the URL', async ({ page }) =
 
 test('filters and the sort are restored from the URL', async ({ page }) => {
   await page.goto('/?good_for=expert&country=AT&altitude=3000&km_above_min=0&sort=km_above')
-  await expect(altitudeSlider(page)).toHaveValue('3000')
-  await openFilters(page)
+  await expect(mapKey(page, 3000)).toBeVisible()
+  await expandFilter(page, 'Altitude')
+  await expect(altitudeButton(page, 3000)).toBeChecked()
   await expect(pill(page, 'Expert')).toHaveAttribute('aria-pressed', 'true')
   await expect(pill(page, 'Beginner')).toHaveAttribute('aria-pressed', 'false')
   await expect(filterRow(page, 'Country')).toHaveText(/Austria/)

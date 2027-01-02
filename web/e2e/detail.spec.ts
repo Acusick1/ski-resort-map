@@ -714,7 +714,7 @@ test('a dataset from before the April snow km opens areas without them', async (
   await expect(card(page).locator('dl > div').first()).toHaveText(/^Snow reliability \(estimate\)\s*Unknown\s*$/)
 })
 
-test('the altitude line follows the altitude slider', async ({ page }) => {
+test('the altitude line follows the chosen altitude', async ({ page }) => {
   await page.goto('/?tab=custom#map=9/47.1/10.25')
   await waitForMapIdle(page)
   await row(page, /^Arlberg East/).click()
