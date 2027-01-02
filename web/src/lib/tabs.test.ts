@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseTab, rankAreas, rankingOf, RANKED_TABS, type Ranking, type Tab } from './tabs'
+import { parseTab, rankAreas, rankingOf, RANKED_TABS, startTab, type Ranking, type Tab } from './tabs'
 import type { AreaFeature, AreaProperties } from './types'
 
 const area = (id: string, over: Partial<AreaProperties>): AreaFeature => ({
@@ -67,6 +67,31 @@ describe('Height', () => {
     expect(ids(features, ranking('height', '3000'))).toEqual(['glacier'])
     expect(ids(features, ranking('height', '2500'))).toEqual([])
     expect(ranking('height', '3000').explain).toContain('at least 5 km')
+  })
+})
+
+describe('Spring snow', () => {
+  const april = (at80: number, at90: number, at95: number) => ({ '80': at80, '90': at90, '95': at95 })
+
+  it('ranks by the share of piste with April snow that often, with at least 20 km of it', () => {
+    const features = [
+      area('giant', { piste_km: 600, april_snow_km: april(400, 350, 300) }),
+      area('sure', { piste_km: 64, april_snow_km: april(64, 62, 60) }),
+      area('fades', { piste_km: 30, april_snow_km: april(30, 20, 19) }),
+      area('unseen', { piste_km: 90, april_snow_km: null }),
+      area('from-an-old-dataset', { piste_km: 90 }),
+    ]
+    expect(ids(features, ranking('spring', '95'))).toEqual(['sure', 'giant'])
+    expect(ids(features, ranking('spring', '90'))).toEqual(['sure', 'fades', 'giant'])
+    expect(ids(features, ranking('spring', '80'))).toEqual(['sure', 'fades', 'giant'])
+    expect(ranking('spring', '90').fact(features[1]!.properties)).toBe('62 of 64 km with April snow 90%+')
+  })
+
+  it('starts at 95%, and says that lifts may close sooner', () => {
+    const r = rankingOf(startTab('spring'))!
+    expect(r.explain).toContain('at least 95%')
+    expect(r.explain).toContain('at least 20 km')
+    expect(r.explain).toContain('Lifts may close sooner')
   })
 })
 

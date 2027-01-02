@@ -1,9 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import { PISTE_EDGES, PISTES } from '../src/lib/layers'
 import {
+  APRIL_TILES,
+  brightnessAt,
   card,
   CHAMONIX,
   clickLngLat,
+  ELEVATION_URL,
   filledIds,
   expandFilter,
   filterRow,
@@ -56,6 +59,9 @@ test('a plain visit opens on the boxes, each with its best three areas', async (
     /Arlberg West\s*161 km of piste\s*Chamonix Valley\s*112 km of piste\s*Arlberg East\s*80 km of piste/,
   )
   await expect(box(page, 'Resort height')).toContainText(/Chamonix Valley\s*78 of 112 km above 2,000 m/)
+  await expect(box(page, 'Spring snow')).toContainText(
+    /Arlberg East\s*63 of 80 km with April snow 95%\+\s*Arlberg West\s*118 of 161 km.*\s*Chamonix Valley\s*80 of 112 km/,
+  )
   // Only two areas have 40 km of easy piste.
   await expect(box(page, 'Piste difficulty').locator('li')).toHaveCount(2)
   await expect(box(page, 'Custom')).toContainText('Combine filters')
@@ -113,6 +119,19 @@ test('each tab ranks, filters and explains its rows', async ({ page }) => {
   await expect.poll(() => rowNames(page)).toEqual(['Arlberg West', 'Chamonix Valley'])
   await expect(page.getByText('Ranked by km of piste, with at least 100 km.')).toBeVisible()
 
+  await tab(page, 'Spring snow').click()
+  await expect(setting(page, '95%+')).toBeChecked()
+  await expect(
+    page.getByText(
+      'Ranked by the share of piste with snow at least 95% of the time in April, with at least 20 km of it. Lifts may close sooner.',
+    ),
+  ).toBeVisible()
+  await expect.poll(() => rowNames(page)).toEqual(['Arlberg East', 'Arlberg West', 'Chamonix Valley'])
+  await expect(row(page, /^Arlberg East/)).toContainText('63 of 80 km with April snow 95%+')
+  await setting(page, '80%+').check({ force: true })
+  await expect(row(page, /^Chamonix Valley/)).toContainText('99 of 112 km with April snow 80%+')
+  expect(search(page)).toBe('?tab=spring&spring=80')
+
   await tab(page, 'Difficulty').click()
   await expect.poll(() => rowNames(page)).toEqual(['Arlberg East', 'Arlberg West'])
   await expect(row(page, /^Arlberg East/)).toContainText('65 of 80 km green or blue')
@@ -124,15 +143,90 @@ test('each tab ranks, filters and explains its rows', async ({ page }) => {
   await expect.poll(() => namedIds(page)).toEqual(['arlberg-west', 'chamonix'])
 })
 
-test('the map’s key shows on Height and Custom only', async ({ page }) => {
+test('the map’s key shows on Height, Spring snow and Custom only', async ({ page }) => {
   await load(page, '/?tab=height')
   await expect(mapKey(page, 2000)).toBeVisible()
   await tab(page, 'Size').click()
-  await expect(mapKey(page, 2000)).toHaveCount(0)
+  await expect(page.locator('.land-key')).toHaveCount(0)
+  await tab(page, 'Spring snow').click()
+  await expect(page.locator('.land-key')).toHaveText('April snow 95%+')
   await tab(page, 'Difficulty').click()
-  await expect(mapKey(page, 2000)).toHaveCount(0)
+  await expect(page.locator('.land-key')).toHaveCount(0)
   await tab(page, 'Custom').click()
   await expect(mapKey(page, 2000)).toBeVisible()
+})
+
+// Land away from the areas, the panel and the names.
+const LAND_POINT: [number, number] = [14, 49]
+// On CI one screenshot of this map can take longer than an assertion usually has.
+const expectLand = (page: Page) => expect.poll(() => brightnessAt(page, LAND_POINT), { timeout: 60_000 })
+const DARK = 0.35
+const LIT = 0.5
+
+// Land at 2,500 m where 92% of April had snow, on a map small enough to draw quickly.
+const stubLand = async (page: Page) => {
+  if (!isPhone(page)) await page.setViewportSize({ width: 800, height: 400 })
+  await page.route(`${ELEVATION_URL}/**`, (route) => route.fulfill({ path: 'e2e/fixtures/elevation-2500m.png' }))
+  await page.route(APRIL_TILES, (route) => route.fulfill({ path: 'e2e/fixtures/april-92-percent.png' }))
+}
+
+test('Spring snow colours the land by April snow from the chosen level, with a key, until it is left', async ({ page }) => {
+  await stubLand(page)
+  const key = page.getByText('April snow 95%+', { exact: true })
+  await load(page, '/?tab=spring')
+  await expect(key).toBeVisible()
+  await expect(page.getByRole('slider')).toHaveCount(0)
+  await expectLand(page).toBeLessThan(DARK)
+  await setting(page, '90%+').check({ force: true })
+  await expect(page.getByText('April snow 90%+', { exact: true })).toBeVisible()
+  await expectLand(page).toBeGreaterThan(LIT)
+
+  // By altitude again, which 3,000 m puts this land below.
+  await tab(page, 'Height').click()
+  await expect(page.getByText(/^April snow/)).toHaveCount(0)
+  await expectLand(page).toBeGreaterThan(LIT)
+  await setting(page, '3,000 m+').check({ force: true })
+  await expectLand(page).toBeLessThan(DARK)
+})
+
+test('pointing at the Spring snow box previews its land colours', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'A finger does not point.')
+  await stubLand(page)
+  await load(page)
+  await expectLand(page).toBeGreaterThan(LIT)
+  await box(page, 'Spring snow').hover()
+  await expectLand(page).toBeLessThan(DARK)
+  await page.mouse.move(700, 10)
+  await expectLand(page).toBeGreaterThan(LIT)
+})
+
+test('without the April tiles, Spring snow still lists, draws and opens its areas', async ({ page }) => {
+  let failed = 0
+  await page.route(APRIL_TILES, (route) => {
+    failed++
+    return route.fulfill({ status: 404 })
+  })
+  await load(page, '/?tab=spring')
+  await expect.poll(() => failed).toBeGreaterThan(0)
+  await expect.poll(() => rowNames(page)).toEqual(['Arlberg East', 'Arlberg West', 'Chamonix Valley'])
+  await expect.poll(() => namedIds(page)).toContain('chamonix')
+  await row(page, /^Chamonix Valley/).click()
+  await expect(card(page)).toBeVisible()
+  await expect.poll(() => filledIds(page)).toContain('chamonix')
+  await page.goBack()
+  await expect(card(page)).toHaveCount(0)
+})
+
+test('the April tiles load only when their colours show', async ({ page }) => {
+  let asked = 0
+  await page.route(APRIL_TILES, (route) => {
+    asked++
+    return route.fulfill({ status: 204 })
+  })
+  await load(page, '/?tab=height')
+  expect(asked).toBe(0)
+  await tab(page, 'Spring snow').click()
+  await expect.poll(() => asked).toBeGreaterThan(0)
 })
 
 test('switching resets the settings, filters, sort, open area and map position, in every direction', async ({
@@ -355,6 +449,8 @@ test('keyboard users can choose a box, switch tabs and tell which is selected', 
 
   // The arrows move between the tabs; Enter picks one.
   await page.keyboard.press('ArrowRight')
+  await expect(tab(page, 'Spring snow')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
   await expect(tab(page, 'Difficulty')).toBeFocused()
   await expect(height).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Enter')
@@ -370,6 +466,15 @@ test('keyboard users can choose a box, switch tabs and tell which is selected', 
   await home(page).focus()
   await page.keyboard.press('Enter')
   await expect(box(page, 'Resort size')).toBeFocused()
+})
+
+test('the tabs fit in a wide font, on desktop and on a narrow phone', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 360, height: 740 })
+  await load(page, '/?tab=spring')
+  // One of these is on any machine, and wider than most system fonts.
+  await page.addStyleTag({ content: ':root, body { font-family: Verdana, "DejaVu Sans", sans-serif !important }' })
+  const overflow = await page.getByRole('tablist').evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
 })
 
 test('the altitude buttons fit on one line in Custom, also on a narrow phone', async ({ page, isMobile }) => {
@@ -395,7 +500,7 @@ test.describe('on a phone', () => {
   test('the tabs fit, and the first row shows with the sheet at half height', async ({ page }) => {
     await load(page, '/?tab=height')
     await expect(page.getByRole('button', { name: 'Panel height: half' })).toBeVisible()
-    for (const name of ['Size', 'Height', 'Difficulty', 'Custom']) await expect(tab(page, name)).toBeInViewport({ ratio: 1 })
+    for (const name of ['Size', 'Height', 'Spring snow', 'Difficulty', 'Custom']) await expect(tab(page, name)).toBeInViewport({ ratio: 1 })
     await expect(home(page)).toBeInViewport({ ratio: 1 })
     const overflow = await page.getByRole('tablist').evaluate((el) => el.scrollWidth - el.clientWidth)
     expect(overflow).toBeLessThanOrEqual(0)

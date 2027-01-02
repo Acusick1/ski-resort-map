@@ -101,8 +101,11 @@
     cursor: pointer;
   }
 
+  /* Tight enough for all five to fit a 360px phone in any system font. */
   .tabs button {
     flex: 1 1 auto;
+    padding: 0 2px;
+    font-size: 0.8rem;
   }
 
   button:hover {
@@ -115,7 +118,7 @@
 
   .home {
     flex: none;
-    width: 36px;
+    width: 32px;
     font-size: 1.3rem;
   }
 

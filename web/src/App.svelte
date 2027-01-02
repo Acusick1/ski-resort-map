@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import AltitudeKey from './lib/AltitudeKey.svelte'
+  import LandKey from './lib/LandKey.svelte'
   import MapView from './lib/MapView.svelte'
   import type { Camera } from './lib/mapHash'
   import FiltersSection from './lib/FiltersSection.svelte'
@@ -89,6 +89,7 @@
   const ranking = $derived(rankingOf(tab))
   const shown = $derived(rankingOf(tab ?? (preview === null ? null : startTab(preview))))
   const altitude = $derived(shown?.altitude ?? filters.altitude)
+  const april = $derived(shown?.april ?? null)
   const showKey = $derived(tab?.id === CUSTOM.id || (tab !== null && !!ranking?.key))
 
   const matches = $derived(
@@ -476,6 +477,7 @@
     {selectedId}
     {hoverId}
     {altitude}
+    {april}
     chosen={shown?.chosen ?? null}
     {obscured}
     onselect={onArea}
@@ -483,7 +485,7 @@
     onview={(s) => (scope = s)}
     onusermove={onUserMove}
   />
-  {#if showKey}<AltitudeKey {altitude} />{/if}
+  {#if showKey}<LandKey {altitude} {april} />{/if}
 
   <section
     class="panel"
@@ -666,7 +668,7 @@
     }
 
     .full :global(.maplibregl-ctrl-top-right),
-    .full :global(.altitude-key) {
+    .full :global(.land-key) {
       visibility: hidden;
     }
 

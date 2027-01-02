@@ -2,9 +2,9 @@
 // listed and drawn, how they rank, and what each row says about it.
 import { ALTITUDE_OPTIONS, DEFAULT_ALTITUDE, kmAbove, parseAltitude, type Altitude } from './filters'
 import { count, num } from './format'
-import type { AreaFeature, AreaProperties } from './types'
+import { APRIL_LEVELS, type AprilLevel, type AreaFeature, type AreaProperties } from './types'
 
-export type RankedId = 'size' | 'height' | 'difficulty'
+export type RankedId = 'size' | 'height' | 'spring' | 'difficulty'
 export type TabId = RankedId | 'custom'
 
 export type Option = { value: string; label: string }
@@ -23,8 +23,10 @@ export type Ranking = {
   explain: string
   // The difficulties whose pistes stand out, the rest fading. Null draws them all as usual.
   chosen: readonly string[] | null
-  // Where the land's colours start.
+  // Where the land's colours start, unless they show April snow.
   altitude: Altitude
+  // How often April had snow where the land's colours start. Null colours the land by altitude.
+  april: AprilLevel | null
   // Whether the map's key shows.
   key: boolean
 }
@@ -51,12 +53,15 @@ const black = (p: AreaProperties): number => p.piste_km_by_difficulty.black
 // The smaller of the two halves of an even mix.
 const balance = (p: AreaProperties): number => Math.min(easy(p), harder(p))
 
-const plain = { share: null, chosen: null, altitude: DEFAULT_ALTITUDE, key: false } as const
+const plain = { share: null, chosen: null, altitude: DEFAULT_ALTITUDE, april: null, key: false } as const
 
 const SIZES = ['any', '50', '100', '200'] as const
 
 // At 3,000 m, 20 km above leaves only Zermatt.
 const heightMinimum = (altitude: Altitude): number => (altitude === 3000 ? 5 : 20)
+
+const DEFAULT_APRIL_LEVEL: AprilLevel = 95
+const SPRING_KM = 20
 
 type Difficulty = 'easy' | 'mix' | 'black'
 
@@ -65,7 +70,7 @@ const EASY_KM = 40
 const MIX_KM = 10
 const BLACK_KM = 5
 
-const DIFFICULTY_RANKINGS: Record<Difficulty, Omit<Ranking, 'share' | 'altitude' | 'key'>> = {
+const DIFFICULTY_RANKINGS: Record<Difficulty, Omit<Ranking, 'share' | 'altitude' | 'april' | 'key'>> = {
   easy: {
     qualifies: (p) => easy(p) >= EASY_KM,
     value: (p) => shareOf(easy(p), p),
@@ -124,14 +129,39 @@ export const RANKED_TABS: RankedTab[] = [
       const above = (p: AreaProperties): number => kmAbove(p, altitude)
       const share = (p: AreaProperties): number => shareOf(above(p), p)
       return {
+        ...plain,
         qualifies: (p) => above(p) >= minimum,
         value: share,
         km: above,
         fact: (p) => `${kmText(above(p))} of ${kmText(p.piste_km)} km above ${count(altitude)} m`,
         share,
         explain: `Ranked by the share of piste above ${count(altitude)} m, with at least ${minimum} km above it.`,
-        chosen: null,
         altitude,
+        key: true,
+      }
+    },
+  },
+  {
+    id: 'spring',
+    name: 'Spring snow',
+    label: 'Spring snow',
+    options: APRIL_LEVELS.map((l) => ({ value: String(l), label: `${l}%+` })),
+    initial: String(DEFAULT_APRIL_LEVEL),
+    rank: (setting) => {
+      const level = APRIL_LEVELS.find((l) => String(l) === setting) ?? DEFAULT_APRIL_LEVEL
+      const snowy = (p: AreaProperties): number => p.april_snow_km?.[level] ?? 0
+      const share = (p: AreaProperties): number => shareOf(snowy(p), p)
+      return {
+        ...plain,
+        qualifies: (p) => snowy(p) >= SPRING_KM,
+        value: share,
+        km: snowy,
+        fact: (p) => `${kmText(snowy(p))} of ${kmText(p.piste_km)} km with April snow ${level}%+`,
+        share,
+        explain:
+          `Ranked by the share of piste with snow at least ${level}% of the time in April, ` +
+          `with at least ${SPRING_KM} km of it. Lifts may close sooner.`,
+        april: level,
         key: true,
       }
     },
