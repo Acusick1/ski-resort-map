@@ -1,8 +1,17 @@
 <script lang="ts">
   // The controls of one filter group, shown when its row is expanded.
   import CountryChecklist from './CountryChecklist.svelte'
+  import OptionButtons from './OptionButtons.svelte'
   import RangeFilter from './RangeFilter.svelte'
-  import { kmAbove, normaliseKmAbove, RANGE_DEFS, type FilterGroup, type FilterState } from './filters'
+  import {
+    ALTITUDE_OPTIONS,
+    kmAbove,
+    normaliseKmAbove,
+    parseAltitude,
+    RANGE_DEFS,
+    type FilterGroup,
+    type FilterState,
+  } from './filters'
   import { count } from './format'
   import { niceStops } from './stops'
   import type { AreaFeature } from './types'
@@ -33,6 +42,14 @@
 </script>
 
 {#if group === 'altitude'}
+  <div class="altitude">
+    <OptionButtons
+      options={ALTITUDE_OPTIONS}
+      value={String(filters.altitude)}
+      label="Altitude"
+      onchoose={(value) => (filters.altitude = parseAltitude(value))}
+    />
+  </div>
   <RangeFilter
     label="Km above {count(filters.altitude)} m"
     unit="km"
@@ -78,6 +95,10 @@
 {/if}
 
 <style>
+  .altitude {
+    margin-bottom: 10px;
+  }
+
   .check {
     display: flex;
     align-items: center;

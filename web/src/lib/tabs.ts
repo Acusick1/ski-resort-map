@@ -1,6 +1,6 @@
 // The tabs the opening screen leads to. Each but Custom has one setting, which decides which areas are
 // listed and drawn, how they rank, and what each row says about it.
-import { ALTITUDES, DEFAULT_ALTITUDE, kmAbove, type Altitude } from './filters'
+import { ALTITUDE_OPTIONS, DEFAULT_ALTITUDE, kmAbove, parseAltitude, type Altitude } from './filters'
 import { count, num } from './format'
 import type { AreaFeature, AreaProperties } from './types'
 
@@ -116,10 +116,10 @@ export const RANKED_TABS: RankedTab[] = [
     id: 'height',
     name: 'Resort height',
     label: 'Height',
-    options: ALTITUDES.map((a) => ({ value: String(a), label: `${count(a)} m+` })),
+    options: ALTITUDE_OPTIONS,
     initial: String(DEFAULT_ALTITUDE),
     rank: (setting) => {
-      const altitude = ALTITUDES.find((a) => String(a) === setting) ?? DEFAULT_ALTITUDE
+      const altitude = parseAltitude(setting)
       const minimum = heightMinimum(altitude)
       const above = (p: AreaProperties): number => kmAbove(p, altitude)
       const share = (p: AreaProperties): number => shareOf(above(p), p)

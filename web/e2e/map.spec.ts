@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ACTIVE_MARKERS, ACTIVE_NAMES, FILLS, HILLSHADE, LAND, LIFTS, NAMES, OUTLINE_SOURCE } from '../src/lib/layers'
 import {
-  altitudeSlider,
+  altitudeButton,
   brightnessAt,
   activeIds,
   card,
@@ -11,6 +11,7 @@ import {
   DATA,
   drawnIds,
   ELEVATION_URL,
+  expandFilter,
   expectFramedBesidePanel,
   expectView,
   filledIds,
@@ -18,10 +19,11 @@ import {
   heading,
   hoverLngLat,
   jumpTo,
+  landColour,
+  mapKey,
   markedIds,
   moveTo,
   namedIds,
-  openFilters,
   outlinedIds,
   pagePoint,
   pisteColours,
@@ -119,29 +121,45 @@ test('the basemap is repainted throughout', async ({ page }) => {
   }
 })
 
-test('the altitude slider recolours the land and sets the filter’s altitude', async ({ page }) => {
+test('Custom’s altitude buttons recolour the land and leave the map where it is', async ({ page }) => {
   await load(page)
-  const land = () =>
-    page.evaluate((l) => JSON.stringify(window.__map.getPaintProperty(l, 'color-relief-color')), LAND)
-  const slider = altitudeSlider(page)
-  await expect(slider).toHaveAttribute('aria-valuetext', '2,000 m')
-  expect(await land()).toContain('1999')
+  await expect(mapKey(page, 2000)).toBeVisible()
+  expect(await landColour(page)).toContain('1999')
+  // On a phone, raising the sheet leaves the map alone too.
+  await expandFilter(page, 'Altitude')
+  const before = await view(page)
+
+  const group = page.getByRole('radiogroup', { name: 'Altitude', exact: true })
+  await expect(group.getByRole('radio')).toHaveCount(4)
+  await expect(altitudeButton(page, 2000)).toBeChecked()
+  await altitudeButton(page, 3000).check({ force: true })
+  await expect(filterRow(page, 'Altitude')).toHaveText(/Any km above 3,000 m/)
+  await expect(mapKey(page, 3000)).toHaveCount(1)
+  await expect.poll(() => landColour(page)).toContain('2999')
+  await expect.poll(() => new URL(page.url()).searchParams.get('altitude')).toBe('3000')
+
+  await altitudeButton(page, 3000).press('ArrowLeft')
+  await expect(altitudeButton(page, 2500)).toBeChecked()
+  await expect(filterRow(page, 'Altitude')).toHaveText(/Any km above 2,500 m/)
+  await settled(page)
+  expect(await view(page)).toEqual(before)
+})
+
+test('the map’s key can’t be used, and the map drags through it', async ({ page }) => {
+  await load(page)
+  const key = mapKey(page, 2000)
+  await expect(key).toBeVisible()
+  await expect(page.getByRole('slider', { name: 'Altitude' })).toHaveCount(0)
+  expect(await key.evaluate((el) => el.querySelectorAll('input, button, a, [tabindex]').length + el.tabIndex)).toBe(-1)
 
   const before = await view(page)
-  const bar = (await slider.boundingBox())!
-  await page.mouse.move(bar.x + bar.width / 3, bar.y + bar.height / 2)
+  const { x, y, width, height } = (await key.boundingBox())!
+  await page.mouse.move(x + width / 2, y + height / 2)
   await page.mouse.down()
-  await page.mouse.move(bar.x + bar.width, bar.y + bar.height / 2, { steps: 5 })
+  await page.mouse.move(x + width / 2 + 60, y + height / 2 + 60, { steps: 5 })
   await page.mouse.up()
-  await expect(slider).toHaveAttribute('aria-valuetext', '3,000 m')
-  await expect(page.getByText('Above 3,000 m', { exact: true })).toBeVisible()
-  await expect.poll(land).toContain('2999')
-  await expect.poll(() => new URL(page.url()).searchParams.get('altitude')).toBe('3000')
-  expect(await view(page)).toEqual(before)
-
-  await slider.press('ArrowLeft')
-  await openFilters(page)
-  await expect(filterRow(page, 'Altitude')).toHaveText(/Any km above 2,500 m/)
+  await expect.poll(async () => (await view(page)).lng).not.toBeCloseTo(before.lng, 2)
+  await expect(key).toBeVisible()
 })
 
 test('an area too small to see still opens from close beside it, but not from further away', async ({ page, isMobile }) => {
