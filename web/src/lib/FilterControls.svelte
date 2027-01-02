@@ -95,8 +95,9 @@
 {/if}
 
 <style>
+  /* As wide as on Height, to fit a narrow phone on one line. */
   .altitude {
-    margin-bottom: 10px;
+    margin: 0 -12px 10px;
   }
 
   .check {
