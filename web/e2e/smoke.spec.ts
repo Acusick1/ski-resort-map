@@ -357,6 +357,10 @@ test('attribution credits OpenSkiMap and OpenStreetMap (ODbL)', async ({ page })
   await expect(credits(page)).toContainText('OpenStreetMap contributors')
   await expect(credits(page)).toContainText('ODbL')
   await expect(credits(page)).toContainText('glacier outlines')
+  await expect(credits(page).getByRole('link', { name: 'NASA' })).toHaveAttribute(
+    'href',
+    'https://doi.org/10.5067/MODIS/MOD10A2.061',
+  )
   await expect(credits(page).getByRole('link', { name: 'OpenStreetMap contributors' })).toHaveAttribute(
     'href',
     'https://www.openstreetmap.org/copyright',

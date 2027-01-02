@@ -38,10 +38,13 @@ export const STUB_STYLE = {
 }
 
 export const ELEVATION_URL = 'https://tiles.mapterhorn.com'
+export const APRIL_TILES = '**/data/april-land/**'
 
 export const stubTiles = async (page: Page) => {
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url())
+    // No April snow anywhere.
+    if (url.pathname.startsWith('/data/april-land/')) return route.fulfill({ status: 204 })
     if (url.origin === 'http://localhost:4173') return route.continue()
     if (url.origin === 'https://tiles.openfreemap.org') {
       if (url.pathname.startsWith('/styles/')) return route.fulfill({ json: STUB_STYLE })

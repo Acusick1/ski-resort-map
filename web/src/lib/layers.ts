@@ -27,4 +27,6 @@ export const ELEVATION = 'elevation'
 // MapLibre advises a source of its own for the terrain.
 export const TERRAIN = 'terrain'
 export const LAND = 'land-colour'
+export const APRIL = 'april'
+export const APRIL_LAND = 'april-land-colour'
 export const HILLSHADE = 'hillshade'

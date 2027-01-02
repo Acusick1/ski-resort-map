@@ -1,11 +1,14 @@
 // How the land, the areas and their pistes are drawn.
 import type * as maplibregl from 'maplibre-gl'
 import { DIFFICULTIES } from './format'
-import { LOWLAND } from './land'
+import type { Altitude } from './filters'
+import { aprilColour, landColour, LOWLAND } from './land'
 import {
   ACTIVE_FILLS,
   ACTIVE_MARKERS,
   ACTIVE_NAMES,
+  APRIL,
+  APRIL_LAND,
   ELEVATION,
   FILLS,
   HILLSHADE,
@@ -22,7 +25,7 @@ import {
   SOURCE,
   TERRAIN,
 } from './layers'
-import { UNNAMED } from './types'
+import { UNNAMED, type AprilLevel } from './types'
 
 type Expression = maplibregl.ExpressionSpecification
 
@@ -37,6 +40,16 @@ const DEM: maplibregl.RasterDEMSourceSpecification = {
   maxzoom: 12,
   attribution: '<a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>',
 }
+
+// How often April had snow, as if it were elevation: see april_land.py in the pipeline.
+const april = (): maplibregl.RasterDEMSourceSpecification => ({
+  type: 'raster-dem',
+  tiles: [`${new URL(`${import.meta.env.BASE_URL}data/april-land/`, document.baseURI).href}{z}/{x}/{y}.png`],
+  encoding: 'terrarium',
+  tileSize: 512,
+  minzoom: 2,
+  maxzoom: 8,
+})
 const EXAGGERATION = 1.3
 
 export const PISTE_ZOOM = 9
@@ -158,6 +171,14 @@ export const showMarkers = (m: maplibregl.Map, show: boolean): void => {
   m.setLayoutProperty(NAMES, 'icon-image', show ? MARKER : undefined)
 }
 
+// Colours the land by April snow from a level, or by altitude when that is null.
+export const colourLand = (m: maplibregl.Map, altitude: Altitude, level: AprilLevel | null): void => {
+  m.setPaintProperty(LAND, 'color-relief-color', landColour(altitude))
+  if (level !== null) m.setPaintProperty(APRIL_LAND, 'color-relief-color', aprilColour(level))
+  m.setLayoutProperty(LAND, 'visibility', level === null ? 'visible' : 'none')
+  m.setLayoutProperty(APRIL_LAND, 'visibility', level === null ? 'none' : 'visible')
+}
+
 // Under the roads and names.
 export const addLand = (m: maplibregl.Map): void => {
   const layers = m.getStyle().layers
@@ -165,6 +186,9 @@ export const addLand = (m: maplibregl.Map): void => {
   m.addSource(ELEVATION, DEM)
   m.addSource(TERRAIN, DEM)
   m.addLayer({ id: LAND, type: 'color-relief', source: ELEVATION }, roads)
+  // The map loads the tiles only once the layer shows.
+  m.addSource(APRIL, april())
+  m.addLayer({ id: APRIL_LAND, type: 'color-relief', source: APRIL, layout: { visibility: 'none' } }, roads)
   m.addLayer(
     {
       id: HILLSHADE,

@@ -6,14 +6,13 @@
   import * as maplibregl from 'maplibre-gl'
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
   import type { Altitude } from './filters'
-  import { landColour, LOWLAND } from './land'
-  import { addAreas, addLand, EMPTY, fadePistes, NONE, OUTLINE_SEEN_ZOOM, PISTE_ZOOM, repaint, showMarkers } from './mapLayers'
+  import { LOWLAND } from './land'
+  import { addAreas, addLand, colourLand, EMPTY, fadePistes, NONE, OUTLINE_SEEN_ZOOM, PISTE_ZOOM, repaint, showMarkers } from './mapLayers'
   import {
     ACTIVE_FILLS,
     ACTIVE_MARKERS,
     ACTIVE_NAMES,
     FILLS,
-    LAND,
     MARKER_SOURCE,
     MARKERS,
     NAMES,
@@ -28,7 +27,7 @@
   import { zoomOutForTilt } from './tiltedFit'
   import AreaTooltip from './AreaTooltip.svelte'
   import { scopeToView, type Obscured, type Scope, type ScreenRect } from './results'
-  import { type AreaCollection } from './types'
+  import type { AprilLevel, AreaCollection } from './types'
 
   let {
     areas,
@@ -37,6 +36,7 @@
     selectedId,
     hoverId,
     altitude,
+    april,
     chosen,
     obscured,
     onselect,
@@ -50,6 +50,8 @@
     selectedId: string | null
     hoverId: string | null
     altitude: Altitude
+    // How often April had snow, to colour the land from. Null colours it by altitude.
+    april: AprilLevel | null
     // The difficulties whose pistes stand out, the rest fading. Null draws them all as usual.
     chosen: readonly string[] | null
     obscured: Obscured
@@ -194,7 +196,8 @@
         customAttribution:
           '<a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a> · ' +
           'Data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> ' +
-          '(<a href="https://github.com/Acusick1/ski-resort-map#dataset" target="_blank" rel="noopener">ODbL</a>), including glacier outlines',
+          '(<a href="https://github.com/Acusick1/ski-resort-map#dataset" target="_blank" rel="noopener">ODbL</a>), including glacier outlines · ' +
+          'Snow cover: <a href="https://doi.org/10.5067/MODIS/MOD10A2.061" target="_blank" rel="noopener">NASA</a>',
       }),
     )
     instance.addControl(new maplibregl.NavigationControl(), 'top-right')
@@ -476,7 +479,7 @@
 
   $effect(() => {
     if (!map || !styled) return
-    map.setPaintProperty(LAND, 'color-relief-color', landColour(altitude))
+    colourLand(map, altitude, april)
   })
 
   $effect(() => {

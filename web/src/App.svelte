@@ -2,6 +2,7 @@
   import { onMount, tick, untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import AltitudeSlider from './lib/AltitudeSlider.svelte'
+  import AprilKey from './lib/AprilKey.svelte'
   import MapView from './lib/MapView.svelte'
   import type { Camera } from './lib/mapHash'
   import FiltersSection from './lib/FiltersSection.svelte'
@@ -486,6 +487,7 @@
     {selectedId}
     {hoverId}
     {altitude}
+    april={shown?.april ?? null}
     chosen={shown?.chosen ?? null}
     {obscured}
     onselect={onArea}
@@ -493,7 +495,11 @@
     onview={(s) => (scope = s)}
     onusermove={onUserMove}
   />
-  {#if showKey}<AltitudeSlider bind:altitude={keyAltitude.get, keyAltitude.set} />{/if}
+  {#if ranking?.april}
+    <AprilKey level={ranking.april} />
+  {:else if showKey}
+    <AltitudeSlider bind:altitude={keyAltitude.get, keyAltitude.set} />
+  {/if}
 
   <section
     class="panel"
@@ -676,7 +682,7 @@
     }
 
     .full :global(.maplibregl-ctrl-top-right),
-    .full :global(.altitude-slider) {
+    .full :global(.land-key) {
       visibility: hidden;
     }
 
