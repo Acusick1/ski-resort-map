@@ -9,7 +9,7 @@ export const LOWLAND = '#303d54'
 // Close to it, and thin enough for the basemap's cover and coasts to show through.
 export const BELOW = 'rgba(48, 62, 86, 0.4)'
 
-export type Stop = readonly [value: number, colour: string]
+type Stop = readonly [value: number, colour: string]
 
 // Has a stop at each altitude the filters offer, in metres.
 const RAMP: readonly Stop[] = [

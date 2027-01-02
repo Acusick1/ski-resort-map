@@ -143,13 +143,15 @@ test('each tab ranks, filters and explains its rows', async ({ page }) => {
   await expect.poll(() => namedIds(page)).toEqual(['arlberg-west', 'chamonix'])
 })
 
-test('the map’s key shows on Height and Custom only', async ({ page }) => {
+test('the map’s key shows on Height, Spring snow and Custom only', async ({ page }) => {
   await load(page, '/?tab=height')
   await expect(mapKey(page, 2000)).toBeVisible()
   await tab(page, 'Size').click()
-  await expect(mapKey(page, 2000)).toHaveCount(0)
+  await expect(page.locator('.land-key')).toHaveCount(0)
+  await tab(page, 'Spring snow').click()
+  await expect(page.locator('.land-key')).toHaveText('April snow 95%+')
   await tab(page, 'Difficulty').click()
-  await expect(mapKey(page, 2000)).toHaveCount(0)
+  await expect(page.locator('.land-key')).toHaveCount(0)
   await tab(page, 'Custom').click()
   await expect(mapKey(page, 2000)).toBeVisible()
 })
