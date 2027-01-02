@@ -376,6 +376,8 @@ test('the altitude buttons fit on one line in Custom, also on a narrow phone', a
   if (isMobile) await page.setViewportSize({ width: 360, height: 740 })
   await load(page, '/?tab=custom')
   await expandFilter(page, 'Altitude')
+  // One of these is on any machine, and wider than most system fonts.
+  await page.addStyleTag({ content: ':root, body { font-family: Verdana, "DejaVu Sans", sans-serif !important }' })
   const group = page.getByRole('radiogroup', { name: 'Altitude', exact: true })
   const tops = await group.locator('label').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top))
   expect(tops).toHaveLength(4)

@@ -66,4 +66,12 @@
     opacity: 0;
     pointer-events: none;
   }
+
+  /* Four altitudes fit in any system font. */
+  @media (max-width: 380px) {
+    label {
+      padding-inline: 2px;
+      font-size: 0.8rem;
+    }
+  }
 </style>
