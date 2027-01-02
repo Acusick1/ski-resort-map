@@ -462,6 +462,15 @@ test('keyboard users can choose a box, switch tabs and tell which is selected', 
   await expect(box(page, 'Resort size')).toBeFocused()
 })
 
+test('the tabs fit in a wide font, on desktop and on a narrow phone', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 360, height: 740 })
+  await load(page, '/?tab=spring')
+  // One of these is on any machine, and wider than most system fonts.
+  await page.addStyleTag({ content: ':root, body { font-family: Verdana, "DejaVu Sans", sans-serif !important }' })
+  const overflow = await page.getByRole('tablist').evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+})
+
 test.describe('on a phone', () => {
   test.skip(({ isMobile }) => !isMobile, 'The bottom sheet is the phone layout.')
   test.use({ viewport: { width: 390, height: 844 } })
