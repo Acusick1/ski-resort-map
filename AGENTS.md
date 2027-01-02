@@ -1,6 +1,6 @@
 # AGENTS.md
 
-A map-first finder for European ski resorts. An offline Python pipeline in `pipeline/` (managed with `uv`) turns OpenSkiMap data into one static GeoJSON of linked areas; a Svelte + TypeScript + MapLibre GL single-page app in `web/` loads that file, and GitHub Pages hosts it. The product spec, domain terms and test seams are in [issue #1](https://github.com/Acusick1/ski-resort-map/issues/1); the tickets that build it are its sub-issues. Documentation is indexed in [README.md](README.md#documentation).
+A map-first finder for European ski resorts. An offline Python pipeline in `pipeline/` (managed with `uv`) turns OpenSkiMap data into one static GeoJSON of linked areas; a Svelte + TypeScript + MapLibre GL single-page app in `web/` loads that file, and GitHub Pages hosts it. The product spec, domain terms and test seams are in the Linear issue OPT-54; OPT-53 is the spec for the opening screen and its tabs, and the open tickets are its sub-issues. Documentation is indexed in [README.md](README.md#documentation).
 
 ## Documentation
 
@@ -12,7 +12,7 @@ Group pages in `docs/` by [Diátaxis](https://diataxis.fr) type, in `how-to/`, `
 
 ### Issue tracker
 
-GitHub Issues on `Acusick1/ski-resort-map`, added to the `Personal` project board. See `docs/agents/issue-tracker.md`.
+Issues are tracked in Linear, team `OPT`, project "Ski resort map". Code, pull requests and CI are on GitHub. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

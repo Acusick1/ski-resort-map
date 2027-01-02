@@ -1,45 +1,42 @@
-# Issue tracker: GitHub
+# Issue tracker: Linear
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Issues and specs live in Linear, team `OPT`. Use the Linear tools you have for every operation. Code, pull requests and CI are on GitHub.
+
+This repo's issues are the ones in the project "Ski resort map". Search only there, and create issues in it.
 
 ## Conventions
 
-- **Create an issue**: `gh issue create --project "Personal" --title "..." --body "..."`. Use a heredoc for multi-line bodies. `--project` puts the issue on the `Personal` board; never omit it.
-- **Find unclaimed work**: `gh issue list --state open --search "no:assignee"`.
-- **Start work on an issue**:
-  1. Confirm the issue is unassigned: `gh issue view <number> --json assignees`. If it is assigned and you are not resuming your own stopped work, stop and ask: another session may hold it, since sessions share one GitHub account.
-  2. Create the branch or worktree as `<number>-<slug>` or `issue-<number>-<slug>`; branch names starting with a number are reserved for issues. The `claim-issue` git hook assigns the issue to you and prints `claim-issue: claimed issue #<number>`. If it warns that the issue is closed, or assigned when you did not assign it yourself, stop and ask. If it prints nothing or another warning, run `gh issue edit <number> --add-assignee @me`.
-  3. Open a draft PR whose body contains `Closes #<number>` as soon as the branch has its first commit. Linking the PR moves the issue to In Progress on the board; merging moves it to Done.
-  4. Once the work is complete and an agent that did not write it has reviewed the diff and its findings are fixed, mark the PR ready: `gh pr ready <pr>`.
-- **Stop work before finishing**: comment the reason on the issue and keep the assignment, so the issue shows who stopped and why. Unassign (`gh issue edit <number> --remove-assignee @me`) only when the issue is free for anyone to take.
-- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
-- **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
-- **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
-- **Comment on an issue**: `gh issue comment <number> --body "..."`
-- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: `gh issue close <number> --comment "..."`
+- **Id**: `OPT-12`. `Closes OPT-12` in a pull request body links it to the issue and closes the issue on merge.
+- **Create**: in the team.
+- **Read**: the issue with its description, labels, assignee, relations and sub-issues, and every comment. Comments may need a separate call.
+- **Who can write**: every member of the workspace.
+- **Labels**: the triage roles are issue labels. Changing one keeps the issue's other labels.
+- **Status**: set "In Progress" when you claim an issue. Linear's GitHub integration moves it from there as the pull request moves.
+- **Parent**: the native sub-issue relation.
+- **Blocking**: the native "blocked by" relation. A blocker is open until its status is completed or canceled.
+- **Close**: comment, then set a completed status, or canceled for `wontfix`.
 
-Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
+**PRs as a request surface: no.**
 
-## Pull requests as a triage surface
+## Working an issue
 
-**PRs as a request surface: no.** External PRs are not triaged as feature requests.
+The `backlog` skill has its own way to claim an issue and name its branch. Otherwise:
 
-## When a skill says "publish to the issue tracker"
+1. Confirm the issue is unassigned. If it is assigned and you are not resuming your own stopped work, stop and ask: another session may hold it, since sessions share one Linear account.
+2. Assign it to yourself and set "In Progress", then create the branch or worktree as `<id>-<slug>`, such as `opt-12-snow-filter`.
+3. Open a draft PR whose body contains `Closes <id>` as soon as the branch has its first commit.
+4. Once the work is complete and an agent that did not write it has reviewed the diff and its findings are fixed, mark the PR ready: `gh pr ready <pr>`.
 
-Create a GitHub issue.
-
-## When a skill says "fetch the relevant ticket"
-
-Read it as in **Read an issue** above.
+If you stop before finishing, comment the reason on the issue and keep the assignment, so the issue shows who stopped and why. Unassign only when the issue is free for anyone to take.
 
 ## Wayfinding operations
 
-Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
+The map is an issue labelled `wayfinder:map`. Its tickets are sub-issues labelled `wayfinder:<type>`.
 
-- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
-- **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
-- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). GitHub reports `issue_dependencies_summary.blocked_by` (open blockers only, the live gate). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
-- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
-- **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
-- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+- **Frontier**: the map's open sub-issues with no assignee and no open blocker, in order.
+- **Claim**: assign the issue to yourself.
+- **Resolve**: comment the answer, close the issue, then add a link under the map's `## Decisions so far`.
+
+## Old tickets
+
+Issues closed before the move to Linear are still in GitHub Issues, and read there with `gh issue view <number>`. A bare `#12` in code, commits or a spec is a GitHub number.
