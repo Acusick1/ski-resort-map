@@ -21,3 +21,7 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root, created when first needed. See `docs/agents/domain.md`.
+
+### Past sessions
+
+Before you plan, investigate, or take over work, search the team's past sessions as `docs/agents/past-sessions.md` describes, and tell the user what they say about it, even if that is nothing.
